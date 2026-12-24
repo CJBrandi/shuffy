@@ -2,6 +2,7 @@
 (function () {
   const WIDTH = 128, HEIGHT = 64, CHARS = 21, STEP = 2, DETENT = 15, LONG_MS = 2000, GAP_MS = 350;
   const songs = ['Blue Lamp - Drift', 'Tin Roof - Slow Rain', 'Night Bus - The Long Way Home', 'Low Tide - Green Room'];
+  const base = document.currentScript.src.replace(/[^/]*$/, '');   // font.png lies beside this file
   const $ = id => document.getElementById(id);
   const screen = $('screen'), knob = $('knob'), knobImg = knob.querySelector('img'), live = $('live'), holdSay = $('holdsay');
   const ctx = screen.getContext('2d'), font = new Image();
@@ -100,5 +101,5 @@
   document.querySelectorAll('[data-do]').forEach(b => b.addEventListener('click', () => acts[b.dataset.do]()));
 
   font.onload = draw;
-  font.src = 'site/font.png';
+  font.src = base + 'font.png';
 })();

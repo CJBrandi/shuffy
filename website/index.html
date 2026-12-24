@@ -8,13 +8,13 @@
 <meta property="og:title" content="shuffy">
 <meta property="og:description" content="An open-source music player with one knob. Solder it yourself.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://cjbrandi.github.io/shuffy/">
-<meta property="og:image" content="https://cjbrandi.github.io/shuffy/site/share.jpg">
+<!-- When the address is known: make this a full https:// URL, and add og:url. Link previews need it. -->
+<meta property="og:image" content="assets/share.jpg">
 <meta property="og:image:alt" content="Render of shuffy: a white box with a small screen on the left and a big orange knob on the right">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#e4e4e2">
-<link rel="icon" type="image/png" href="site/favicon.png">
-<link rel="stylesheet" href="site/style.css">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <a class="skip" href="#build">Skip to building one</a>
@@ -37,13 +37,12 @@
         <a class="btn" href="#build">Build one</a>
         <a class="btn quiet" href="https://github.com/CJBrandi/shuffy">Get the files</a>
       </p>
-      <p class="note">Prototype. Nobody has built one yet, and the pictures are renders.</p>
     </div>
 
     <div class="stage" id="stage">
-      <img class="plate" src="site/plate.jpg" width="2600" height="1716" alt="shuffy from the front: a white case with a small screen on the left and an orange knob on the right" fetchpriority="high">
+      <img class="plate" src="assets/plate.jpg" width="2600" height="1716" alt="shuffy from the front: a white case with a small screen on the left and an orange knob on the right" fetchpriority="high">
       <canvas id="screen" width="128" height="64" aria-hidden="true"></canvas>
-      <button id="knob" type="button" role="slider" aria-label="Volume knob. Arrow keys turn it, Enter plays or pauses." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="site/knob.png" alt="" draggable="false" width="473" height="473"></button>
+      <button id="knob" type="button" role="slider" aria-label="Volume knob. Arrow keys turn it, Enter plays or pauses." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="assets/knob.png" alt="" draggable="false" width="473" height="473"></button>
     </div>
 
     <div class="controls">
@@ -59,7 +58,7 @@
   </section>
 
   <section class="inside" id="inside">
-    <figure><img src="site/exploded.jpg" width="1200" height="1584" loading="lazy" alt="Exploded render, from top to bottom: knob, front of the case, screen, circuit board, Raspberry Pi, battery plate, battery and back of the case"></figure>
+    <figure><img src="assets/exploded.jpg" width="1200" height="1584" loading="lazy" alt="Exploded render, from top to bottom: knob, front of the case, screen, circuit board, Raspberry Pi, battery plate, battery and back of the case"></figure>
     <div>
       <h2>There’s a whole computer in there.</h2>
       <p>shuffy runs normal Raspberry Pi OS, and the music player is one program on it. Music comes first. The rest is yours to change.</p>
@@ -81,12 +80,12 @@
       <p>Every joint is through-hole, except two big solder blobs. Set up the software first, while the Pi is still a loose board.</p>
     </div>
     <ol class="steps">
-      <li><img src="site/step1.jpg" width="900" height="612" loading="lazy" alt="The green board with resistors, capacitors, diodes and the amplifier chip"><h3>Small parts</h3><p>Resistors, diodes, capacitors and the amplifier chip.</p></li>
-      <li><img src="site/step2.jpg" width="900" height="612" loading="lazy" alt="The board with the DAC, headphone jack and knob switch added"><h3>Sound and knob</h3><p>The DAC, the headphone jack and the knob’s switch.</p></li>
-      <li><img src="site/step3.jpg" width="900" height="612" loading="lazy" alt="The back of the board with the charger and boost boards"><h3>Power</h3><p>The charger and the 5 V board go on the back.</p></li>
-      <li><img src="site/step4.jpg" width="900" height="612" loading="lazy" alt="The Raspberry Pi fitted behind the board"><h3>The Pi</h3><p>Its 40 pins come through from behind.</p></li>
-      <li><img src="site/step5.jpg" width="900" height="612" loading="lazy" alt="The finished board with its screen showing a song"><h3>Screen</h3><p>It sits on a printed spacer above the small parts.</p></li>
-      <li><img src="site/inside.jpg" width="1400" height="979" loading="lazy" alt="The finished board lying in the open case, with the orange knob on"><h3>Battery and case</h3><p>Solder the battery last, test it, then click the case shut.</p></li>
+      <li><img src="assets/step1.jpg" width="900" height="612" loading="lazy" alt="The green board with resistors, capacitors, diodes and the amplifier chip"><h3>Small parts</h3><p>Resistors, diodes, capacitors and the amplifier chip.</p></li>
+      <li><img src="assets/step2.jpg" width="900" height="612" loading="lazy" alt="The board with the DAC, headphone jack and knob switch added"><h3>Sound and knob</h3><p>The DAC, the headphone jack and the knob’s switch.</p></li>
+      <li><img src="assets/step3.jpg" width="900" height="612" loading="lazy" alt="The back of the board with the charger and boost boards"><h3>Power</h3><p>The charger and the 5 V board go on the back.</p></li>
+      <li><img src="assets/step4.jpg" width="900" height="612" loading="lazy" alt="The Raspberry Pi fitted behind the board"><h3>The Pi</h3><p>Its 40 pins come through from behind.</p></li>
+      <li><img src="assets/step5.jpg" width="900" height="612" loading="lazy" alt="The finished board with its screen showing a song"><h3>Screen</h3><p>It sits on a printed spacer above the small parts.</p></li>
+      <li><img src="assets/inside.jpg" width="1400" height="979" loading="lazy" alt="The finished board lying in the open case, with the orange knob on"><h3>Battery and case</h3><p>Solder the battery last, test it, then click the case shut.</p></li>
     </ol>
 
     <div class="cost">
@@ -110,35 +109,12 @@
     </div>
   </section>
 
-  <section class="status">
-    <h2>Where it stands</h2>
-    <p class="lead">The design is finished on a computer. The next step is a real one.</p>
-    <div class="two">
-      <div>
-        <h3>Checked on a computer</h3>
-        <ul>
-          <li>The board passes its design-rule checks.</li>
-          <li>Every part was tested for collisions with 3D models.</li>
-          <li>The player software passes its tests with simulated parts.</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Not proven yet</h3>
-        <ul>
-          <li>How it sounds, and how loud it gets.</li>
-          <li>Whether the printed case fits and holds.</li>
-          <li>How long the battery lasts. There’s no battery gauge.</li>
-        </ul>
-      </div>
-    </div>
-    <p>If you build one before this page changes, you’re testing it. <a href="https://github.com/CJBrandi/shuffy/issues">Tell me what happened</a>.</p>
-  </section>
 </main>
 
 <footer>
   <p>Open source under the <a href="https://github.com/CJBrandi/shuffy/blob/main/LICENSE">MIT license</a>. Build it, change it, sell it. A few 3D part models <a href="https://github.com/CJBrandi/shuffy/blob/main/THIRD_PARTY.md">belong to others</a>.</p>
   <p>Made by <a href="https://github.com/CJBrandi">CJBrandi</a></p>
 </footer>
-<script src="site/player.js"></script>
+<script src="assets/player.js"></script>
 </body>
 </html>

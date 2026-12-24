@@ -1,8 +1,6 @@
 # shuffy
 
-**[See it and try the knob](https://cjbrandi.github.io/shuffy/)**
-
-![shuffy: a white box with a small screen on the left and an orange knob on the right (render)](docs/site/share.jpg)
+![shuffy: a white box with a small screen on the left and an orange knob on the right (render)](website/assets/share.jpg)
 
 A pocket computer that starts out as a music player: Raspberry Pi Zero 2 W, headphone DAC, small screen, one knob, battery.
 Held sideways: screen left, knob right, USB-C power port on the top edge, headphones on the left side. 100 x 60 x 30.8 mm, plus the knob.
@@ -20,6 +18,8 @@ Held sideways: screen left, knob right, USB-C power port on the top edge, headph
 Realistic pictures from many sides: `outputs/pictures/render_*.png` (the board alone: `render_board*.png`). How they and the collision check are made: [assembly/README.md](assembly/README.md).
 
 How it works and why: [docs/DESIGN.md](docs/DESIGN.md). Circuit: [outputs/shuffy_schematic.pdf](outputs/shuffy_schematic.pdf).
+
+The website is in [website/](website/README.md).
 
 ## License
 
