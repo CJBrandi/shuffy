@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shuffy: an open-source music player with one knob</title>
+<meta name="description" content="A small music player you solder yourself, built around a Raspberry Pi Zero 2 W. Board, case and software are open source.">
+<meta property="og:title" content="shuffy">
+<meta property="og:description" content="An open-source music player with one knob. Solder it yourself.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cjbrandi.github.io/shuffy/">
+<meta property="og:image" content="https://cjbrandi.github.io/shuffy/site/share.jpg">
+<meta property="og:image:alt" content="Render of shuffy: a white box with a small screen on the left and a big orange knob on the right">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e4e4e2">
+<link rel="icon" type="image/png" href="site/favicon.png">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#build">Skip to building one</a>
+
+<header class="top">
+  <a class="mark" href="#top">shuffy</a>
+  <nav aria-label="Main">
+    <a href="#inside">Inside</a>
+    <a href="#build">Build one</a>
+    <a href="https://github.com/CJBrandi/shuffy">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="say">
+      <h1>A music player with one knob.</h1>
+      <p class="lead">Put your songs on it, plug in headphones, turn the knob. You solder it yourself, and the whole design is open source.</p>
+      <p class="acts">
+        <a class="btn" href="#build">Build one</a>
+        <a class="btn quiet" href="https://github.com/CJBrandi/shuffy">Get the files</a>
+      </p>
+      <p class="note">Prototype. Nobody has built one yet, and the pictures are renders.</p>
+    </div>
+
+    <div class="stage" id="stage">
+      <img class="plate" src="site/plate.jpg" width="2600" height="1716" alt="shuffy from the front: a white case with a small screen on the left and an orange knob on the right" fetchpriority="high">
+      <canvas id="screen" width="128" height="64" aria-hidden="true"></canvas>
+      <button id="knob" type="button" role="slider" aria-label="Volume knob. Arrow keys turn it, Enter plays or pauses." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="site/knob.png" alt="" draggable="false" width="473" height="473"></button>
+    </div>
+
+    <div class="controls">
+      <p class="try">Try it here. Drag the knob, or use these:</p>
+      <div class="turns" role="group" aria-label="Try the controls">
+        <button type="button" data-do="turn"><b>Turn</b><span>Volume</span></button>
+        <button type="button" data-do="click"><b>Click</b><span>Play or pause</span></button>
+        <button type="button" data-do="double"><b>Double click</b><span>Next song</span></button>
+        <button type="button" data-do="hold"><b>Hold</b><span id="holdsay">Power off</span></button>
+      </div>
+      <p class="sr" id="live" role="status"></p>
+    </div>
+  </section>
+
+  <section class="inside" id="inside">
+    <figure><img src="site/exploded.jpg" width="1200" height="1584" loading="lazy" alt="Exploded render, from top to bottom: knob, front of the case, screen, circuit board, Raspberry Pi, battery plate, battery and back of the case"></figure>
+    <div>
+      <h2>There’s a whole computer in there.</h2>
+      <p>shuffy runs normal Raspberry Pi OS, and the music player is one program on it. Music comes first. The rest is yours to change.</p>
+      <dl>
+        <div><dt>Computer</dt><dd>Raspberry Pi Zero 2 W</dd></div>
+        <div><dt>Sound</dt><dd>PCM5102A DAC with its own headphone amplifier</dd></div>
+        <div><dt>Screen</dt><dd>1.3 inch OLED, 128 × 64</dd></div>
+        <div><dt>Battery</dt><dd>2000 mAh, charged over USB-C</dd></div>
+        <div><dt>Size</dt><dd>100 × 60 × 30.8 mm, plus the knob</dd></div>
+        <div><dt>Case</dt><dd>3D printed, snaps together without screws</dd></div>
+        <div><dt>For your own ideas</dt><dd>Four free GPIO pins and I2C on spare holes</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="build" id="build">
+    <div class="head">
+      <h2>Build one with a normal soldering iron.</h2>
+      <p>Every joint is through-hole, except two big solder blobs. Set up the software first, while the Pi is still a loose board.</p>
+    </div>
+    <ol class="steps">
+      <li><img src="site/step1.jpg" width="900" height="612" loading="lazy" alt="The green board with resistors, capacitors, diodes and the amplifier chip"><h3>Small parts</h3><p>Resistors, diodes, capacitors and the amplifier chip.</p></li>
+      <li><img src="site/step2.jpg" width="900" height="612" loading="lazy" alt="The board with the DAC, headphone jack and knob switch added"><h3>Sound and knob</h3><p>The DAC, the headphone jack and the knob’s switch.</p></li>
+      <li><img src="site/step3.jpg" width="900" height="612" loading="lazy" alt="The back of the board with the charger and boost boards"><h3>Power</h3><p>The charger and the 5 V board go on the back.</p></li>
+      <li><img src="site/step4.jpg" width="900" height="612" loading="lazy" alt="The Raspberry Pi fitted behind the board"><h3>The Pi</h3><p>Its 40 pins come through from behind.</p></li>
+      <li><img src="site/step5.jpg" width="900" height="612" loading="lazy" alt="The finished board with its screen showing a song"><h3>Screen</h3><p>It sits on a printed spacer above the small parts.</p></li>
+      <li><img src="site/inside.jpg" width="1400" height="979" loading="lazy" alt="The finished board lying in the open case, with the orange knob on"><h3>Battery and case</h3><p>Solder the battery last, test it, then click the case shut.</p></li>
+    </ol>
+
+    <div class="cost">
+      <div>
+        <h3>What it costs</h3>
+        <p class="price">About $45 in parts</p>
+        <p>Plus a Raspberry Pi Zero 2 W, a battery and a microSD card. Prices are from December 2026, with US shipping, before sales tax.</p>
+        <p>Circuit boards come in fives, so expect to pay about $70 up front. Four friends can have the spares.</p>
+      </div>
+      <div>
+        <h3>Everything you need</h3>
+        <ul class="files">
+          <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/SHOPPING.md">Shopping list</a><span>every part and where to buy it</span></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/raw/main/outputs/shuffy_gerbers.zip">Circuit board files</a><span>zip, ready to upload to a board maker</span></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/tree/main/case">Case</a><span>files to print, and how to put it together</span></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/tree/main/software">Software</a><span>setup and adding music</span></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/BUILD.md">Soldering guide</a><span>step by step, with checks</span></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/blob/main/docs/DESIGN.md">Design notes</a><span>how it works and why</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="status">
+    <h2>Where it stands</h2>
+    <p class="lead">The design is finished on a computer. The next step is a real one.</p>
+    <div class="two">
+      <div>
+        <h3>Checked on a computer</h3>
+        <ul>
+          <li>The board passes its design-rule checks.</li>
+          <li>Every part was tested for collisions with 3D models.</li>
+          <li>The player software passes its tests with simulated parts.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Not proven yet</h3>
+        <ul>
+          <li>How it sounds, and how loud it gets.</li>
+          <li>Whether the printed case fits and holds.</li>
+          <li>How long the battery lasts. There’s no battery gauge.</li>
+        </ul>
+      </div>
+    </div>
+    <p>If you build one before this page changes, you’re testing it. <a href="https://github.com/CJBrandi/shuffy/issues">Tell me what happened</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Open source under the <a href="https://github.com/CJBrandi/shuffy/blob/main/LICENSE">MIT license</a>. Build it, change it, sell it. A few 3D part models <a href="https://github.com/CJBrandi/shuffy/blob/main/THIRD_PARTY.md">belong to others</a>.</p>
+  <p>Made by <a href="https://github.com/CJBrandi">CJBrandi</a></p>
+</footer>
+<script src="site/player.js"></script>
+</body>
+</html>

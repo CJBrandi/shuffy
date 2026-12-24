@@ -1,0 +1,37 @@
+#!/bin/sh
+# shuffy LATCH hook: drive GPIO24 low for poweroff and halt only.
+# Installed as /usr/lib/systemd/system-shutdown/shuffy-latch (install.sh does this).
+#
+# systemd runs every executable in system-shutdown/ with the verb as $1
+# (poweroff, halt, reboot, kexec), after services have stopped and after most
+# mounts are gone. The root filesystem is still there but may be read-only, so
+# this script writes nothing to disk. It only calls pinctrl (or raspi-gpio).
+# systemd runs these hooks in parallel, so filename order does not make this
+# the last hook; it is simply the latest point systemd gives us.
+#
+# reboot and kexec must NOT drop LATCH: the board has to come back up.
+
+verb="$1"
+case "$verb" in
+    poweroff|halt) ;;
+    *) exit 0 ;;
+esac
+
+PINCTRL="${SHUFFY_PINCTRL:-/usr/bin/pinctrl}"
+RASPI_GPIO="${SHUFFY_RASPI_GPIO:-/usr/bin/raspi-gpio}"
+
+say() {
+    echo "shuffy-latch: $*" > /dev/kmsg 2>/dev/null || echo "shuffy-latch: $*"
+}
+
+# pinctrl documentation: "sudo pinctrl 4,6 op dl" = GPIO4 and GPIO6 outputs, driven low.
+if [ -x "$PINCTRL" ] && "$PINCTRL" 24 op dl; then
+    say "LATCH (GPIO24) driven low for $verb (pinctrl)"
+    exit 0
+fi
+if [ -x "$RASPI_GPIO" ] && "$RASPI_GPIO" set 24 op dl; then
+    say "LATCH (GPIO24) driven low for $verb (raspi-gpio)"
+    exit 0
+fi
+say "LATCH NOT released for $verb: neither pinctrl nor raspi-gpio worked"
+exit 1

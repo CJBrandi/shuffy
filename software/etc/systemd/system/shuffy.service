@@ -1,0 +1,21 @@
+[Unit]
+Description=shuffy power manager and player
+After=mpd.service sound.target
+Wants=mpd.service
+# never give up restarting: the knob must always be able to switch the player off
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+Environment=PYTHONPATH=/opt/shuffy
+WorkingDirectory=/opt/shuffy
+ExecStart=/opt/shuffy/venv/bin/python -m shuffy.app
+Restart=on-failure
+RestartSec=2
+WatchdogSec=20
+TimeoutStopSec=15
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

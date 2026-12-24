@@ -1,0 +1,8 @@
+(footprint "PEG" (version 20240108) (generator "shuffy_gen") (layer "F.Cu")
+	(descr "peg of the printed charger seat")
+	(attr through_hole)
+	(fp_text reference "REF**" (at 0 0 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+	(fp_text value "PEG" (at 0 1.5 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+	(pad "" np_thru_hole circle (at 0 0) (size 2.6 2.6) (drill 2.6) (layers "*.Cu" "*.Mask"))
+	(fp_circle (center 0 0) (end 1.5 0) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+)

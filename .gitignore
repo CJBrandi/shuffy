@@ -1,0 +1,21 @@
+# personal notes, kept on this computer only
+private/
+
+# caches and scratch, made again by the scripts
+assembly/work/
+__pycache__/
+.pytest_cache/
+
+# part models that are not ours to share, see THIRD_PARTY.md
+assembly/models/pi_zero_2w.step
+assembly/models/oled_1.3in.step
+
+# KiCad and macOS
+*.lck
+*.kicad_prl
+*-backups/
+fp-info-cache
+.DS_Store
+
+# local tool settings
+.claude/

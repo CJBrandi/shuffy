@@ -1,0 +1,3687 @@
+(export
+	(version "E")
+	(design
+		(source "shuffy.kicad_sch")
+		(date "2026-12-22T22:17:33")
+		(tool "Eeschema 10.0.8")
+		(sheet
+			(number "1")
+			(name "/")
+			(tstamps "/")
+			(title_block
+				(title "shuffy")
+				(company)
+				(rev "0.6")
+				(date "2026-12-22")
+				(source "shuffy.kicad_sch")
+				(comment
+					(number "1")
+					(value "Generated from hardware/gen/design.py")
+				)
+				(comment
+					(number "2")
+					(value "")
+				)
+				(comment
+					(number "3")
+					(value "")
+				)
+				(comment
+					(number "4")
+					(value "")
+				)
+				(comment
+					(number "5")
+					(value "")
+				)
+				(comment
+					(number "6")
+					(value "")
+				)
+				(comment
+					(number "7")
+					(value "")
+				)
+				(comment
+					(number "8")
+					(value "")
+				)
+				(comment
+					(number "9")
+					(value "")
+				)
+			)
+		)
+	)
+	(components
+		(comp
+			(ref "BT1")
+			(value "Li-po 3.7 V, protected")
+			(footprint "shuffy:BATT_WIRES")
+			(description "Li-po 3.7 V, protected")
+			(fields
+				(field
+					(name "Footprint") "shuffy:BATT_WIRES")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "Li-po 3.7 V, protected")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "BATT")
+				(description "BATT")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "b2edc8e3-8df4-5291-aee0-08396139b5bc")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C1")
+			(value "1uF")
+			(footprint "shuffy:C_1U")
+			(description "1uF")
+			(fields
+				(field
+					(name "Footprint") "shuffy:C_1U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "1uF")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "C")
+				(description "C")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "d8ee4aec-b121-5a5c-9df6-a140e989604d")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C2")
+			(value "1uF")
+			(footprint "shuffy:C_1U")
+			(description "1uF")
+			(fields
+				(field
+					(name "Footprint") "shuffy:C_1U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "1uF")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "C")
+				(description "C")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "9d1bc25f-e1dc-50e4-ab32-eac13d112db3")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C3")
+			(value "220uF")
+			(footprint "shuffy:CP_220U")
+			(description "220 uF 6.3 V, 7 mm tall")
+			(fields
+				(field
+					(name "Footprint") "shuffy:CP_220U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "220 uF 6.3 V, 7 mm tall")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "CP")
+				(description "CP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "7d5ce1a2-888e-509a-ba1e-586cc31cf3b0")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C4")
+			(value "220uF")
+			(footprint "shuffy:CP_220U")
+			(description "220 uF 6.3 V, 7 mm tall")
+			(fields
+				(field
+					(name "Footprint") "shuffy:CP_220U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "220 uF 6.3 V, 7 mm tall")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "CP")
+				(description "CP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "ee673001-4527-5cfb-9473-619c3f2862e8")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C5")
+			(value "220uF")
+			(footprint "shuffy:CP_220U")
+			(description "220 uF 6.3 V, 7 mm tall")
+			(fields
+				(field
+					(name "Footprint") "shuffy:CP_220U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "220 uF 6.3 V, 7 mm tall")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "CP")
+				(description "CP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "7bf7d2d1-385e-5416-8a30-5805bf3d868f")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C6")
+			(value "220uF")
+			(footprint "shuffy:CP_220U")
+			(description "220 uF 6.3 V, 7 mm tall")
+			(fields
+				(field
+					(name "Footprint") "shuffy:CP_220U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "220 uF 6.3 V, 7 mm tall")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "CP")
+				(description "CP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "576a8bd1-8373-5397-8e99-ddfad67283a8")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "C7")
+			(value "1uF")
+			(footprint "shuffy:C_1U")
+			(description "1 uF, bent flat")
+			(fields
+				(field
+					(name "Footprint") "shuffy:C_1U")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "1 uF, bent flat")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "C")
+				(description "C")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "f8876416-cb5e-58e9-85e6-330c1b0b24ac")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D2")
+			(value "1N4148")
+			(footprint "shuffy:D_DO35")
+			(description "1N4148")
+			(fields
+				(field
+					(name "Footprint") "shuffy:D_DO35")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "1N4148")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "D")
+				(description "D")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "8e0a7c69-ee2c-5da4-b048-c7b52632cc26")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "D3")
+			(value "1N4148")
+			(footprint "shuffy:D_DO35")
+			(description "1N4148")
+			(fields
+				(field
+					(name "Footprint") "shuffy:D_DO35")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "1N4148")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "D")
+				(description "D")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "de6ba814-9648-58e3-b121-1ef2738a0320")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "DS1")
+			(value "1.3in OLED SH1106 SPI, Inland KS0056")
+			(footprint "shuffy:OLED_7P")
+			(description "1.3in OLED SH1106 SPI, Inland KS0056")
+			(fields
+				(field
+					(name "Footprint") "shuffy:OLED_7P")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "1.3in OLED SH1106 SPI, Inland KS0056")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "OLED")
+				(description "OLED")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "453d151f-0aab-5bf0-b636-8b66ac87f8eb")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "7")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J1")
+			(value "Raspberry Pi Zero 2 W")
+			(footprint "shuffy:PI_ZERO_HEADER")
+			(description "Raspberry Pi Zero 2 W")
+			(fields
+				(field
+					(name "Footprint") "shuffy:PI_ZERO_HEADER")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "Raspberry Pi Zero 2 W")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "PI")
+				(description "PI")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "43514a69-29b6-500e-939c-7a64f34dc117")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "7")
+						)
+						(pin
+							(num "9")
+						)
+						(pin
+							(num "11")
+						)
+						(pin
+							(num "13")
+						)
+						(pin
+							(num "15")
+						)
+						(pin
+							(num "17")
+						)
+						(pin
+							(num "19")
+						)
+						(pin
+							(num "21")
+						)
+						(pin
+							(num "23")
+						)
+						(pin
+							(num "25")
+						)
+						(pin
+							(num "27")
+						)
+						(pin
+							(num "29")
+						)
+						(pin
+							(num "31")
+						)
+						(pin
+							(num "33")
+						)
+						(pin
+							(num "35")
+						)
+						(pin
+							(num "37")
+						)
+						(pin
+							(num "39")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "8")
+						)
+						(pin
+							(num "10")
+						)
+						(pin
+							(num "12")
+						)
+						(pin
+							(num "14")
+						)
+						(pin
+							(num "16")
+						)
+						(pin
+							(num "18")
+						)
+						(pin
+							(num "20")
+						)
+						(pin
+							(num "22")
+						)
+						(pin
+							(num "24")
+						)
+						(pin
+							(num "26")
+						)
+						(pin
+							(num "28")
+						)
+						(pin
+							(num "30")
+						)
+						(pin
+							(num "32")
+						)
+						(pin
+							(num "34")
+						)
+						(pin
+							(num "36")
+						)
+						(pin
+							(num "38")
+						)
+						(pin
+							(num "40")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J2")
+			(value "SJ1-3523N 3.5 mm jack")
+			(footprint "shuffy:JACK_SJ1_3523N")
+			(description "SJ1-3523N 3.5 mm jack")
+			(fields
+				(field
+					(name "Footprint") "shuffy:JACK_SJ1_3523N")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "SJ1-3523N 3.5 mm jack")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "JACK")
+				(description "JACK")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "53067d80-649e-5ba4-9ded-a12932f606f8")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "S")
+						)
+						(pin
+							(num "T")
+						)
+						(pin
+							(num "R")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "J3")
+			(value "spare pins")
+			(footprint "shuffy:SPARE_8P")
+			(description "spare pins")
+			(fields
+				(field
+					(name "Footprint") "shuffy:SPARE_8P")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "spare pins")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "EXP")
+				(description "EXP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "2d99083f-ec02-51f5-8692-cfe3676417f8")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "7")
+						)
+						(pin
+							(num "8")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "JP1")
+			(value "pin 1: A = GND, B = 3V3")
+			(footprint "shuffy:JUMPER3")
+			(description "pin 1: A = GND, B = 3V3")
+			(fields
+				(field
+					(name "Footprint") "shuffy:JUMPER3")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "pin 1: A = GND, B = 3V3")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "JP")
+				(description "JP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "3eb1a2ac-a43c-56a1-8b0b-6b32bf16c3dd")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "JP2")
+			(value "pin 2: A = 3V3, B = GND")
+			(footprint "shuffy:JUMPER3")
+			(description "pin 2: A = 3V3, B = GND")
+			(fields
+				(field
+					(name "Footprint") "shuffy:JUMPER3")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "pin 2: A = 3V3, B = GND")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "JP")
+				(description "JP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "16d8a984-0f03-5eee-acec-4ac8605dc938")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R1")
+			(value "4.7k")
+			(footprint "shuffy:R_7.62mm")
+			(description "4.7k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "4.7k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "403c7fbd-1755-5d33-9fae-aacb7d79c399")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R2")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "052299e7-05d3-52bb-abac-d8f00056027d")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R3")
+			(value "33k")
+			(footprint "shuffy:R_7.62mm")
+			(description "33k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "33k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "3de6f445-6556-50a0-b614-42f216c26487")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R4")
+			(value "33k")
+			(footprint "shuffy:R_7.62mm")
+			(description "33k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "33k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "02f470a0-25d4-54ec-8ccc-994910f599b9")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R5")
+			(value "33k")
+			(footprint "shuffy:R_7.62mm")
+			(description "33k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "33k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "c8d92ab9-deb6-5a11-b3b8-f17e51230c07")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R6")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "570764d4-d722-5fa5-9627-41c92b28ab8b")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R7")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "cc490566-de1a-58b2-9705-d68483f4b95f")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R8")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "4999e359-3637-5499-a228-e635a20d0598")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R9")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "3c901397-415d-5299-b7f6-df151298aa55")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R10")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "375eac6f-4117-52b8-bee6-61daf6ed6bad")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "R11")
+			(value "10k")
+			(footprint "shuffy:R_7.62mm")
+			(description "10k")
+			(fields
+				(field
+					(name "Footprint") "shuffy:R_7.62mm")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "10k")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "R")
+				(description "R")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "0c81eb7c-2356-5ccb-a79b-2bf292a39fdf")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "SW1")
+			(value "EC11 encoder, switch, 15 mm shaft")
+			(footprint "shuffy:ENCODER_EC11")
+			(description "EC11 encoder, switch, 15 mm shaft")
+			(fields
+				(field
+					(name "Footprint") "shuffy:ENCODER_EC11")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "EC11 encoder, switch, 15 mm shaft")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "ENC")
+				(description "ENC")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "805686a5-0a78-507e-932c-29a48890acd0")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "A")
+						)
+						(pin
+							(num "C")
+						)
+						(pin
+							(num "B")
+						)
+						(pin
+							(num "S1")
+						)
+						(pin
+							(num "S2")
+						)
+						(pin
+							(num "MP")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U1")
+			(value "Adafruit 6250")
+			(footprint "shuffy:MOD_DAC")
+			(description "DAC")
+			(fields
+				(field
+					(name "Footprint") "shuffy:MOD_DAC")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "DAC")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "DAC")
+				(description "DAC")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "b0c96ecf-d1aa-58e2-a7d7-f456c4ab24d8")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "4")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "7")
+						)
+						(pin
+							(num "8")
+						)
+						(pin
+							(num "9")
+						)
+						(pin
+							(num "10")
+						)
+						(pin
+							(num "11")
+						)
+						(pin
+							(num "12")
+						)
+						(pin
+							(num "13")
+						)
+						(pin
+							(num "14")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U2")
+			(value "Adafruit 4410")
+			(footprint "shuffy:MOD_CHG")
+			(description "CHARGER")
+			(fields
+				(field
+					(name "Footprint") "shuffy:MOD_CHG")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "CHARGER")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "CHG")
+				(description "CHG")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "08288ce4-36d2-5bb4-87d0-75c977beddfe")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U3")
+			(value "Adafruit 4654")
+			(footprint "shuffy:MOD_BST")
+			(description "5 V BOOST")
+			(fields
+				(field
+					(name "Footprint") "shuffy:MOD_BST")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "5 V BOOST")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "BST")
+				(description "BST")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "4b484959-c97f-5dbb-b2d6-5112243b0e11")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "4")
+						)
+					)
+				)
+			)
+		)
+		(comp
+			(ref "U4")
+			(value "NJM4556AD")
+			(footprint "shuffy:DIP8")
+			(description "headphone amplifier, DIP-8")
+			(fields
+				(field
+					(name "Footprint") "shuffy:DIP8")
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "headphone amplifier, DIP-8")
+			)
+			(libsource
+				(lib "shuffy")
+				(part "AMP")
+				(description "AMP")
+			)
+			(property
+				(name "Sheetname")
+				(value "shuffy")
+			)
+			(property
+				(name "Sheetfile")
+				(value "shuffy.kicad_sch")
+			)
+			(sheetpath
+				(names "/")
+				(tstamps "/")
+			)
+			(tstamps "11844442-5e20-58f2-a2ce-b50f5d135e06")
+			(units
+				(unit
+					(name "A")
+					(pins
+						(pin
+							(num "2")
+						)
+						(pin
+							(num "3")
+						)
+						(pin
+							(num "6")
+						)
+						(pin
+							(num "5")
+						)
+						(pin
+							(num "1")
+						)
+						(pin
+							(num "7")
+						)
+						(pin
+							(num "8")
+						)
+						(pin
+							(num "4")
+						)
+					)
+				)
+			)
+		)
+	)
+	(groups)
+	(variants)
+	(libparts
+		(libpart
+			(lib "shuffy")
+			(part "AMP")
+			(description "AMP")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "AMP")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "AMP")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "AOUT")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "A-")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "A+")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "V-")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "B+")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "B-")
+					(type "passive")
+				)
+				(pin
+					(num "7")
+					(name "BOUT")
+					(type "passive")
+				)
+				(pin
+					(num "8")
+					(name "V+")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "BATT")
+			(description "BATT")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "BATT")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "BATT")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "BAT+")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "BAT-")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "BST")
+			(description "BST")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "BST")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "BST")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "VIN")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "G")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "5V")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "EN")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "C")
+			(description "C")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "C")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "C")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "CHG")
+			(description "CHG")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "CHG")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "CHG")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "G")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "BAT")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "CP")
+			(description "CP")
+			(fields
+				(field
+					(name "Reference") "C")
+				(field
+					(name "Value") "CP")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "CP")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "+")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "-")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "D")
+			(description "D")
+			(fields
+				(field
+					(name "Reference") "D")
+				(field
+					(name "Value") "D")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "D")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "K")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "A")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "DAC")
+			(description "DAC")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "DAC")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "DAC")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "VIN")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "GND")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "WSEL")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "DIN")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "BCK")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "OL")
+					(type "passive")
+				)
+				(pin
+					(num "7")
+					(name "GND")
+					(type "passive")
+				)
+				(pin
+					(num "8")
+					(name "OR")
+					(type "passive")
+				)
+				(pin
+					(num "9")
+					(name "DEMP")
+					(type "passive")
+				)
+				(pin
+					(num "10")
+					(name "FILT")
+					(type "passive")
+				)
+				(pin
+					(num "11")
+					(name "SCK")
+					(type "passive")
+				)
+				(pin
+					(num "12")
+					(name "MUTE")
+					(type "passive")
+				)
+				(pin
+					(num "13")
+					(name "FMT")
+					(type "passive")
+				)
+				(pin
+					(num "14")
+					(name "3V")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "ENC")
+			(description "ENC")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "ENC")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "ENC")
+			)
+			(pins
+				(pin
+					(num "A")
+					(name "A")
+					(type "passive")
+				)
+				(pin
+					(num "B")
+					(name "B")
+					(type "passive")
+				)
+				(pin
+					(num "C")
+					(name "C")
+					(type "passive")
+				)
+				(pin
+					(num "MP")
+					(name "CASE")
+					(type "passive")
+				)
+				(pin
+					(num "S1")
+					(name "S1")
+					(type "passive")
+				)
+				(pin
+					(num "S2")
+					(name "S2")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "EXP")
+			(description "EXP")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "EXP")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "EXP")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "3V3")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "GND")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "SDA")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "SCL")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "GPIO5")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "GPIO6")
+					(type "passive")
+				)
+				(pin
+					(num "7")
+					(name "GPIO12")
+					(type "passive")
+				)
+				(pin
+					(num "8")
+					(name "GPIO13")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "JACK")
+			(description "JACK")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "JACK")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "JACK")
+			)
+			(pins
+				(pin
+					(num "R")
+					(name "RING")
+					(type "passive")
+				)
+				(pin
+					(num "S")
+					(name "SLEEVE")
+					(type "passive")
+				)
+				(pin
+					(num "T")
+					(name "TIP")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "JP")
+			(description "JP")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "JP")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "JP")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "A")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "MID")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "B")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "OLED")
+			(description "OLED")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "OLED")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "OLED")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "PIN1")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "PIN2")
+					(type "passive")
+				)
+				(pin
+					(num "3")
+					(name "CLK")
+					(type "passive")
+				)
+				(pin
+					(num "4")
+					(name "MOSI")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "RES")
+					(type "passive")
+				)
+				(pin
+					(num "6")
+					(name "DC")
+					(type "passive")
+				)
+				(pin
+					(num "7")
+					(name "CS")
+					(type "passive")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "PI")
+			(description "PI")
+			(fields
+				(field
+					(name "Reference") "U")
+				(field
+					(name "Value") "PI")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "PI")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "3V3")
+					(type "power_out")
+				)
+				(pin
+					(num "2")
+					(name "5V")
+					(type "power_out")
+				)
+				(pin
+					(num "3")
+					(name "GPIO2")
+					(type "bidirectional")
+				)
+				(pin
+					(num "4")
+					(name "5V")
+					(type "passive")
+				)
+				(pin
+					(num "5")
+					(name "GPIO3")
+					(type "bidirectional")
+				)
+				(pin
+					(num "6")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "7")
+					(name "GPIO4")
+					(type "bidirectional")
+				)
+				(pin
+					(num "8")
+					(name "GPIO14")
+					(type "bidirectional")
+				)
+				(pin
+					(num "9")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "10")
+					(name "GPIO15")
+					(type "bidirectional")
+				)
+				(pin
+					(num "11")
+					(name "GPIO17")
+					(type "bidirectional")
+				)
+				(pin
+					(num "12")
+					(name "GPIO18")
+					(type "bidirectional")
+				)
+				(pin
+					(num "13")
+					(name "GPIO27")
+					(type "bidirectional")
+				)
+				(pin
+					(num "14")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "15")
+					(name "GPIO22")
+					(type "bidirectional")
+				)
+				(pin
+					(num "16")
+					(name "GPIO23")
+					(type "bidirectional")
+				)
+				(pin
+					(num "17")
+					(name "3V3")
+					(type "passive")
+				)
+				(pin
+					(num "18")
+					(name "GPIO24")
+					(type "bidirectional")
+				)
+				(pin
+					(num "19")
+					(name "GPIO10")
+					(type "bidirectional")
+				)
+				(pin
+					(num "20")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "21")
+					(name "GPIO9")
+					(type "bidirectional")
+				)
+				(pin
+					(num "22")
+					(name "GPIO25")
+					(type "bidirectional")
+				)
+				(pin
+					(num "23")
+					(name "GPIO11")
+					(type "bidirectional")
+				)
+				(pin
+					(num "24")
+					(name "GPIO8")
+					(type "bidirectional")
+				)
+				(pin
+					(num "25")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "26")
+					(name "GPIO7")
+					(type "bidirectional")
+				)
+				(pin
+					(num "27")
+					(name "ID_SD")
+					(type "bidirectional")
+				)
+				(pin
+					(num "28")
+					(name "ID_SC")
+					(type "bidirectional")
+				)
+				(pin
+					(num "29")
+					(name "GPIO5")
+					(type "bidirectional")
+				)
+				(pin
+					(num "30")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "31")
+					(name "GPIO6")
+					(type "bidirectional")
+				)
+				(pin
+					(num "32")
+					(name "GPIO12")
+					(type "bidirectional")
+				)
+				(pin
+					(num "33")
+					(name "GPIO13")
+					(type "bidirectional")
+				)
+				(pin
+					(num "34")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "35")
+					(name "GPIO19")
+					(type "bidirectional")
+				)
+				(pin
+					(num "36")
+					(name "GPIO16")
+					(type "bidirectional")
+				)
+				(pin
+					(num "37")
+					(name "GPIO26")
+					(type "bidirectional")
+				)
+				(pin
+					(num "38")
+					(name "GPIO20")
+					(type "bidirectional")
+				)
+				(pin
+					(num "39")
+					(name "GND")
+					(type "power_in")
+				)
+				(pin
+					(num "40")
+					(name "GPIO21")
+					(type "bidirectional")
+				)
+			)
+		)
+		(libpart
+			(lib "shuffy")
+			(part "R")
+			(description "R")
+			(fields
+				(field
+					(name "Reference") "R")
+				(field
+					(name "Value") "R")
+				(field
+					(name "Footprint")
+				)
+				(field
+					(name "Datasheet")
+				)
+				(field
+					(name "Description") "R")
+			)
+			(pins
+				(pin
+					(num "1")
+					(name "")
+					(type "passive")
+				)
+				(pin
+					(num "2")
+					(name "")
+					(type "passive")
+				)
+			)
+		)
+	)
+	(libraries
+		(library
+			(logical "shuffy")
+			(uri "${KIPRJMOD}/shuffy.kicad_sym")
+		)
+	)
+	(nets
+		(net
+			(code "1")
+			(name "+3V3")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "1")
+				(pinfunction "3V3_1")
+				(pintype "power_out")
+			)
+			(node
+				(ref "J1")
+				(pin "17")
+				(pinfunction "3V3_17")
+				(pintype "passive")
+			)
+			(node
+				(ref "J3")
+				(pin "1")
+				(pinfunction "3V3_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP1")
+				(pin "3")
+				(pinfunction "B_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP2")
+				(pin "1")
+				(pinfunction "A_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "2")
+			(name "+5V")
+			(class "PWR")
+			(node
+				(ref "C6")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "C7")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "2")
+				(pinfunction "5V_2")
+				(pintype "power_out")
+			)
+			(node
+				(ref "J1")
+				(pin "4")
+				(pinfunction "5V_4")
+				(pintype "passive")
+			)
+			(node
+				(ref "R6")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "1")
+				(pinfunction "VIN_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "3")
+				(pinfunction "5V_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "8")
+				(pinfunction "V+_8")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "3")
+			(name "BOOST_EN")
+			(class "Default")
+			(node
+				(ref "D2")
+				(pin "1")
+				(pinfunction "K_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "D3")
+				(pin "1")
+				(pinfunction "K_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "4")
+				(pinfunction "EN_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "4")
+			(name "BTN")
+			(class "Default")
+			(node
+				(ref "D2")
+				(pin "2")
+				(pinfunction "A_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R2")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "SW1")
+				(pin "S2")
+				(pinfunction "S2_S2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "5")
+			(name "BTN_SENSE")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "16")
+				(pinfunction "GPIO23_16")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "R2")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R3")
+				(pin "2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "6")
+			(name "ENC_A")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "11")
+				(pinfunction "GPIO17_11")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "SW1")
+				(pin "A")
+				(pinfunction "A_A")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "7")
+			(name "ENC_B")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "13")
+				(pinfunction "GPIO27_13")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "SW1")
+				(pin "B")
+				(pinfunction "B_B")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "8")
+			(name "GND")
+			(class "Default")
+			(node
+				(ref "BT1")
+				(pin "2")
+				(pinfunction "BAT-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "C5")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "C6")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "C7")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "14")
+				(pinfunction "GND_14")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "20")
+				(pinfunction "GND_20")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "25")
+				(pinfunction "GND_25")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "30")
+				(pinfunction "GND_30")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "34")
+				(pinfunction "GND_34")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "39")
+				(pinfunction "GND_39")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "6")
+				(pinfunction "GND_6")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J1")
+				(pin "9")
+				(pinfunction "GND_9")
+				(pintype "power_in")
+			)
+			(node
+				(ref "J2")
+				(pin "S")
+				(pinfunction "SLEEVE_S")
+				(pintype "passive")
+			)
+			(node
+				(ref "J3")
+				(pin "2")
+				(pinfunction "GND_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP1")
+				(pin "1")
+				(pinfunction "A_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP2")
+				(pin "3")
+				(pinfunction "B_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "R1")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R10")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R11")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R3")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R7")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "SW1")
+				(pin "C")
+				(pinfunction "C_C")
+				(pintype "passive")
+			)
+			(node
+				(ref "SW1")
+				(pin "MP")
+				(pinfunction "CASE_MP")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "2")
+				(pinfunction "GND_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "7")
+				(pinfunction "GND_7")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "1")
+				(pinfunction "G_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "2")
+				(pinfunction "G_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "4")
+				(pinfunction "V-_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "9")
+			(name "GPIO5")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "29")
+				(pinfunction "GPIO5_29")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "J3")
+				(pin "5")
+				(pinfunction "GPIO5_5")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "10")
+			(name "GPIO6")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "31")
+				(pinfunction "GPIO6_31")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "J3")
+				(pin "6")
+				(pinfunction "GPIO6_6")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "11")
+			(name "GPIO12")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "32")
+				(pinfunction "GPIO12_32")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "J3")
+				(pin "7")
+				(pinfunction "GPIO12_7")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "12")
+			(name "GPIO13")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "33")
+				(pinfunction "GPIO13_33")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "J3")
+				(pin "8")
+				(pinfunction "GPIO13_8")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "13")
+			(name "HP_L")
+			(class "AUDIO")
+			(node
+				(ref "C3")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J2")
+				(pin "T")
+				(pinfunction "TIP_T")
+				(pintype "passive")
+			)
+			(node
+				(ref "R10")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "14")
+			(name "HP_R")
+			(class "AUDIO")
+			(node
+				(ref "C4")
+				(pin "2")
+				(pinfunction "-_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J2")
+				(pin "R")
+				(pinfunction "RING_R")
+				(pintype "passive")
+			)
+			(node
+				(ref "R11")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "15")
+			(name "I2S_BCLK")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "12")
+				(pinfunction "GPIO18_12")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "U1")
+				(pin "5")
+				(pinfunction "BCK_5")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "16")
+			(name "I2S_DOUT")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "40")
+				(pinfunction "GPIO21_40")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "U1")
+				(pin "4")
+				(pinfunction "DIN_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "17")
+			(name "I2S_LRCLK")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "35")
+				(pinfunction "GPIO19_35")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "U1")
+				(pin "3")
+				(pinfunction "WSEL_3")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "18")
+			(name "IN_L")
+			(class "Default")
+			(node
+				(ref "C1")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R4")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "19")
+			(name "IN_R")
+			(class "Default")
+			(node
+				(ref "C2")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R5")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "20")
+			(name "LATCH")
+			(class "Default")
+			(node
+				(ref "D3")
+				(pin "2")
+				(pinfunction "A_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "18")
+				(pinfunction "GPIO24_18")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "21")
+			(name "LINE_L")
+			(class "Default")
+			(node
+				(ref "C1")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "6")
+				(pinfunction "OL_6")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "22")
+			(name "LINE_R")
+			(class "Default")
+			(node
+				(ref "C2")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U1")
+				(pin "8")
+				(pinfunction "OR_8")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "23")
+			(name "OLED_1")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "1")
+				(pinfunction "PIN1_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP1")
+				(pin "2")
+				(pinfunction "MID_2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "24")
+			(name "OLED_2")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "2")
+				(pinfunction "PIN2_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "JP2")
+				(pin "2")
+				(pinfunction "MID_2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "25")
+			(name "OLED_CLK")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "3")
+				(pinfunction "CLK_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "23")
+				(pinfunction "GPIO11_23")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "26")
+			(name "OLED_CS")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "7")
+				(pinfunction "CS_7")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "24")
+				(pinfunction "GPIO8_24")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "27")
+			(name "OLED_DC")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "6")
+				(pinfunction "DC_6")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "22")
+				(pinfunction "GPIO25_22")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "28")
+			(name "OLED_MOSI")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "4")
+				(pinfunction "MOSI_4")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "19")
+				(pinfunction "GPIO10_19")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "29")
+			(name "OLED_RES")
+			(class "Default")
+			(node
+				(ref "DS1")
+				(pin "5")
+				(pinfunction "RES_5")
+				(pintype "passive")
+			)
+			(node
+				(ref "J1")
+				(pin "15")
+				(pinfunction "GPIO22_15")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "30")
+			(name "OUT_L")
+			(class "AUDIO")
+			(node
+				(ref "C3")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R9")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "1")
+				(pinfunction "AOUT_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "31")
+			(name "OUT_R")
+			(class "AUDIO")
+			(node
+				(ref "C4")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R8")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "7")
+				(pinfunction "BOUT_7")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "32")
+			(name "SCL")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "5")
+				(pinfunction "GPIO3_5")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "J3")
+				(pin "4")
+				(pinfunction "SCL_4")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "33")
+			(name "SDA")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "3")
+				(pinfunction "GPIO2_3")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "J3")
+				(pin "3")
+				(pinfunction "SDA_3")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "34")
+			(name "SUM_L")
+			(class "Default")
+			(node
+				(ref "R4")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R9")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "2")
+				(pinfunction "A-_2")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "35")
+			(name "SUM_R")
+			(class "Default")
+			(node
+				(ref "R5")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R8")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "6")
+				(pinfunction "B-_6")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "36")
+			(name "VBAT")
+			(class "PWR")
+			(node
+				(ref "BT1")
+				(pin "1")
+				(pinfunction "BAT+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "SW1")
+				(pin "S1")
+				(pinfunction "S1_S1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "2")
+				(pinfunction "BAT_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U3")
+				(pin "1")
+				(pinfunction "VIN_1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "37")
+			(name "VREF")
+			(class "Default")
+			(node
+				(ref "C5")
+				(pin "1")
+				(pinfunction "+_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "R6")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R7")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "3")
+				(pinfunction "A+_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "U4")
+				(pin "5")
+				(pinfunction "B+_5")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "38")
+			(name "unconnected-(J1-GPIO4-Pad7)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "7")
+				(pinfunction "GPIO4_7")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "39")
+			(name "unconnected-(J1-GPIO7-Pad26)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "26")
+				(pinfunction "GPIO7_26")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "40")
+			(name "unconnected-(J1-GPIO9-Pad21)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "21")
+				(pinfunction "GPIO9_21")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "41")
+			(name "unconnected-(J1-GPIO14-Pad8)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "8")
+				(pinfunction "GPIO14_8")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "42")
+			(name "unconnected-(J1-GPIO15-Pad10)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "10")
+				(pinfunction "GPIO15_10")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "43")
+			(name "unconnected-(J1-GPIO16-Pad36)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "36")
+				(pinfunction "GPIO16_36")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "44")
+			(name "unconnected-(J1-GPIO20-Pad38)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "38")
+				(pinfunction "GPIO20_38")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "45")
+			(name "unconnected-(J1-GPIO26-Pad37)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "37")
+				(pinfunction "GPIO26_37")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "46")
+			(name "unconnected-(J1-ID_SC-Pad28)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "28")
+				(pinfunction "ID_SC_28")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "47")
+			(name "unconnected-(J1-ID_SD-Pad27)")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "27")
+				(pinfunction "ID_SD_27")
+				(pintype "bidirectional+no_connect")
+			)
+		)
+		(net
+			(code "48")
+			(name "unconnected-(U1-3V-Pad14)")
+			(class "Default")
+			(node
+				(ref "U1")
+				(pin "14")
+				(pinfunction "3V_14")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "49")
+			(name "unconnected-(U1-DEMP-Pad9)")
+			(class "Default")
+			(node
+				(ref "U1")
+				(pin "9")
+				(pinfunction "DEMP_9")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "50")
+			(name "unconnected-(U1-FILT-Pad10)")
+			(class "Default")
+			(node
+				(ref "U1")
+				(pin "10")
+				(pinfunction "FILT_10")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "51")
+			(name "unconnected-(U1-FMT-Pad13)")
+			(class "Default")
+			(node
+				(ref "U1")
+				(pin "13")
+				(pinfunction "FMT_13")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "52")
+			(name "unconnected-(U1-MUTE-Pad12)")
+			(class "Default")
+			(node
+				(ref "U1")
+				(pin "12")
+				(pinfunction "MUTE_12")
+				(pintype "passive+no_connect")
+			)
+		)
+		(net
+			(code "53")
+			(name "unconnected-(U1-SCK-Pad11)")
+			(class "Default")
+			(node
+				(ref "U1")
+				(pin "11")
+				(pinfunction "SCK_11")
+				(pintype "passive+no_connect")
+			)
+		)
+	)
+)

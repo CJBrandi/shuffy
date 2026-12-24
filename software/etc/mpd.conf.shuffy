@@ -1,0 +1,22 @@
+# shuffy MPD config. Music lives in /srv/music (mode 0755, see install.sh).
+music_directory        "/srv/music"
+auto_update            "yes"
+playlist_directory     "/var/lib/mpd/playlists"
+db_file                "/var/lib/mpd/tag_cache"
+state_file             "/var/lib/mpd/state"
+sticker_file           "/var/lib/mpd/sticker.sql"
+user                   "mpd"
+group                  "audio"
+bind_to_address        "127.0.0.1"
+port                   "6600"
+log_level              "notice"
+restore_paused         "yes"
+
+# The DAC has no volume control, so MPD scales the samples. The app sets the level.
+audio_output {
+    type        "alsa"
+    name        "shuffy DAC"
+    device      "default"
+    format      "48000:32:2"
+    mixer_type  "software"
+}

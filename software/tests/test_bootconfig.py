@@ -1,0 +1,69 @@
+import pytest
+
+from shuffy import bootconfig
+from shuffy.bootconfig import BEGIN, END, apply, block_text
+
+ORIGINAL = """# Raspberry Pi config
+dtparam=audio=on
+enable_uart=1
+[cm4]
+otg_mode=1
+"""
+
+
+def test_adds_block_to_plain_file():
+    out = apply(ORIGINAL)
+    assert out.startswith(ORIGINAL.rstrip("\n"))
+    assert BEGIN in out and END in out
+    assert out.endswith(block_text())
+
+
+def test_is_idempotent():
+    once = apply(ORIGINAL)
+    assert apply(once) == once
+
+
+def test_block_starts_with_all_so_it_is_not_inside_a_filter():
+    out = apply(ORIGINAL)
+    block = out[out.index(BEGIN):]
+    assert block.splitlines()[1] == "[all]"
+
+
+def test_replaces_old_block_content():
+    old = apply(ORIGINAL).replace("dtparam=watchdog=on", "dtparam=watchdog=off")
+    new = apply(old)
+    assert "dtparam=watchdog=on" in new
+    assert "dtparam=watchdog=off" not in new
+    assert new.count(BEGIN) == 1
+
+
+def test_required_lines_present():
+    lines = block_text().splitlines()
+    for line in ["dtparam=spi=on", "dtparam=audio=off", "dtoverlay=hifiberry-dac",
+                 "dtoverlay=rotary-encoder,pin_a=17,pin_b=27,relative_axis=1",
+                 "dtparam=watchdog=on", "gpio=24=op,dh"]:
+        assert line in lines, line
+
+
+def test_no_gpio23_setting_and_no_gpio24_pull():
+    text = block_text()
+    assert "gpio=23" not in text and "gpio=25" not in text
+    assert "gpio=24=op,dh" in text  # firmware owns LATCH
+
+
+def test_unmatched_markers_are_refused():
+    with pytest.raises(ValueError):
+        apply(ORIGINAL + BEGIN + "\n")
+
+
+def test_text_outside_block_is_untouched():
+    out = apply(ORIGINAL)
+    assert out.startswith("# Raspberry Pi config\ndtparam=audio=on\nenable_uart=1\n[cm4]\notg_mode=1\n")
+
+
+def test_apply_file_writes_only_when_changed(tmp_path):
+    p = tmp_path / "config.txt"
+    p.write_text(ORIGINAL)
+    assert bootconfig.apply_file(str(p)) is True
+    assert bootconfig.apply_file(str(p)) is False
+    assert p.read_text() == apply(ORIGINAL)

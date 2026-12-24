@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "shuffy")(type "KiCad")(uri "${KIPRJMOD}/shuffy.pretty")(options "")(descr ""))
+)
