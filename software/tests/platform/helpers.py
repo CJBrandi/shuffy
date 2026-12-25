@@ -171,8 +171,17 @@ class Person:
         self.r.run_for(0.15)
 
     def push(self, name, value=1):
+        """Then wait until the screen has reacted and is still again. Some steps change nothing: not long."""
+        before = self.r.shown[-1]
         self.r.controls.push(name, value)
-        self.r.run_for(0.06)
+        try:
+            self.r.until(lambda: self.r.shown[-1] != before, 0.4)
+        except AssertionError:
+            return
+        still = None
+        while still != self.r.shown[-1]:
+            still = self.r.shown[-1]
+            self.r.run_for(0.06)
 
     def turn(self, steps):
         self.push("move", steps)
@@ -205,18 +214,12 @@ class Person:
         way, missed = 1, 0
         for _ in range(60):
             if self.now(text, True):
-                self.r.run_for(0.1)         # a turn may still be on its way
-                if self.now(text, True):
-                    return self.click()
+                return self.click()
             before = self.r.shown[-1]
             self.turn(way)
-            try:
-                self.r.until(lambda: self.r.shown[-1] != before, 0.5)
-                missed = 0
-            except AssertionError:      # the end of the list: perhaps a late picture made it go past the row
-                missed += 1
-                if missed == 2:
-                    way, missed = -way, 0
+            missed = 0 if self.r.shown[-1] != before else missed + 1
+            if missed == 2:         # the end of the list: perhaps a late picture made it go past the row
+                way, missed = -way, 0
         self.sees(chosen=text)
 
     def past(self, *texts):
