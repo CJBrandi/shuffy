@@ -2,6 +2,7 @@ import base64
 import http.client
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -189,6 +190,8 @@ class Sim:
         self.lines = []
         threading.Thread(target=lambda: self.lines.extend(iter(self.process.stdout.readline, "")), daemon=True).start()
         self.wait_for("http://")
+        address = next(l for l in self.lines if "http://" in l)     # another program may have taken the port meanwhile
+        self.port = int(re.search(r":(\d+)/", address).group(1))
 
     def wait_for(self, text, seconds=8):
         end = time.monotonic() + seconds
