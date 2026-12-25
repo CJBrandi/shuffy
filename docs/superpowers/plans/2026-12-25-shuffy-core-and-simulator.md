@@ -366,5 +366,5 @@ def test_ball_cannot_get_stuck()           # never more than 20 s of play withou
 
 ## Done when
 - `shuffy sim software/apps/breakout` is playable in a browser.
-- The whole suite passes on Python 3.11 and 3.14, on the Mac and in a Linux container (needs Docker running).
+- The whole suite passes on Python 3.11 and 3.14, on the Mac and on Linux (a virtual machine or a Pi, not Docker).
 - Today's player and its tests are unchanged.

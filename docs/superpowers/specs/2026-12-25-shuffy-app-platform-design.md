@@ -282,7 +282,7 @@ docs/apps/                 how to write an app, API, protocol, permissions
 | Where | What |
 |---|---|
 | Any computer | Core, protocol, packages, permissions, library, all apps in the simulator. Hostile cases: app freezes, crashes, floods, sends rubbish, broken or malicious package, power loss in the middle of an install |
-| ARM Linux in Docker | Installer twice in a row, uninstall, image contents, the sandbox really refusing files, network and GPIO |
+| ARM Linux in a virtual machine (not Docker) | Installer twice in a row, uninstall, image contents, the sandbox really refusing files, network and GPIO |
 | Real Pi, by the owner | A written checklist: screen, controls, power, sound, radios, boot time, idle load |
 
 Existing tests for power, latch, `config.txt` and buttons must keep passing. **Nothing will be called working on hardware until the last row is done.**
