@@ -205,7 +205,9 @@ class Person:
         way, missed = 1, 0
         for _ in range(60):
             if self.now(text, True):
-                return self.click()
+                self.r.run_for(0.1)         # a turn may still be on its way
+                if self.now(text, True):
+                    return self.click()
             before = self.r.shown[-1]
             self.turn(way)
             try:
