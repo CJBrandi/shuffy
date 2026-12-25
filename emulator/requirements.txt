@@ -1,0 +1,4 @@
+# the firmware's display driver (the Pi gets it from software/install.sh), and the emulator's window
+luma.oled>=3.13
+pillow>=9.4,<14
+pygame-ce>=2.5

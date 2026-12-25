@@ -15,6 +15,8 @@ Held sideways: screen left, knob right, USB-C power port on the top edge, headph
 
 **For your OS later:** the Pi runs normal Raspberry Pi OS, the music player is one service on it. The microSD card slides out on the right side. Eight spare holes (J3) bring out 3.3 V, ground, I2C and GPIO 5, 6, 12, 13. (I2C is off; turn it on with `raspi-config`.)
 
+**Try the software without the hardware:** [emulator/README.md](emulator/README.md) runs it on a pretend shuffy, on Mac and Windows.
+
 Realistic pictures from many sides: `outputs/pictures/render_*.png` (the board alone: `render_board*.png`). How they and the collision check are made: [assembly/README.md](assembly/README.md).
 
 How it works and why: [docs/DESIGN.md](docs/DESIGN.md). Circuit: [outputs/shuffy_schematic.pdf](outputs/shuffy_schematic.pdf).

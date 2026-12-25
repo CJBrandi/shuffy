@@ -1,0 +1,38 @@
+name: emulator
+on:
+  push:
+    paths: ["emulator/**", "software/**", ".github/workflows/emulator.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-project --python 3.13 --with-requirements emulator/requirements.txt --with pytest python -m pytest -q emulator/tests
+      - run: uv run --no-project --managed-python --python 3.13 python emulator/build_app.py
+      - name: Try the app
+        shell: bash
+        run: |
+          cd emulator/dist
+          if [ "$RUNNER_OS" = Windows ]; then emu="./shuffy emulator/emu.cmd"; else emu="./shuffy emulator.app/Contents/MacOS/emu"; fi
+          "$emu" do on, turn 5, click, wait, status
+          "$emu" stop
+      - name: Use the window on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./emulator/tests/try_window.ps1 "$PWD/emulator/dist/shuffy emulator"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shuffy-emulator-${{ matrix.os }}
+          path: |
+            emulator/dist/*.zip
+            emulator/dist/*.png

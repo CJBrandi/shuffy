@@ -1,0 +1,153 @@
+"""Shuffy OS on the emulated hardware, and the choice between it and today's player."""
+
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from shuffy_emulator import reader
+from test_device import SOFTWARE, emu, log, until  # noqa: F401
+
+# the branch of this repository may not have it yet: SHUFFY_OS names another software/ folder
+OS = Path(os.environ.get("SHUFFY_OS") or SOFTWARE)
+needs_os = pytest.mark.skipif(not (OS / "shuffy/core/__main__.py").is_file(), reason="this software/ has no Shuffy OS yet")
+
+
+def test_choice(emu, tmp_path):
+    folder = tmp_path / "both"
+    shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+    for name, says in (("core/__main__.py", "I am the os"), ("app.py", "I am the player")):
+        (folder / "shuffy" / name).parent.mkdir(exist_ok=True)
+        (folder / "shuffy" / name).write_text(f"import os, time; print({says!r}, os.path.isdir(os.environ['STATE_DIRECTORY']), flush=True); time.sleep(600)")
+    (folder / "shuffy/core/__init__.py").touch()
+    emu.ask("load", source=str(folder))
+    emu.ask("on")
+    until(lambda: "I am the os True" in log(emu))
+    assert emu.ask("status")["choice"]
+    emu.ask("boot", player=True)
+    until(lambda: "I am the player" in log(emu))
+    emu.ask("boot", player=False)
+    until(lambda: log(emu).count("I am the os") == 2)
+
+
+# -- the real one -------------------------------------------------------------------
+def text(c):
+    return "\n".join(reader.read(c.picture()[1]))
+
+
+def press(c, seconds):
+    c.ask("knob", pressed=True)
+    time.sleep(seconds)
+    c.ask("knob", pressed=False)
+
+
+def app(folder, name, code):
+    place = folder / "apps" / name.lower()
+    place.mkdir(parents=True)
+    (place / "shuffy.toml").write_text(f'id = "test.{name.lower()}"\nname = "{name}"\nversion = "1.0.0"\napi = 1\nrun = "main.py"\n')
+    (place / "main.py").write_text("import time\nfrom shuffy import App\napp = App()\n" + code + "\napp.run()\n")
+
+
+CLICKS = """
+seen, moved = [], [0]
+app.on_select(lambda: seen.append("one")); app.on_double(lambda: seen.append("two")); app.on_triple(lambda: seen.append("three"))
+@app.on_move
+def move(steps): moved[0] += steps
+@app.on_draw
+def draw(s):
+    s.text(0, 0, "seen " + " ".join(seen)); s.text(0, 20, f"moved {moved[0]}")
+"""
+FREEZE = """
+app.on_select(lambda: time.sleep(600)); app.on_draw(lambda s: s.text(0, 0, "ready"))
+"""
+
+
+@pytest.fixture
+def shuffy(emu, tmp_path):
+    folder = tmp_path / "os"
+    shutil.copytree(OS, folder, ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests", "apps", "*.egg-info"))
+    app(folder, "Aclicks", CLICKS)
+    app(folder, "Bfreeze", FREEZE)
+    emu.ask("load", source=str(folder))
+    return emu
+
+
+def off(c):
+    until(lambda: c.ask("status")["state"] == "off")
+    said = log(c)
+    assert "--- poweroff asked for" in said and "WARNING" not in said and "Traceback" not in said, said
+
+
+@needs_os
+def test_clicks_turns_and_home(shuffy):
+    shuffy.ask("on")
+    until(lambda: "Aclicks" in text(shuffy))
+    press(shuffy, 0.15)
+    until(lambda: "moved 0" in text(shuffy))
+    shuffy.ask("turn", steps=7)
+    until(lambda: "moved 7" in text(shuffy))
+    for clicks in (1, 2, 3):        # the switch chatters at each of them
+        for i in range(clicks):
+            press(shuffy, 0.08)
+            time.sleep(0.08)
+        time.sleep(0.6)
+    until(lambda: "seen one two three" in text(shuffy))
+    press(shuffy, 3.3)
+    until(lambda: "Aclicks" in text(shuffy) and "moved" not in text(shuffy))
+
+
+@needs_os
+def test_switch_on_hold_then_power_tile(shuffy):
+    """The press that switches on does nothing, however long. Letting go early on Power does nothing either."""
+    shuffy.ask("knob", pressed=True)
+    until(lambda: "Aclicks" in text(shuffy))
+    time.sleep(9)
+    shuffy.ask("knob", pressed=False)
+    time.sleep(0.5)
+    assert "Aclicks" in text(shuffy) and shuffy.ask("status")["state"] == "running"
+    shuffy.ask("turn", steps=2)
+    until(lambda: "Power" in text(shuffy))
+    press(shuffy, 1.5)
+    time.sleep(0.5)
+    assert "Power" in text(shuffy) and shuffy.ask("status")["state"] == "running"
+    shuffy.ask("knob", pressed=True)
+    until(lambda: shuffy.ask("status")["state"] == "halted")
+    assert "Powering off" in text(shuffy)       # stays on the screen, and the held knob still powers it
+    shuffy.ask("knob", pressed=False)
+    off(shuffy)
+
+
+@needs_os
+def test_a_frozen_app_can_be_switched_off(shuffy):
+    shuffy.ask("on")
+    until(lambda: "Aclicks" in text(shuffy))
+    shuffy.ask("turn", steps=1)
+    until(lambda: "Bfreeze" in text(shuffy))
+    press(shuffy, 0.15)
+    until(lambda: "ready" in text(shuffy))
+    press(shuffy, 0.15)
+    time.sleep(0.5)
+    press(shuffy, 4.5)      # the countdown starts at 3 s; letting go brings the menu back
+    until(lambda: "Bfreeze" in text(shuffy))
+    assert shuffy.ask("status")["state"] == "running"
+    press(shuffy, 11)
+    off(shuffy)
+
+
+@needs_os
+def test_a_crash_starts_it_again(shuffy, tmp_path):
+    shuffy.ask("on")
+    until(lambda: "Aclicks" in text(shuffy))
+    if sys.platform == "win32":
+        pytest.skip("no kill there")
+    found = subprocess.run(["pgrep", "-f", "start.py shuffy.core"], capture_output=True, text=True).stdout.split()
+    ours = [int(p) for p in found if str(tmp_path) in subprocess.run(["lsof", "-a", "-p", p, "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout]
+    assert len(ours) == 1
+    os.kill(ours[0], signal.SIGKILL)
+    until(lambda: shuffy.ask("status")["starts"] == 2 and "Aclicks" in text(shuffy))
+    assert shuffy.ask("status")["latch"]        # and the power stayed on
