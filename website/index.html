@@ -10,111 +10,128 @@
 <meta property="og:type" content="website">
 <!-- When the address is known: make this a full https:// URL, and add og:url. Link previews need it. -->
 <meta property="og:image" content="assets/share.jpg">
-<meta property="og:image:alt" content="Render of shuffy: a white box with a small screen on the left and a big orange knob on the right">
+<meta property="og:image:alt" content="shuffy under the words One knob: a white box with a small screen on the left and a big orange knob on the right">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#e4e4e2">
+<meta name="theme-color" content="#0a6b43">
 <link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preload" as="font" type="font/woff" href="assets/screen.woff" crossorigin>
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <a class="skip" href="#build">Skip to building one</a>
 
-<header class="top">
-  <a class="mark" href="#top">shuffy</a>
-  <nav aria-label="Main">
-    <a href="#inside">Inside</a>
-    <a href="#build">Build one</a>
-    <a href="https://github.com/CJBrandi/shuffy">GitHub</a>
-  </nav>
-</header>
-
 <main id="top">
   <section class="hero">
+    <header class="top">
+      <a class="mark" href="#top">shuffy</a>
+      <nav aria-label="Main">
+        <a href="#apart">Inside</a>
+        <a href="#build">Build one</a>
+        <a href="https://github.com/CJBrandi/shuffy">GitHub</a>
+      </nav>
+    </header>
+
+    <h1>One knob.</h1>
     <div class="say">
-      <h1>A music player with one knob.</h1>
-      <p class="lead">Put your songs on it, plug in headphones, turn the knob. You solder it yourself, and the whole design is open source.</p>
-      <p class="acts">
-        <a class="btn" href="#build">Build one</a>
-        <a class="btn quiet" href="https://github.com/CJBrandi/shuffy">Get the files</a>
-      </p>
+      <p>shuffy is an open-source pocket music player that you solder together. <a href="#build">Build one</a></p>
+      <p class="hint">Try the knob: drag to turn, click to pause, hold to go back.</p>
     </div>
 
     <div class="stage" id="stage">
-      <img class="plate" src="assets/plate.jpg" width="2600" height="1716" alt="shuffy from the front: a white case with a small screen on the left and an orange knob on the right" fetchpriority="high">
+      <img class="plate" src="assets/plate.webp" srcset="assets/plate-1200.webp 1200w, assets/plate.webp 2200w" sizes="(max-width: 1000px) 136vw, 72vw" width="2200" height="1452" alt="shuffy from the front: a white case with a small screen on the left and an orange knob on the right" fetchpriority="high">
       <canvas id="screen" width="128" height="64" aria-hidden="true"></canvas>
-      <button id="knob" type="button" role="slider" aria-label="Volume knob. Arrow keys turn it, Enter plays or pauses." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="assets/knob.png" alt="" draggable="false" width="473" height="473"></button>
+      <button id="knob" type="button" role="slider" aria-label="Knob. Arrow keys turn it, Enter clicks it, holding Enter goes back." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="assets/knob.webp" alt="" draggable="false" width="400" height="400"></button>
     </div>
 
-    <div class="controls">
-      <p class="try">Try it here. Drag the knob, or use these:</p>
-      <div class="turns" role="group" aria-label="Try the controls">
-        <button type="button" data-do="turn"><b>Turn</b><span>Volume</span></button>
-        <button type="button" data-do="click"><b>Click</b><span>Play or pause</span></button>
-        <button type="button" data-do="double"><b>Double click</b><span>Next song</span></button>
-        <button type="button" data-do="hold"><b>Hold</b><span id="holdsay">Power off</span></button>
-      </div>
-      <p class="sr" id="live" role="status"></p>
-    </div>
+    <p class="sr" id="live" role="status"></p>
   </section>
 
-  <section class="inside" id="inside">
-    <figure><img src="assets/exploded.jpg" width="1200" height="1584" loading="lazy" alt="Exploded render, from top to bottom: knob, front of the case, screen, circuit board, Raspberry Pi, battery plate, battery and back of the case"></figure>
-    <div>
-      <h2>There’s a whole computer in there.</h2>
-      <p>shuffy runs normal Raspberry Pi OS, and the music player is one program on it. Music comes first. The rest is yours to change.</p>
+  <section class="apart" id="apart">
+    <div class="pin">
+      <div class="about">
+        <h2>Inside</h2>
+        <p>shuffy is a small Linux computer. It starts in the music player, and it can run other apps too.</p>
+      </div>
+      <div class="pile" aria-hidden="true">
+          <img src="assets/layer_back.webp" style="--k:0" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_battery.webp" style="--k:1" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_plate.webp" style="--k:1.8" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_pi.webp" style="--k:2.6" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_board.webp" style="--k:3.9" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_display.webp" style="--k:4.7" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_wall.webp" style="--k:0" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_front.webp" style="--k:5.8" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+          <img src="assets/layer_knob.webp" style="--k:7" width="1100" height="880" decoding="async" fetchpriority="low" alt="">
+      </div>
       <dl>
-        <div><dt>Computer</dt><dd>Raspberry Pi Zero 2 W</dd></div>
-        <div><dt>Sound</dt><dd>PCM5102A DAC with its own headphone amplifier</dd></div>
-        <div><dt>Screen</dt><dd>1.3 inch OLED, 128 × 64</dd></div>
-        <div><dt>Battery</dt><dd>2000 mAh, charged over USB-C</dd></div>
-        <div><dt>Size</dt><dd>100 × 60 × 30.8 mm, plus the knob</dd></div>
-        <div><dt>Case</dt><dd>3D printed, snaps together without screws</dd></div>
-        <div><dt>For your own ideas</dt><dd>Four free GPIO pins and I2C on spare holes</dd></div>
+          <div style="--k:7;--o:-0.156"><dt>Knob</dt></div>
+          <div style="--k:5.8;--o:-0.08"><dt>Case</dt><dd>3D printed, 100 × 60 × 30.8 mm. Snaps shut, no screws.</dd></div>
+          <div style="--k:4.7;--o:-0.06"><dt>Screen</dt><dd>1.3 inch OLED, 128 × 64</dd></div>
+          <div style="--k:3.9;--o:0.04"><dt>Circuit board</dt><dd>PCM5102A DAC, headphone amplifier and four free GPIO pins</dd></div>
+          <div style="--k:2.6;--o:0.02"><dt>Computer</dt><dd>Raspberry Pi Zero 2 W</dd></div>
+          <div style="--k:1;--o:0"><dt>Battery</dt><dd>2000 mAh, charged over USB-C</dd></div>
       </dl>
     </div>
   </section>
 
   <section class="build" id="build">
-    <div class="head">
-      <h2>Build one with a normal soldering iron.</h2>
-      <p>Every joint is through-hole, except two big solder blobs. Set up the software first, while the Pi is still a loose board.</p>
-    </div>
-    <ol class="steps">
-      <li><img src="assets/step1.jpg" width="900" height="612" loading="lazy" alt="The green board with resistors, capacitors, diodes and the amplifier chip"><h3>Small parts</h3><p>Resistors, diodes, capacitors and the amplifier chip.</p></li>
-      <li><img src="assets/step2.jpg" width="900" height="612" loading="lazy" alt="The board with the DAC, headphone jack and knob switch added"><h3>Sound and knob</h3><p>The DAC, the headphone jack and the knob’s switch.</p></li>
-      <li><img src="assets/step3.jpg" width="900" height="612" loading="lazy" alt="The back of the board with the charger and boost boards"><h3>Power</h3><p>The charger and the 5 V board go on the back.</p></li>
-      <li><img src="assets/step4.jpg" width="900" height="612" loading="lazy" alt="The Raspberry Pi fitted behind the board"><h3>The Pi</h3><p>Its 40 pins come through from behind.</p></li>
-      <li><img src="assets/step5.jpg" width="900" height="612" loading="lazy" alt="The finished board with its screen showing a song"><h3>Screen</h3><p>It sits on a printed spacer above the small parts.</p></li>
-      <li><img src="assets/inside.jpg" width="1400" height="979" loading="lazy" alt="The finished board lying in the open case, with the orange knob on"><h3>Battery and case</h3><p>Solder the battery last, test it, then click the case shut.</p></li>
+    <h2>Building it</h2>
+    <p class="intro">You need a normal soldering iron. Every joint is through-hole, except two big solder blobs. Set up the software first, while the Pi is still a loose board.</p>
+    <ol>
+      <li>
+        <img src="assets/step1.webp" width="1200" height="816" loading="lazy" decoding="async" alt="The green board with resistors, capacitors, diodes and the amplifier chip">
+        <div><h3>Small parts</h3><p>Resistors, diodes, capacitors and the amplifier chip.</p></div>
+      </li>
+      <li>
+        <img src="assets/step2.webp" width="1200" height="816" loading="lazy" decoding="async" alt="The board with the DAC, headphone jack and knob switch added">
+        <div><h3>Sound and knob</h3><p>The DAC, the headphone jack and the knob’s switch.</p></div>
+      </li>
+      <li>
+        <img src="assets/step3.webp" width="1200" height="816" loading="lazy" decoding="async" alt="The back of the board with the charger and boost boards">
+        <div><h3>Power</h3><p>The charger and the 5 V board go on the back.</p></div>
+      </li>
+      <li>
+        <img src="assets/step4.webp" width="1200" height="816" loading="lazy" decoding="async" alt="The Raspberry Pi fitted behind the board">
+        <div><h3>The Pi</h3><p>Its 40 pins come through from behind.</p></div>
+      </li>
+      <li>
+        <img src="assets/step5.webp" width="1200" height="816" loading="lazy" decoding="async" alt="The finished board with its screen showing a song">
+        <div><h3>Screen</h3><p>It sits on a printed spacer above the small parts.</p></div>
+      </li>
+      <li>
+        <img src="assets/inside.webp" width="1400" height="980" loading="lazy" decoding="async" alt="The finished board lying in the open case, with the orange knob on">
+        <div><h3>Battery and case</h3><p>Solder the battery last, test it, then click the case shut.</p></div>
+      </li>
     </ol>
-
-    <div class="cost">
-      <div>
-        <h3>What it costs</h3>
-        <p class="price">About $45 in parts</p>
-        <p>Plus a Raspberry Pi Zero 2 W, a battery and a microSD card. Prices are from December 2026, with US shipping, before sales tax.</p>
-        <p>Circuit boards come in fives, so expect to pay about $70 up front. Four friends can have the spares.</p>
-      </div>
-      <div>
-        <h3>Everything you need</h3>
-        <ul class="files">
-          <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/SHOPPING.md">Shopping list</a><span>every part and where to buy it</span></li>
-          <li><a href="https://github.com/CJBrandi/shuffy/raw/main/outputs/shuffy_gerbers.zip">Circuit board files</a><span>zip, ready to upload to a board maker</span></li>
-          <li><a href="https://github.com/CJBrandi/shuffy/tree/main/case">Case</a><span>files to print, and how to put it together</span></li>
-          <li><a href="https://github.com/CJBrandi/shuffy/tree/main/software">Software</a><span>setup and adding music</span></li>
-          <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/BUILD.md">Soldering guide</a><span>step by step, with checks</span></li>
-          <li><a href="https://github.com/CJBrandi/shuffy/blob/main/docs/DESIGN.md">Design notes</a><span>how it works and why</span></li>
-        </ul>
-      </div>
-    </div>
   </section>
 
+  <section class="cost" id="cost">
+    <div class="price">
+      <h2><span class="sr">Cost: </span>$45</h2>
+      <p>About $45 in parts, plus a Raspberry Pi Zero 2 W, a battery and a microSD card. Prices are from December 2026, with US shipping, before sales tax.</p>
+      <p>Circuit boards come in fives, so expect to pay about $70 up front.</p>
+    </div>
+    <div class="files">
+      <h3>Files</h3>
+      <ul>
+        <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/SHOPPING.md">Shopping list</a></li>
+        <li><a href="https://github.com/CJBrandi/shuffy/raw/main/outputs/shuffy_gerbers.zip">Circuit board files</a></li>
+        <li><a href="https://github.com/CJBrandi/shuffy/tree/main/case">Case</a></li>
+        <li><a href="https://github.com/CJBrandi/shuffy/tree/main/software">Software</a></li>
+        <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/BUILD.md">Soldering guide</a></li>
+        <li><a href="https://github.com/CJBrandi/shuffy/blob/main/docs/DESIGN.md">Design notes</a></li>
+      </ul>
+    </div>
+  </section>
 </main>
 
 <footer>
-  <p>Open source under the <a href="https://github.com/CJBrandi/shuffy/blob/main/LICENSE">MIT license</a>. Build it, change it, sell it. A few 3D part models <a href="https://github.com/CJBrandi/shuffy/blob/main/THIRD_PARTY.md">belong to others</a>.</p>
+  <p>Open source under the <a href="https://github.com/CJBrandi/shuffy/blob/main/LICENSE">MIT license</a>. A few 3D part models <a href="https://github.com/CJBrandi/shuffy/blob/main/THIRD_PARTY.md">belong to others</a>.</p>
   <p>Made by <a href="https://github.com/CJBrandi">CJBrandi</a></p>
 </footer>
+
+<div class="dock" id="dock" aria-hidden="true"><img src="assets/knob.webp" alt="" draggable="false" width="400" height="400"></div>
 <script src="assets/player.js"></script>
+<script src="assets/page.js"></script>
 </body>
 </html>
