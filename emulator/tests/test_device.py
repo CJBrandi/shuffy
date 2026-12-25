@@ -80,11 +80,14 @@ def test_todays_player_from_power_on_to_power_off(emu):
     until(lambda: emu.ask("status")["music"] == "pause")
     emu.ask("knob", pressed=True)
     until(lambda: emu.ask("status")["state"] == "halted")
+    until(lambda: not emu.ask("status")["latch"])       # the shutdown hook has let go of GPIO24
     time.sleep(0.5)
-    assert emu.ask("status")["state"] == "halted"       # still held, so still powered
+    assert emu.ask("status")["state"] == "halted"       # the knob is still held, so still powered
     emu.ask("knob", pressed=False)
     until(lambda: emu.ask("status")["state"] == "off")
-    assert "LATCH (GPIO24) driven low for poweroff" in log(emu) and "Traceback" not in log(emu)
+    # Git's shell on Windows takes the hook's own words away, so only its result is certain there
+    assert "LATCH (GPIO24) driven low for poweroff" in log(emu) or "shutdown hook ended with code 0" in log(emu)
+    assert "Traceback" not in log(emu)
     assert emu.picture()[1] == DARK
 
 
