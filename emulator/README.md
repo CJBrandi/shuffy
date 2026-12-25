@@ -1,6 +1,6 @@
 # shuffy emulator
 
-A shuffy on your computer, for developing Shuffy OS. It runs the **real firmware** on pretend hardware: pins, display chip, knob, power circuit and music service. It has its own window and needs no Docker or virtual machine.
+A shuffy on your computer, for developing Shuffy OS. It runs the **real firmware** on pretend hardware: pins, display chip, knob and power circuit, and on a pretend Linux: music, volume, Wi-Fi and Bluetooth. It has its own window and needs no Docker or virtual machine.
 
 It is a development tool. The small demo on the website is something else: neither uses the other. To try a single app while writing it, `shuffy sim` is quicker.
 
@@ -29,6 +29,7 @@ emu load software                                   # install this folder and st
 emu do turn 2, click, wait "Wi-Fi", see             # several steps, then the screen as text
 emu do hold 0.7, wait, shot                         # a small picture, only when the text is not enough
 emu log 20
+emu shuffy install my-game --yes                    # the shuffy command, as if typed on the device over SSH
 ```
 
 - `emu` is `emulator/emu`, or `shuffy emulator.app/Contents/MacOS/emu`, or `emu.cmd` in the Windows folder.
@@ -38,7 +39,7 @@ emu log 20
 - Two at once: give each its own `SHUFFY_EMU_HOME`. Without use for 30 minutes it ends itself.
 
 ## Firmware
-A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, also while `shuffy.service` still names the old player; `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; data that apps save is shared by all of them, like on one SD card. Firmware can find that folder in `SHUFFY_EMU_CARD`.
+A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, also while `shuffy.service` still names the old player; `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; what is on the card is shared by all of them, like on one SD card. The card is the folder `~/.shuffy-emulator/card`, with places as on Linux: `/var/lib/shuffy`, `/srv/music`, `/etc/shuffy-device`. Firmware that opens those with `Path` or `open` gets the ones on the card.
 
 ## Like the real one
 - The display gets the real bytes and is mounted upside down, as on board rev 0.6: the wrong driver or rotation shows.
@@ -49,11 +50,43 @@ A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit
 - `shuffy.service` rules: started again after a crash, watchdog, 15 s to stop. Then the real `shuffy-latch` hook runs.
 - Pulling the battery ends every process at once.
 
+- Shuffy OS talks to the same parts of Linux as on the device, in their own language, and does not know that they are pretend:
+
+| Part | What there is |
+|---|---|
+| Music | MPD's protocol on port 6600, with the outputs of the firmware's own `etc/mpd-os.conf` or `etc/mpd.conf.shuffy`. Songs and playlists are real files in `srv/music` on the card: put your own there |
+| Volume | `aplay`, `amixer` and the volume controls from the firmware's `etc/asound-os.conf`. A control starts at its loudest, as in ALSA. `emu status` says how loud the sound would be |
+| Wi-Fi | NetworkManager on a D-Bus system bus: search, join, wrong password, saved networks, on and off |
+| Bluetooth | BlueZ and BlueALSA on the same bus: search, pair, connect, headphones that come back by themselves |
+| Name | hostnamed |
+| Folders | `/var/lib/shuffy`, `/run/shuffy`, `/srv/music`, `/etc/shuffy-device` and a few more, for programs that use `Path` or `open` |
+
+## Break things
+`emu world` shows the networks with their passwords, the headphones, how loud it is, and what can be broken. `emu break <what>` and `emu mend <what>` work at any time and also as steps in `emu do`:
+
+```
+emu do break "Pocket Buds", wait, see       # they go out of range or run empty
+emu break Home                              # the network is gone; also: internet, networkmanager
+emu break mpd                               # also: dac, mixer, bluez, pairing, a2dp, busy, card (full)
+```
+
+What is broken stays broken until it is mended, also after switching off.
+
 ## Not like the real one
-- Linux itself, its start-up time, the installer, and the walls around apps.
-- Wi-Fi, Bluetooth and sound: music plays silently, with made-up songs.
-- Speed: your computer is far faster than a Pi Zero 2 W.
-- On Windows the shutdown hook only runs if Git is installed; otherwise its effect is assumed.
+Nothing here was ever compared with a real shuffy: none has been built. The parts of Linux follow their documentation and what is known about them. The list of what is known to differ:
+
+- **Sound:** nothing is heard. The loudness is calculated, not measured.
+- **Radios:** the networks and headphones are made up, and searching and connecting take one to three seconds instead of up to thirty. The internet is this computer's. `emu shuffy` also works without Wi-Fi, while SSH would not.
+- **Linux:** starts in half a second instead of about 20. Only what is listed above exists. Other programs of the Pi, such as `nmcli`, end with an error and a line in the log. Other calls on the bus end with the error of an unknown method.
+- **D-Bus:** no program is turned away for lack of rights, and services do not start by being called.
+- **Rights:** the firmware runs as you, not as root, and no walls are around apps.
+- **Folders:** a path given as plain text to something else than `open`, or to another program, is a path of this computer.
+- **A full card** refuses new files and folders of the firmware. Files that are already open can still grow, and so can those that pip writes.
+- **After pulling the battery out,** everything written is still there. A real card can lose the last seconds.
+- **Python packages of apps** are fetched for this computer, not for the Pi: one may exist for the one and not for the other.
+- **The Python** is this computer's, 3.11 or newer; the Pi has 3.11 or 3.13. Its other limits, 512 MB of memory and a slow processor, are not imitated.
+- **`install.sh` and the SD card image** are not tried here.
+- **On Windows** the shutdown hook only runs if Git is installed; otherwise its effect is assumed. Links, file locks and Unix sockets are replaced by what Windows has.
 
 **Passing here does not mean it works on hardware.**
 

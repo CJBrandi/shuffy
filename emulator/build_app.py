@@ -90,7 +90,7 @@ def python_into(target: Path) -> Path:
                 shutil.copy2(library, target / "lib")
         python, packages = target / "bin" / "python3", target / "lib" / f"python{v}" / "site-packages"
     run(sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-compile", "--only-binary=:all:",
-        "--target", packages, "-r", HERE / "requirements.txt")
+        "--target", packages, "-r", HERE / "requirements.txt", "pip")       # pip: apps may bring Python packages
     for extra in ("pygame/examples", "pygame/tests", "pygame/docs", "bin"):
         shutil.rmtree(packages / extra, ignore_errors=True)
     return python

@@ -146,4 +146,54 @@ if _WINDOWS:
             raise ProcessLookupError(3, "No such process")
 
     os.killpg = _killpg
+    os.getuid = os.geteuid = lambda: 0      # the service is root on the shuffy
     os.getpgid = lambda pid: pid        # the core only asks about programs it started itself
+
+# -- file locks, and links to folders ------------------------------------------------------
+if _WINDOWS:
+    import _winapi
+    import msvcrt
+    import pathlib
+    import types
+
+    fcntl = types.ModuleType("fcntl")
+    fcntl.LOCK_SH, fcntl.LOCK_EX, fcntl.LOCK_NB, fcntl.LOCK_UN = 1, 2, 4, 8
+
+    def _flock(file, how):
+        """Locks one byte far behind the end, so that the file can still be read and written."""
+        fd = file if isinstance(file, int) else file.fileno()
+        at = os.lseek(fd, 0, os.SEEK_CUR)
+        os.lseek(fd, 0x7FFF0000, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_UNLCK if how & 8 else msvcrt.LK_NBLCK if how & 4 else msvcrt.LK_LOCK, 1)
+        except OSError:
+            if not how & 8:
+                raise BlockingIOError(11, "Resource temporarily unavailable") from None
+        finally:
+            os.lseek(fd, at, os.SEEK_SET)
+
+    fcntl.flock = _flock
+    sys.modules["fcntl"] = fcntl
+    os.sync = lambda: None
+
+    # A real link needs special rights on Windows. A junction does not, and is the same for a folder
+    _symlink, _islink, _replace = os.symlink, os.path.islink, os.replace
+
+    def _link(target, link, target_is_directory=False, *, dir_fd=None):
+        folder = os.path.join(os.path.dirname(os.path.abspath(link)), target)
+        if not os.path.isdir(folder):
+            return _symlink(target, link, target_is_directory)
+        if os.path.lexists(link):
+            raise FileExistsError(17, "File exists", str(link))
+        _winapi.CreateJunction(os.path.normpath(folder), os.path.abspath(link))
+
+    def _is_link(path):
+        return _islink(path) or os.path.isjunction(path)
+
+    def _replace_any(source, target, **kwargs):
+        if _is_link(source) and _is_link(target):       # Windows puts nothing in the place of a folder
+            os.unlink(target)
+        return _replace(source, target, **kwargs)
+
+    os.symlink, os.path.islink, os.replace = _link, _is_link, _replace_any
+    pathlib.Path.is_symlink = lambda self: _is_link(self)
