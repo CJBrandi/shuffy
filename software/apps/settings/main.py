@@ -6,6 +6,7 @@ from shuffy import App
 app = App()
 ROWS = ("Bluetooth", "Wi-Fi", "Volume", "Start app", "Device name", "About")
 menu = None         # the main list, once everything is known
+page = None         # the row whose page is open
 SERVICES = ("bluetooth", "wifi", "volume", "system", "system", "system")      # what each row needs
 missing = set(SERVICES)     # no answer yet
 broken: dict[str, str] = {}     # service -> why it does not work. The rest stays usable
@@ -31,14 +32,17 @@ def rows():
 
 
 def chosen(n):
+    global page
     if SERVICES[n] in broken:
         app.ui.message(broken[SERVICES[n]], back_to(ROWS[n]))
     else:
+        page = n
         OPEN[n]()
 
 
 def main_list(at=0):
-    global menu
+    global menu, page
+    page = None
     menu = app.ui.menu("Settings", rows(), chosen, at, app.quit)
 
 
@@ -58,6 +62,10 @@ def watch(service, keep):
     def failed(error):
         broken[service] = error
         show()
+        if page is not None and SERVICES[page] == service:      # its page is of no use now
+            volume.shown = False
+            app.ui.clear()
+            app.ui.message(error, back_to(ROWS[page]))
     app.watch(service, changed, failed)
 
 

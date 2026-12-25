@@ -292,3 +292,13 @@ def test_ordinary_apps_cannot_watch_what_is_our_own(rig, tmp_path, box):
     box.changed()
     r.run_for(0.2)
     assert "value" not in text(r)
+
+
+def test_library_hears_that_a_service_stopped_working(rig, tmp_path, box):
+    r = lib(rig, tmp_path, "app.watch('box', lambda s: print('state', s['value']), lambda e: print('failed', e))\n"
+                           "app.watch('box', lambda s: print('other', s['value']))", [box])
+    r.until(lambda: "other" in text(r))
+    r.core._send({"type": "event", "name": "box", "error": "gone"})
+    r.until(r.said("failed gone"))
+    box.changed()
+    r.until(lambda: text(r).count("other") == 2 and text(r).count("state") == 2)     # it lives on
