@@ -19,3 +19,7 @@ fp-info-cache
 
 # local tool settings
 .claude/
+
+# Python environment for the software
+software/.venv*/
+*.egg-info/
