@@ -1,0 +1,206 @@
+# Make an app for shuffy
+
+An app is a folder with a small Python program. You write and try it on your own computer (Mac or Linux), without a shuffy.
+
+**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Sound, Wi-Fi, Bluetooth, shared files, extra Python packages and installing apps on the device come later.
+
+## Start
+
+You need Python 3.11 or newer. From the folder of this repository:
+
+```
+python3 -m venv .venv
+```
+
+```
+.venv/bin/pip install -e software
+```
+
+Make an app and try it:
+
+```
+.venv/bin/shuffy new my-game
+```
+
+```
+.venv/bin/shuffy sim my-game
+```
+
+A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself. Several folders after `sim` give you the home list. A bigger example is [Breakout](../../software/apps/breakout).
+
+## The smallest app
+
+```python
+from shuffy import App
+
+app = App()
+score = 0
+
+@app.on_move
+def move(steps):
+    global score
+    score += steps
+
+@app.on_draw
+def draw(screen):
+    screen.text(0, 0, f"Score {score}")
+
+app.run()
+```
+
+## App
+
+| | |
+|---|---|
+| `@app.on_move` | `fn(steps)`: +1 is next, -1 is previous. Quick turns arrive added up |
+| `@app.on_select` | `fn()`: click |
+| `@app.on("back")` | `fn(value)`: any other input, by its name |
+| `@app.on_tick(fps=30)` | `fn(dt)`: called again and again, for games. `dt` is the time since the last call in seconds, at most 0.25 |
+| `@app.on_draw` | `fn(screen)`: draw everything. The screen is empty each time. Called when something may have changed |
+| `@app.on_close` | `fn()`: the app ends. Save now, you have 2 seconds |
+| `app.quit()` | End the app |
+| `app.redraw()` | Draw again. Rarely needed: inputs, ticks and results do it for you |
+| `app.background(fn, done)` | Slow work: `fn()` runs beside the app, then `done(result)` is called |
+| `app.permissions` | What the app may use |
+| `app.run()` | Start. Always the last line |
+
+Your functions run one after the other, so they never disturb each other. If one takes long, the app stands still: put slow work in `app.background`. An app without `on_tick` uses no processor time while nothing happens.
+
+You cannot catch the way home or power off: shuffy handles those itself. An app that does not end within 2 seconds is stopped.
+
+```python
+import time
+from shuffy import App
+
+app = App()
+answer = "Thinking..."
+
+def slow():
+    time.sleep(1)
+    return "Done!"
+
+def done(result):
+    global answer
+    answer = result
+
+@app.on_draw
+def draw(screen):
+    screen.text(0, 0, answer)
+
+app.background(slow, done)
+app.run()
+```
+
+## Screen
+
+128 wide, 64 high. `(0, 0)` is the top left corner. A pixel is on or off. Drawing outside the screen is harmless.
+
+| | |
+|---|---|
+| `screen.text(x, y, text, size=1, invert=False)` | Letters are 6 wide and 11 high, times `size`. 21 fit on a line. Latin letters only, others become `?` |
+| `screen.text_width(text, size=1)` | Its width, for centring |
+| `screen.rect(x, y, w, h, fill=False, on=True)` | `on=False` erases |
+| `screen.circle(x, y, r, fill=False)` | |
+| `screen.line(x0, y0, x1, y1)` | |
+| `screen.pixel(x, y, on=True)` | |
+| `screen.sprite(x, y, rows)` | A small picture as text, `#` is on |
+| `screen.paste(x, y, image)` | A [Pillow](https://pillow.readthedocs.io) picture |
+| `screen.image` | The whole screen as a Pillow picture, for anything else |
+| `screen.WIDTH`, `screen.HEIGHT` | 128, 64 |
+
+```python
+from shuffy import App
+
+app = App()
+x = 60
+
+@app.on_tick(fps=30)
+def tick(dt):
+    global x
+    x = (x + 40 * dt) % 128
+
+@app.on_draw
+def draw(screen):
+    screen.sprite(x, 28, [
+        ".#.#.",
+        "#####",
+        "#####",
+        ".###.",
+        "..#..",
+    ])
+    title = "Hello"
+    screen.text((screen.WIDTH - screen.text_width(title, size=2)) // 2, 0, title, size=2)
+
+app.run()
+```
+
+## Ready-made screens
+
+| | |
+|---|---|
+| `app.ui.menu(title, items, chosen)` | `chosen(number)`, the first item is 0 |
+| `app.ui.confirm(question, answered)` | `answered(True)` for yes. Starts on No |
+| `app.ui.message(text, done=None)` | Wraps long lines and scrolls |
+
+While one is open, your own functions get no `move`, `select` or `back`. Back closes it; for a question that means no, for a menu that nothing is chosen.
+
+```python
+from shuffy import App
+
+app = App()
+speeds = ["Slow", "Normal", "Fast"]
+speed = 1
+
+def chosen(number):
+    global speed
+    speed = number
+    app.ui.message(f"Speed is now {speeds[number]}.")
+
+@app.on_select
+def select():
+    app.ui.menu("Speed", speeds, chosen)
+
+@app.on_draw
+def draw(screen):
+    screen.text(0, 0, f"Speed: {speeds[speed]}")
+    screen.text(0, 53, "Click to change")
+
+app.run()
+```
+
+## Saving
+
+`app.data.save(name, value)` keeps numbers, text, lists and dictionaries. `app.data.load(name, default)` gets them back, or the default if there is nothing yet. If the power goes while saving, the old value is still there. `app.data.folder` is your own folder, for any other file.
+
+```python
+from shuffy import App
+
+app = App()
+visits = app.data.load("visits", 0) + 1
+app.data.save("visits", visits)
+
+@app.on_draw
+def draw(screen):
+    screen.text(0, 0, f"Visit number {visits}")
+
+app.run()
+```
+
+In the simulator this is stored in `~/.cache/shuffy-sim/`.
+
+## shuffy.toml
+
+```toml
+id = "io.github.yourname.my-game"   # yours alone: small letters, digits, dots and -
+name = "My game"                    # at most 20 letters
+version = "1.0.0"
+api = 1
+run = "main.py"                     # or a program for 64-bit ARM Linux
+permissions = []                    # what it needs, see below
+```
+
+Permissions are `sound`, `music`, `network`, `wifi`, `bluetooth`, `files` and `files-write`. They are checked for spelling, but **the simulator does not enforce them**: there an app can do whatever you can.
+
+## Other languages
+
+Any program that can open a Unix socket can be an app: [protocol.md](protocol.md).
