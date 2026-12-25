@@ -7,6 +7,13 @@ game = Game()
 best = app.data.load("best", 0)
 
 
+def keep_best():
+    global best
+    if game.score > best:
+        best = game.score
+        app.data.save("best", best)
+
+
 @app.on_move
 def move(steps):
     game.move(steps)
@@ -19,14 +26,17 @@ def select():
 
 @app.on_tick(fps=30)
 def tick(dt):
-    global best
     lives = game.lives
     game.update(dt)
     if game.lives < lives:
         print("ball lost")
-    if game.state == "over" and game.score > best:
-        best = game.score
-        app.data.save("best", best)
+    if game.state == "over":
+        keep_best()
+
+
+@app.on_close
+def close():
+    keep_best()
 
 
 @app.on_draw

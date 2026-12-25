@@ -26,7 +26,7 @@ Make an app and try it:
 .venv/bin/shuffy sim my-game
 ```
 
-A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself. Several folders after `sim` give you the home list. A bigger example is [Breakout](../../software/apps/breakout).
+A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the home list. A bigger example is [Breakout](../../software/apps/breakout).
 
 ## The smallest app
 

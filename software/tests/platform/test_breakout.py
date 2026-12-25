@@ -136,3 +136,14 @@ def test_best_score_is_kept(rig, tmp_path, saved_before):
     r.until(lambda: not r.runner.running())
     best = int(saved.read_text())
     assert best == 5000 if saved_before else 0 < best < 330
+
+
+def test_best_score_is_kept_when_leaving_in_the_middle(rig, tmp_path):
+    r = rig(load_manifest(APP))
+    r.core.launch("shuffy.breakout")
+    r.until(lambda: r.core._greeted)
+    r.controls.push("select")
+    r.run_for(1.2)                              # the first brick falls after less than a second
+    r.controls.push("home")
+    r.until(lambda: not r.runner.running())
+    assert int((tmp_path / "data" / "shuffy.breakout" / "best.json").read_text()) > 0

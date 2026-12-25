@@ -59,7 +59,7 @@ class Rig:
 
     def __init__(self, tmp_path, *apps, show=None):
         self.short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))   # Mac: socket paths have at most 104 bytes
-        self.shown, self.offs, self.pids = [], [], set()
+        self.shown, self.offs, self.pids, self.closed = [], [], set(), False
         self.controls = FakeControls()
         self.runner = ProcessRunner(data_root=tmp_path / "data")
         self.core = Core(show=show or self.shown.append, controls=self.controls, runner=self.runner,
@@ -83,8 +83,13 @@ class Rig:
     def said(self, line):
         return lambda: line in self.runner.log()
 
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            self.core.close()
+
     def finish(self):
-        self.core.close()
+        self.close()
         shutil.rmtree(self.short, ignore_errors=True)
         left = [p for p in self.pids if alive(p)]
         assert not left, f"app processes still running: {left}"

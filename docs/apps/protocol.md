@@ -38,7 +38,7 @@ JSON is one UTF-8 object with a text `"type"`. A picture is always 1024 bytes: 1
 | `{"type": "welcome", "width": 128, "height": 64, "permissions": ["wifi"]}` | The answer to hello |
 | `{"type": "frame_done"}` | One picture was dealt with. Send the next one after this |
 | `{"type": "input", "name": "move", "value": -2}` | An input. `move` counts steps, `select` is 1. Ignore names you do not know |
-| `{"type": "close"}` | Your screen is gone. Save and end within 2 seconds |
+| `{"type": "close"}` | Your screen is gone. Save and end within 2 seconds. It can come right after `welcome` |
 
 Ignore message types you do not know: later versions may add some.
 

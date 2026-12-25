@@ -3,6 +3,7 @@
 import logging
 import shutil
 import signal
+import stat
 import sys
 import tempfile
 import time
@@ -18,6 +19,7 @@ from ..manifest import Manifest, ManifestError, load_manifest
 from .server import SimServer
 
 LOOK_S = 1.0        # how often the app folders are looked at for changes
+WATCHED = {".py", ".toml", ".png", ".jpg", ".jpeg", ".gif", ".bmp"}     # and programs
 
 
 class SimControls:
@@ -47,7 +49,11 @@ class SimControls:
 
 
 def _state(folder: Path) -> dict:
-    """What the files look like now. Different means something was edited."""
+    """What the files look like now. Different means something was edited.
+
+    Only what a developer edits counts: an app may write into its own folder, and must not
+    be started again for that.
+    """
     out = {}
     for path in folder.rglob("*"):
         parts = path.relative_to(folder).parts
@@ -57,7 +63,7 @@ def _state(folder: Path) -> dict:
             info = path.stat()
         except OSError:
             continue        # gone again
-        if not path.is_dir():
+        if stat.S_ISREG(info.st_mode) and (path.suffix.lower() in WATCHED or info.st_mode & stat.S_IXUSR):
             out[path] = (info.st_mtime_ns, info.st_size)
     return out
 
@@ -129,7 +135,10 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
         pass
     finally:
         if core:
-            core.close()
+            try:
+                core.close()
+            except KeyboardInterrupt:       # pressed again: the app was stopped at once
+                pass
         server.stop()
         shutil.rmtree(short, ignore_errors=True)
     return 0

@@ -77,7 +77,7 @@ def test_another_app_can_start_while_the_last_one_is_still_closing(rig, tmp_path
     r.until(r.said("up"))
     r.core.go_home()
     r.core.launch("test.second")
-    r.until(lambda: "{'type': 'welcome', 'width': 128, 'height': 64, 'permissions': []}" in r.runner.log(), seconds=1.5)
+    r.until(lambda: "{'type': 'welcome', 'width': 128, 'height': 64, 'permissions': []}" in r.runner.log(), seconds=3)
     assert r.core.front.id == "test.second"
     r.run_for(2.3)                          # the first app's deadline must not hit the second one
     assert r.core.front.id == "test.second" and r.runner.running()
@@ -270,3 +270,85 @@ def test_app_output_that_is_not_text(rig, tmp_path):
     r.core.launch("test.demo")
     r.until(lambda: any("ok" in l for l in r.runner.log()))
     r.until(lambda: sum(map(len, r.runner.log())) >= 100000)
+
+
+SAVES = HELLO + ("say('up')\nfor m in messages():\n    if m['type'] == 'close':\n        time.sleep(0.4)\n"
+                 "        with open(os.environ['SHUFFY_DATA'] + '/saved', 'a') as f: f.write('x')\n        break\n")
+
+
+def saved(tmp_path):
+    file = tmp_path / "data" / "test.demo" / "saved"
+    return len(file.read_text()) if file.exists() else 0
+
+
+def test_going_home_and_straight_back_lets_the_app_save(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", SAVES))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push("home")
+    r.core.step(0)
+    r.controls.push("select")
+    r.until(lambda: saved(tmp_path) == 1)
+    r.until(lambda: r.core.front is not None and r.core._greeted)
+
+
+def test_starting_the_running_app_again_lets_it_save(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", SAVES))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    first = r.runner.pid
+    r.core.launch("test.demo")
+    r.until(lambda: r.runner.pid != first and r.core.front is not None and r.core._greeted)
+    assert saved(tmp_path) == 1
+
+
+def test_closing_the_core_lets_the_app_save(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", SAVES))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.close()
+    assert saved(tmp_path) == 1 and not r.runner.running()
+
+
+def test_closing_the_core_does_not_wait_for_a_frozen_app(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", FROZEN))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    started = time.monotonic()
+    r.close()
+    assert time.monotonic() - started < 3 and not r.runner.running()
+
+
+def test_home_while_the_app_is_still_starting(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", RAW + "say('up')\ntime.sleep(0.5)\nsend(type='hello', api=1)\n"
+                      "for m in messages(): say(m['type'])\n"))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push("home")
+    r.until(r.said("close"), seconds=1.5)
+
+
+def test_waiting_start_can_be_called_off(rig, tmp_path):
+    for name in ("home", "power_off"):
+        r = rig(write_app(tmp_path / name, SAVES), write_app(tmp_path / (name + "2"), IDLE, app_id="test.second"))
+        r.core.launch("test.demo")
+        r.until(r.said("up"))
+        r.core.go_home()
+        home = r.shown[-1]
+        r.core.launch("test.second")
+        assert r.shown[-1] != home              # "Demo..." at once
+        r.controls.push(name)
+        r.run_for(0.8)
+        assert r.core.front is None and not r.runner.running()
+        assert r.shown[-1] == home if name == "home" else r.offs == [True]
+
+
+def test_presses_while_waiting_do_nothing(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", SAVES), write_app(tmp_path / "b", IDLE, app_id="test.second"))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.core.go_home()
+    r.core.launch("test.second")
+    r.controls.push("select")                   # the first app is chosen in the home list
+    r.until(lambda: r.core.front is not None)
+    assert r.core.front.id == "test.second"
