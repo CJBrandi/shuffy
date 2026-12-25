@@ -52,6 +52,7 @@ class FakeMPD:
         self.no_output = False          # the device cannot be opened
         self.updating = False
         self._before = self._since = 0.0
+        self._played = {}
         self._lock = threading.Condition(threading.RLock())
         self._news: dict[socket.socket, set] = {}
         self.up = True
@@ -82,6 +83,10 @@ class FakeMPD:
             self._lock.notify_all()
 
     # -- playing ----------------------------------------------------------------------
+    def _now(self):
+        self._played.update(self.songs)         # MPD goes on with a file that was deleted meanwhile
+        return self._played[self.queue[self.at]]
+
     def elapsed(self):
         return self._before + (self.clock() - self._since if self.state == "play" else 0)
 
@@ -94,7 +99,7 @@ class FakeMPD:
 
     def catch_up(self):
         with self._lock:
-            while self.state == "play" and (length := self.songs[self.queue[self.at]].duration) and self.elapsed() >= length:
+            while self.state == "play" and (length := self._now().duration) and self.elapsed() >= length:
                 over = self.elapsed() - length
                 self._go(self.at + 1)
                 self._before = over if self.state == "play" else 0.0
@@ -180,13 +185,13 @@ class FakeMPD:
         out += ["updating_db: 1"] if self.updating else []
         out += [f"error: {self.error}"] if self.error else []
         if self.state != "stop":
-            length = self.songs[self.queue[self.at]].duration
+            length = self._now().duration
             out += [f"song: {self.at}", f"songid: {self.at + 1}", f"elapsed: {self.elapsed():.3f}"]
             out += [f"duration: {length:.3f}"] if length else []
         return out
 
     def _do_currentsong(self):
-        return self._song(self.songs[self.queue[self.at]], self.at) if self.state != "stop" else []
+        return self._song(self._now(), self.at) if self.state != "stop" else []
 
     def _do_listallinfo(self):
         out = ["directory: some", "playlist: some/odd.m3u"]
@@ -206,6 +211,7 @@ class FakeMPD:
         if file not in self.songs:
             raise Ack("No such directory")
         self.queue.append(file)
+        self._played[file] = self.songs[file]
         self.tell("playlist")
 
     def _do_clear(self):
