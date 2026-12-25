@@ -201,12 +201,25 @@ class Person:
             raise AssertionError(f"{problem}\n{rows}\n{exc}") from None
 
     def choose(self, text):
-        """Turn down to this row and click it."""
+        """Turn down to this row and click it. Each step waits for the screen, however slow the computer is."""
+        way, missed = 1, 0
         for _ in range(60):
             if self.now(text, True):
                 return self.click()
-            self.turn(1)
+            before = self.r.shown[-1]
+            self.turn(way)
+            try:
+                self.r.until(lambda: self.r.shown[-1] != before, 0.5)
+                missed = 0
+            except AssertionError:      # the end of the list: perhaps a late picture made it go past the row
+                missed += 1
+                if missed == 2:
+                    way, missed = -way, 0
         self.sees(chosen=text)
+
+    def past(self, *texts):
+        """Wait until none of these is on the screen any more."""
+        self._until(lambda: not any(self.now(t) or self.now(t, True) for t in texts), f"{texts} did not go")
 
     def type(self, text):
         """Type with the knob. Letters of the first page only, and digits."""

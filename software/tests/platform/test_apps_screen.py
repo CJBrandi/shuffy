@@ -330,11 +330,11 @@ def test_long_names_and_other_scripts(shop, start, name):
     p.click()
     if name.startswith("W"):
         p.sees(chosen=" " + name)
-    p.r.run_for(0.3), p.click(), p.sees(chosen="Install 1.0.0"), p.click()
+    p.past("Updates", "One moment"), p.click(), p.sees(chosen="Install 1.0.0"), p.click()
     p.sees("?", chosen="No")
     p.turn(1), p.click()
     p.sees("installed.")
-    p.click(), p.back(), p.choose("Installed apps"), p.click(), p.sees("Remove")
+    p.click(), p.past("installed."), p.back(), p.choose("Installed apps"), p.past("Updates", "One moment"), p.click(), p.sees("Remove")
     assert "Traceback" not in "".join(p.r.runner.log())
 
 
