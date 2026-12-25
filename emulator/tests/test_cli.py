@@ -21,6 +21,7 @@ def emu(tmp_path):
         return (done.stdout + done.stderr).strip()
 
     yield run
+    print("the emulator's log:\n" + run("log", "100"))     # pytest shows it when a test fails
     run("stop")
 
 

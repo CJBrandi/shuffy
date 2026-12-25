@@ -25,6 +25,7 @@ def emu(tmp_path, monkeypatch, request):
     client.start()
     c = client.Client()
     yield c
+    print("the emulator's log:\n" + log(c))        # pytest shows it when a test fails
     c.ask("stop")
     c.close()
     until(lambda: not paths.DEVICE.exists())
