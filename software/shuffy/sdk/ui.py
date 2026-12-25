@@ -215,6 +215,10 @@ class Ui:
     def open(self) -> bool:
         return bool(self._screens)
 
+    def clear(self):
+        """Take all open screens away, without calling anything. An app.ask() that still waits is given up."""
+        self._screens.clear()       # the same list: Busy looks into it
+
     @staticmethod
     def row(left: str, right: str = "") -> str:
         """One line of a menu with something at its right edge."""

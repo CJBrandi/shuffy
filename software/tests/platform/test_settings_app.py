@@ -366,3 +366,49 @@ def test_volume_that_breaks_while_it_is_open(p):
     p.turn(1)
     p.click()
     p.sees("Settings", chosen="Volume")
+
+
+def test_a_part_that_stops_working_shows_in_the_list(p):
+    p.breaks("wifi")
+    p.sees("unavailable", chosen="Bluetooth")
+    p.mend()
+    p.sees("not connected")
+
+
+@pytest.mark.parametrize("name, row, inside", [("bluetooth", "Bluetooth", "Find headphones"), ("wifi", "Wi-Fi", " Home"),
+                                               ("volume", "Volume", "Wired headphones"), ("system", "About", "Address")])
+def test_a_part_that_stops_working_while_its_page_is_open(p, name, row, inside):
+    p.choose(row)
+    p._until(lambda: p.now(inside) or p.now(inside, True), "the page is not open")
+    p.breaks(name)
+    p.sees("No answer from inside")
+    p.click()
+    p.sees("Settings", chosen=row)
+    p.mend()
+    p.past("unavailable")
+    p.sees(chosen=row)
+
+
+def test_another_part_that_stops_working_does_not_disturb(p):
+    p.choose("Wi-Fi")
+    p.sees(chosen=" Home")
+    p.breaks("bluetooth")
+    p.r.run_for(0.2)
+    p.sees(chosen=" Home")
+    p.back()
+    p.sees("unavailable", chosen="Wi-Fi")
+
+
+def test_wifi_that_stops_working_while_it_connects(p):
+    connection = slow(p)
+    p.choose("Wi-Fi")
+    connection.set()
+    p.choose(" Home")
+    connection = slow(p)
+    p.type(PASSWORD)
+    p.sees("Connecting to Home...")
+    p.breaks("wifi")
+    p.sees("No answer from inside")
+    connection.set()
+    p.r.run_for(0.3)
+    p.sees("No answer from inside")

@@ -172,6 +172,12 @@ class Person:
     def _no_answer(self):
         raise ServiceError("No answer from inside")
 
+    def breaks(self, name):
+        """This service stops working while the app is open."""
+        self._whole.setdefault(name, self.services[name].state)
+        self.services[name].state = self._no_answer
+        self.services[name].changed()
+
     def mend(self):
         for name, state in self._whole.items():
             self.services[name].state = state
