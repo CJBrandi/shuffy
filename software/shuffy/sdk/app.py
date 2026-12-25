@@ -1,0 +1,192 @@
+"""App: what every shuffy app starts from. How to use it: docs/apps/README.md
+
+Every function of yours runs on the main thread, one after the other. Drawing happens
+after them, and only when the last picture has reached the screen, so an app can never
+be more than one picture ahead.
+"""
+
+import contextlib
+import os
+import queue
+import selectors
+import socket
+import sys
+import threading
+import time
+from collections.abc import Callable
+
+from ..core.protocol import Decoder, encode_frame, encode_json
+from ..manifest import API
+from .screen import Screen
+
+LONGEST_STEP = 0.25     # seconds: after a pause a game goes on instead of jumping
+
+
+class App:
+    def __init__(self):
+        self.screen = Screen()
+        self.permissions: tuple[str, ...] = ()      # known once run() has started
+        self._inputs: dict[str, Callable[[int], None]] = {}
+        self._tick: Callable[[float], None] | None = None
+        self._tick_s = 0.0
+        self._draw: Callable[[Screen], None] | None = None
+        self._on_close: Callable[[], None] | None = None
+
+        self._ended = False
+        self._quit = False
+        self._dirty = True          # there is something new to draw
+        self._can_send = True       # the last frame has been shown
+        self._decoder = Decoder()
+        self._results: queue.SimpleQueue = queue.SimpleQueue()
+        self._wake_r, self._wake_w = os.pipe()
+        os.set_blocking(self._wake_r, False)
+        os.set_blocking(self._wake_w, False)
+
+    # -- what an app says it wants -------------------------------------------------
+    def on_move(self, fn: Callable[[int], None]):
+        """fn(steps): next is +1, previous is -1. Quick steps arrive added up."""
+        self._inputs["move"] = fn
+        return fn
+
+    def on_select(self, fn: Callable[[], None]):
+        """fn()"""
+        self._inputs["select"] = lambda value: fn()
+        return fn
+
+    def on(self, name: str):
+        """fn(value), for any other input"""
+        def keep(fn: Callable[[int], None]):
+            self._inputs[name] = fn
+            return fn
+        return keep
+
+    def on_tick(self, fps: float = 30):
+        """fn(dt), fps times a second. dt is the time since the last call, in seconds."""
+        def keep(fn: Callable[[float], None]):
+            self._tick, self._tick_s = fn, 1 / fps
+            return fn
+        return keep
+
+    def on_draw(self, fn: Callable[[Screen], None]):
+        """fn(screen), on an empty screen, whenever something may have changed"""
+        self._draw = fn
+        return fn
+
+    def on_close(self, fn: Callable[[], None]):
+        """fn(), once, when the app ends. There are 2 seconds before it is stopped."""
+        self._on_close = fn
+        return fn
+
+    # -- what an app can do ----------------------------------------------------------
+    def redraw(self):
+        """Draw again. Only needed after a change that no input, tick or result caused."""
+        self._dirty = True
+
+    def quit(self):
+        """End the app and go home."""
+        self._ended = self._quit = True
+
+    def background(self, fn: Callable[[], object], done: Callable[[object], None] | None = None):
+        """Run slow work beside the app: fn() in a thread, then done(result) on the main thread."""
+        def work():
+            try:
+                self._results.put((done, fn(), None))
+            except BaseException as exc:
+                self._results.put((None, None, exc))
+            try:
+                os.write(self._wake_w, b"x")
+            except OSError:
+                pass        # full: awake already
+        threading.Thread(target=work, daemon=True).start()
+
+    def run(self):
+        """Start. Returns when the app has ended."""
+        path = os.environ.get("SHUFFY_SOCKET")
+        if not path:
+            sys.exit("Start this app with: shuffy sim <folder>")
+        with socket.socket(socket.AF_UNIX) as self._socket, selectors.DefaultSelector() as selector:
+            self._socket.connect(path)
+            self._socket.sendall(encode_json({"type": "hello", "api": API}))
+            selector.register(self._socket, selectors.EVENT_READ)
+            selector.register(self._wake_r, selectors.EVENT_READ)
+            self._loop(selector)
+            if self._on_close:
+                self._on_close()
+            if self._quit:
+                with contextlib.suppress(OSError):      # home was pressed at the same moment
+                    self._socket.sendall(encode_json({"type": "quit"}))
+
+    # -- inside ------------------------------------------------------------------------
+    def _loop(self, selector):
+        waiting = self._receive(wait=True)
+        self.permissions = tuple(waiting.pop(0)["permissions"])     # the first message is always the welcome
+        last = next_tick = time.monotonic()
+        while True:
+            for message in waiting:
+                self._handle(message)
+                if self._ended:
+                    return
+            self._take_results()
+            now = time.monotonic()
+            if self._tick and now >= next_tick and not self._ended:
+                self._tick(min(now - last, LONGEST_STEP))
+                last, next_tick = now, max(next_tick + self._tick_s, now)
+                self._dirty = True
+            if self._ended:
+                return
+            self._show()
+            pause = max(0.0, next_tick - time.monotonic()) if self._tick else None
+            for key, _ in selector.select(pause):
+                if key.fileobj == self._wake_r:
+                    os.read(self._wake_r, 4096)
+            waiting = self._receive()
+
+    def _receive(self, wait: bool = False) -> list[dict]:
+        """All messages that are here, with steps that follow each other added up."""
+        messages: list[dict] = []
+        while not (wait and messages):
+            try:
+                data = self._socket.recv(65536, 0 if wait else socket.MSG_DONTWAIT)
+            except BlockingIOError:
+                break
+            if not data:
+                sys.exit("shuffy is gone")
+            messages += self._decoder.feed(data)
+        out: list[dict] = []
+        for m in messages:
+            if m.get("name") == "move" and out and out[-1].get("name") == "move":
+                out[-1]["value"] += m["value"]
+            elif m["type"] == "frame_done":     # not in the way of adding up
+                self._can_send = True
+            else:
+                out.append(m)
+        return out
+
+    def _handle(self, message: dict):
+        if message["type"] == "close":
+            self._ended = True
+        elif message["type"] == "input":
+            handler = self._inputs.get(message["name"])
+            if handler:
+                handler(message["value"])
+            self._dirty = True
+
+    def _take_results(self):
+        while not self._ended:
+            try:
+                done, result, error = self._results.get_nowait()
+            except queue.Empty:
+                return
+            if error is not None:
+                raise error
+            if done:
+                done(result)
+            self._dirty = True
+
+    def _show(self):
+        if self._dirty and self._can_send and self._draw:
+            self._dirty = False         # first, so that redraw() inside the drawing counts
+            self.screen.clear()
+            self._draw(self.screen)
+            self._can_send = False
+            self._socket.sendall(encode_frame(self.screen.frame()))

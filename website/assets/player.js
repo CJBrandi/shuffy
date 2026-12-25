@@ -56,7 +56,7 @@
     const words = power === 'on' ? top().words() : { hold: power === 'off' ? 'Power on' : '' };
     buttons.forEach(b => {
       const word = words[b.dataset.do];
-      const none = power === 'on' ? 'Only in Music' : 'Switched off';
+      const none = { on: 'Only in Music', dark: 'Starting', splash: 'Starting' }[power] || 'Switched off';
       b.querySelector('span').textContent = word || none;
       b.setAttribute('aria-disabled', String(!word));
     });
@@ -206,7 +206,10 @@
       go() {
         if (network === n) return tell('Already connected to ' + n);
         open(typing('Password:', '', () => {
-          replace(message('Wi-Fi', () => ['Joining ' + n + '...']));
+          const wait = message('Wi-Fi', () => ['Joining ' + n + '...']);
+          wait.click = () => {};
+          wait.words = () => ({ left: 'Joining', right: 'Joining', click: 'Joining', hold: 'Cancel' });
+          replace(wait);
           later(1000, () => { network = n; back(); });
         }));
       }
