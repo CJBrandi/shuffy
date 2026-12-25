@@ -379,7 +379,7 @@ class PretendSystem(Service):
             version = importlib.metadata.version("shuffy")
         except importlib.metadata.PackageNotFoundError:
             version = "unknown"
-        return {"version": version, "system": "Simulator", "storage": "12 of 29 GB free"}
+        return {"version": version, "system": "Simulator", "storage": "12 GB free"}
 
     def _check_update(self, args: dict) -> str:
         self._wait(CONNECT_S)

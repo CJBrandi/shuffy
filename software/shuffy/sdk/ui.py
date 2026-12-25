@@ -23,8 +23,16 @@ class _Menu:
         self.title, self.items, self.answer, self.left = title, list(items), chosen, left
         if not self.count():
             raise ValueError("a menu needs at least one item")
-        self.at, self.top = 0, max(0, min(at, self.count() - self.ROWS))
+        self.at = self.top = 0
         self.move(at)
+
+    def update(self, items: list[str]):
+        """Show other rows, also while the menu is open. The user stays on the same text if it is still there."""
+        here = self.items[self.at]
+        self.items = list(items)
+        if here in self.items:
+            self.at = self.items.index(here)
+        self.move(0)
 
     def count(self) -> int:
         return len(self.items)
@@ -63,6 +71,7 @@ class _LongMenu(_Menu):
         self.total, self.fetch = total, fetch
         self._parts: dict[int, list[str]] = {}      # number of the part -> its texts, empty until they come
         super().__init__(title, first_rows, chosen, at, left)
+        self.top = max(0, min(self.at, self.count() - self.ROWS))      # what follows is what matters
 
     def count(self) -> int:
         return len(self.items) + self.total
@@ -209,10 +218,12 @@ class Ui:
         return left.ljust(room + 1) + right if right else left
 
     def menu(self, title: str, items: list[str], chosen: Callable[[int], None], at: int = 0,
-             left: Callable[[], None] | None = None):
+             left: Callable[[], None] | None = None) -> _Menu:
         """A list to pick from. chosen(number) gets the position, the first is 0. It starts on row `at`.
-        left() is called if the user goes back instead."""
-        self._screens.append(_Menu(title, items, chosen, at, left))
+        left() is called if the user goes back instead. update(items) on the result changes the rows."""
+        menu = _Menu(title, items, chosen, at, left)
+        self._screens.append(menu)
+        return menu
 
     def long_menu(self, title: str, total: int, fetch: Callable[[int, Callable[[list[str]], None]], None],
                   chosen: Callable[[int], None], at: int = 0, left: Callable[[], None] | None = None, first_rows=()):

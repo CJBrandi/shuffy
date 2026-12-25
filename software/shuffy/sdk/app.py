@@ -152,20 +152,21 @@ class App:
         self._to_ask.append({"type": "request", "id": self._number, "do": do, "args": args or {}})
 
     def ask(self, text: str, do: str, args: dict | None = None, done: Callable[[object], None] | None = None,
-            left: Callable[[], None] | None = None):
-        """Like request, with `text` on the screen until the answer comes. If the user goes back, or has
-        read why it did not work, left() is called and done() never is."""
+            left: Callable[[], None] | None = None, failed: Callable[[str], None] | None = None):
+        """Like request, with `text` on the screen until the answer comes. If the user goes back, left()
+        is called and done() never is. The same after they have read why it did not work, unless you
+        give failed(error)."""
         busy = self.ui.busy(text, left)
 
         def answered(result):
             if busy.close() and done:
                 done(result)
 
-        def failed(error: str):
+        def refused(error: str):
             if busy.close():
-                self.ui.message(error, left)
+                failed(error) if failed else self.ui.message(error, left)
 
-        self.request(do, args, answered, failed)
+        self.request(do, args, answered, refused)
 
     def watch(self, service: str, changed: Callable[[dict], None]):
         """changed(state) is called soon, and again whenever something about this service changes."""

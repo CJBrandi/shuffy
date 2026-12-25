@@ -140,7 +140,7 @@ app.run()
 
 | | |
 |---|---|
-| `app.ui.menu(title, items, chosen, at=0, left=None)` | `chosen(number)`, the first item is 0. `at` is the row to start on, `left()` is called on back |
+| `app.ui.menu(title, items, chosen, at=0, left=None)` | `chosen(number)`, the first item is 0. `at` is the row to start on, `left()` is called on back. `update(items)` on the result changes the rows while it is open |
 | `app.ui.long_menu(title, total, fetch, chosen, at=0, left=None, first_rows=())` | For hundreds of rows. `fetch(first, done)` must call `done(texts)`, now or later, with the 50 texts from number `first` on. `first_rows` stand before them and count too |
 | `app.ui.row(left, right)` | One line for a menu, with `right` at the right edge |
 | `app.ui.busy(text, left=None)` | For something that takes a while. Call `close()` on what it returns. `left()` is called if the user does not want to wait |

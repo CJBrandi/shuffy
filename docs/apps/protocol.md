@@ -60,7 +60,7 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 | `music.play` | `what`: `songs`, `playlist` or `artist`; `id`; `at`, the position to start from; `shuffle` | `music` |
 | `volume.change` | `steps` | `music` |
 | `wifi.scan` | The result is a list of `{"id", "name", "strength", "secure", "known", "connected", "supported"}` | `wifi` |
-| `wifi.join` | `id`, from the scan; `password`, or null | `wifi` |
+| `wifi.join` | `id`, from the scan; `password`, or null. A wrong one gives the error `Wrong password`, word for word | `wifi` |
 
 `music.watch`, `volume.watch` and `wifi.watch` answer with the state now. After that, every change comes as an `event` with the new state.
 

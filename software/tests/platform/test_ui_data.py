@@ -266,7 +266,7 @@ def test_menu_starts_at_a_row_and_tells_when_left(d):
     d.ui.menu("Pick", ["One", "Two", "Three"], d.answers.append, at=99, left=left)
     d.select()
     d.ui.menu("Pick", [f"Item {i}" for i in range(20)], d.answers.append, at=15)
-    assert d.shows("Item 15", invert=True) and d.shows("Item 19")      # what follows is what matters
+    assert d.shows("Item 15", invert=True) and d.shows("Item 13")
     assert d.answers == ["left", 2]
 
 
@@ -301,7 +301,7 @@ def test_long_menu_first_rows_and_place(d):
     d.select()
     d.ui.long_menu("Songs", 120, songs.fetch, d.answers.append, at=101, first_rows=["Shuffle"],
                    left=lambda: d.answers.append("left"))
-    assert d.shows("Song 100", invert=True)
+    assert d.shows("Song 100", invert=True) and d.shows("Song 104")
     d.ui.input("back", 1)
     assert d.answers == [0, "left"]
 
@@ -349,3 +349,14 @@ def test_row(d):
     assert d.ui.row("Home", "|||") == "Home" + " " * 14 + "|||"
     assert d.ui.row("x" * 40, "30%") == "x" * 16 + "~ 30%" and d.ui.row("x" * 40) == "x" * 20 + "~"
     assert d.ui.row("Home") == "Home" and d.ui.row("", "ab") == " " * 19 + "ab"
+
+
+def test_menu_can_be_updated(d):
+    menu = d.ui.menu("Pick", ["One", "Two", "Three"], d.answers.append, at=2)
+    menu.update(["Uno", "Dos"])
+    assert d.shows("Uno") and d.shows("Dos", invert=True)
+    menu.update(["New", "Uno", "Dos"])
+    assert d.shows("New") and d.shows("Dos", invert=True)
+    menu.update(["Uno", "Dos"]), d.select()
+    menu.update(["x"])
+    assert d.answers == [1] and not d.ui.open
