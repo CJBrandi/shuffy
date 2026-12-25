@@ -360,3 +360,15 @@ def test_menu_can_be_updated(d):
     menu.update(["Uno", "Dos"]), d.select()
     menu.update(["x"])
     assert d.answers == [1] and not d.ui.open
+
+
+def test_long_menu_asks_again_after_a_failure(d):
+    songs, failed = Library(200), []
+    def fetch(first, done):
+        failed.append(done) if first == 50 and not failed else songs.fetch(first, done)
+    d.ui.long_menu("Songs", 200, fetch, d.answers.append)
+    d.move(60)
+    failed[0]([])
+    assert d.shows("...", invert=True)
+    d.move(1)
+    assert d.shows("Song 61", invert=True)

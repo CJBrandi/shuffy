@@ -99,7 +99,13 @@ class _LongMenu(_Menu):
             part = self._place(row)[0]
             if self.total and part not in self._parts:
                 self._parts[part] = []
-                self.fetch(part * PART, lambda texts, part=part: self._parts.update({part: list(texts)}))
+                self.fetch(part * PART, lambda texts, part=part: self._came(part, list(texts)))
+
+    def _came(self, part: int, texts: list[str]):
+        if texts:
+            self._parts[part] = texts
+        else:
+            del self._parts[part]       # it did not work: the next turn asks again
 
 
 class _Busy:
@@ -228,7 +234,7 @@ class Ui:
     def long_menu(self, title: str, total: int, fetch: Callable[[int, Callable[[list[str]], None]], None],
                   chosen: Callable[[int], None], at: int = 0, left: Callable[[], None] | None = None, first_rows=()):
         """A list of any length. fetch(first, done) must call done(texts), now or later, with the
-        50 texts from number `first` on. first_rows come before them and count too."""
+        50 texts from number `first` on, or with [] if that failed. first_rows come before them and count too."""
         self._screens.append(_LongMenu(title, total, fetch, chosen, at, left, first_rows))
 
     def busy(self, text: str, left: Callable[[], None] | None = None) -> "Busy":

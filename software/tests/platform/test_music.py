@@ -7,6 +7,7 @@ import pytest
 from helpers import Person
 
 from shuffy.core.controls import KnobControls
+from shuffy.core.services import ServiceError
 from shuffy.sim.pretend import Song, _library
 
 
@@ -189,6 +190,7 @@ def test_the_lists_do_not_change_the_volume(music):
     (Song("x.mp3", "さくら", "Émile Noir", 25.0), ["???", "Émile Noir", "0:25"]),
     (Song("x.mp3", "A Song With A Rather Long Title That Goes On And On", "The Extraordinarily Long Orchestra", 3725.0),
      ["A Song With A Rather", "Long Title That Goes~", "The Extraordinarily ~", "62:05"]),
+    (Song("x.mp3", "   ", " ", 9.0), ["Unknown song", "Unknown artist"]),
     (Song("x.mp3", "X" * 80, "Y", 0.0), ["X" * 21]),
 ])
 def test_awkward_songs(music, song, shown):
@@ -234,3 +236,21 @@ def test_a_thousand_songs(music):
     p.back(), p.back(), p.back(), p.turn(-1)
     p.choose("Artists"), p.choose("A ")
     p.sees(chosen="Artist 000")
+
+
+def test_a_page_that_failed_once_is_asked_again(music):
+    songs = [Song(f"{i:03}.mp3", f"A{i:03}", "", 9.0) for i in range(45)] + [Song(f"b{i:03}.mp3", f"B{i:03}", "", 9.0) for i in range(60)]
+    p = music(songs=songs, playlists={})
+    service, failed = p.services["music"], []
+    call = service.calls["list"]
+    def once(args):
+        if args["first"] == 50 and not failed:
+            failed.append(1)
+            raise ServiceError("No answer")
+        return call.run(args)
+    service.calls["list"] = call._replace(run=once)
+    p.choose("All songs"), p.choose("A ")
+    p.turn(55)
+    p.sees("No answer")
+    p.click(), p.turn(1)
+    p.sees(chosen="B011")

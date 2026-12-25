@@ -68,6 +68,7 @@ class Core:
         self._next: Manifest | None = None      # starts as soon as that one has ended
         self._greeted = False
         self._connection: socket.socket | None = None
+        self._connected = False                 # this app has had its connection; there is no second one
         self._decoder = Decoder()
         self._out = bytearray()
         self._move = 0                          # steps not sent yet, added up
@@ -88,7 +89,7 @@ class Core:
         for source in (self._wake_r, self._listener, *controls.filenos()):
             self._selector.register(source, selectors.EVENT_READ)
         runner.on_exit = self.wake
-        self._services = Services(services, self.wake)
+        self._services = Services(services, self.wake, wanted=lambda asked: asked[0] is self._connection)
 
         self.menu = Menu(self.apps)
         if splash_s > 0:
@@ -237,7 +238,7 @@ class Core:
         self.runner.kill()
         self.front = None
         self.controls.multi = False
-        self._closing = self._greeted = False
+        self._closing = self._greeted = self._connected = False
         self._deadline = None
 
     def _check_app(self):
@@ -314,7 +315,7 @@ class Core:
         except OSError:
             return
         try:
-            welcome = self._connection is None and self.front is not None and self.runner.owns(peer_pid(connection))
+            welcome = not self._connected and self.front is not None and self.runner.owns(peer_pid(connection))
         except OSError:
             welcome = False
         if not welcome:
@@ -322,6 +323,7 @@ class Core:
             connection.close()
             return
         connection.setblocking(False)
+        self._connected = True
         self._connection, self._decoder = connection, Decoder()
         self._selector.register(connection, selectors.EVENT_READ)
 

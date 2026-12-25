@@ -8,7 +8,7 @@ shuffy starts your program in its own folder and sets two environment variables:
 
 | | |
 |---|---|
-| `SHUFFY_SOCKET` | Path of a Unix stream socket. Connect to it once |
+| `SHUFFY_SOCKET` | Path of a Unix stream socket. Connect to it once; there is no second connection |
 | `SHUFFY_DATA` | Your folder for saved files |
 
 Only the program shuffy started, or a program it started itself, may connect. What you print is kept as the app's log.
@@ -50,19 +50,25 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 
 ## Requests
 
-`id` is a whole number of your choice, `do` says what, `args` may be left out. Answers can come in any order, so go by the `id`. At most 8 requests may be open; the next one gets an error. What is still open when your app ends is forgotten.
+`id` is a whole number of your choice, `do` says what, `args` may be left out. Answers can come in any order, so go by the `id`. At most 8 requests may be open; the next one gets an error. When your app ends, no answers come any more, and what has not been started yet is dropped.
 
 | `do` | `args` | Permission |
 |---|---|---|
 | `music.toggle`, `music.next`, `music.previous` | | `music` |
 | `music.list` | `what`: `playlists`, `artists`, `songs`, `playlist` or `artist`; `id`, for the last two; `first`. The result is `{"total", "items": [{"id", "text"}]}`, at most 50 items from `first` on | `music` |
 | `music.letters` | `what`: `artists` or `songs`. The result is a list of `{"letter", "count", "first"}` | `music` |
-| `music.play` | `what`: `songs`, `playlist` or `artist`; `id`; `at`, the position to start from; `shuffle` | `music` |
+| `music.play` | `what`: `songs`, `playlist` or `artist`; `id`; `at`, the position to start from; `song`, the `id` of the song there, in case the list has changed meanwhile; `shuffle` | `music` |
 | `volume.change` | `steps` | `music` |
 | `wifi.scan` | The result is a list of `{"id", "name", "strength", "secure", "known", "connected", "supported"}` | `wifi` |
 | `wifi.join` | `id`, from the scan; `password`, or null. A wrong one gives the error `Wrong password`, word for word | `wifi` |
 
 `music.watch`, `volume.watch` and `wifi.watch` answer with the state now. After that, every change comes as an `event` with the new state.
+
+| State of | |
+|---|---|
+| `music` | `loaded`: is there a song? `playing`; `ended`: the list is over; `title`, `artist`: may be empty; `elapsed`, `duration`: seconds, `duration` is null if unknown |
+| `volume` | `percent`; `output`: `wired` or `bluetooth` |
+| `wifi` | `on`; `name` of the network and `address`, null if not connected |
 
 shuffy knows a few more requests, for its own Settings app only.
 

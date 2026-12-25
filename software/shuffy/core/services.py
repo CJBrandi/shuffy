@@ -23,6 +23,7 @@ class ServiceError(Exception):
 class Call(NamedTuple):
     run: Callable[[dict], object]       # gets the arguments; the result must fit into JSON
     own: bool = False                   # only for shuffy's own apps
+    quick: bool = False                 # answers from memory, so it need not wait behind a long search
 
 
 class Service:
@@ -50,9 +51,11 @@ class Answer(NamedTuple):
 
 
 class Services:
-    def __init__(self, services: Iterable[Service], wake: Callable[[], None]):
+    def __init__(self, services: Iterable[Service], wake: Callable[[], None],
+                 wanted: Callable[[object], bool] = lambda asked: True):
+        """`wanted`: is anybody still waiting for this? Otherwise it is not even started."""
         self._services = {s.name: s for s in services}
-        self._wake = wake
+        self._wake, self._wanted = wake, wanted
         self._answers: queue.SimpleQueue[Answer] = queue.SimpleQueue()
         self._work: dict[str, queue.SimpleQueue] = {}
         self._closed = False
@@ -67,6 +70,8 @@ class Services:
         def run():
             while (job := work.get()) is not None:
                 asked, do, call = job
+                if asked is not None and not self._wanted(asked):
+                    continue
                 try:
                     ok, value = True, call()
                 except ServiceError as exc:
@@ -94,13 +99,15 @@ class Services:
         if service.permission is not None and service.permission not in permissions and not own:
             raise ServiceError(f"This app needs the permission {service.permission}")
         if what == "watch":
+            if not own and service.calls and all(c.own for c in service.calls.values()):
+                raise ServiceError("Only shuffy's own apps can do that")
             self._look(name, asked)
             return
         call = service.calls[what]
         if call.own and not own:
             raise ServiceError("Only shuffy's own apps can do that")
         if not self._closed:
-            self._work[name].put((asked, do, lambda: call.run(args)))
+            self._work[f"{name}.state" if call.quick else name].put((asked, do, lambda: call.run(args)))
 
     def answers(self) -> list[Answer]:
         out = []

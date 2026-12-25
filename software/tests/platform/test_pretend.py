@@ -71,6 +71,15 @@ def test_play_from_a_list_until_its_end(tmp_path):
     assert title(w) == "Song 0" and w.state("music")["playing"]
 
 
+def test_the_song_counts_more_than_its_place(tmp_path):
+    """The library may have changed since the list was shown."""
+    w = small(tmp_path)
+    w.do("music.play", what="songs", at=2, song="5.mp3")
+    assert title(w) == "Song 5"
+    with pytest.raises(ServiceError, match="That song is gone"):
+        w.do("music.play", what="songs", at=2, song="gone.mp3")
+
+
 def test_shuffle_plays_each_song_once(tmp_path):
     w = small(tmp_path)
     w.do("music.play", what="songs", shuffle=True)

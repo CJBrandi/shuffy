@@ -293,3 +293,28 @@ def test_back_from_every_page_returns_to_its_row(p):
     p.back()
     p.r.until(lambda: p.r.core.front is None)
     assert p.r.core.menu.notice == ""
+
+
+def test_leaving_a_forget_or_a_connection_keeps_what_is_known_right(p):
+    p.choose("Wi-Fi")
+    p.sees(chosen=" Home")
+    connection = slow(p)
+    p.click(), p.type(PASSWORD)
+    p.sees("Connecting to Home...")
+    p.back()
+    connection.set()
+    p.sees(chosen="*Home")
+    p.choose(" Cafe"), p.turn(1), p.click(), p.click()      # so that Home is known, not connected
+    p.turn(-1), p.click()
+    p.sees("Forget", chosen="Connect")
+    p.back()
+    hold = threading.Event()
+    call = p.services["wifi"].calls["forget"]
+    p.services["wifi"].calls["forget"] = call._replace(run=lambda a: (hold.wait(5), call.run(a))[1])
+    p.click(), p.turn(1), p.click(), p.turn(1), p.click()
+    p.sees("One moment...")
+    p.back()
+    hold.set()
+    p.sees(chosen=" Home")
+    p.click(), p.turn(1), p.click()                         # leaves Cafe
+    p.sees("Password for Home")

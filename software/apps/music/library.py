@@ -56,7 +56,8 @@ class Library:
         def show(total, fetch, ids):
             def chosen(n):
                 back = lambda: self._songs(what, id, title, n, left)
-                self._play({"what": what, "id": id, "at": max(0, n - 1), "shuffle": n == 0}, back)
+                which = {"shuffle": True} if n == 0 else {"at": n - 1, "song": ids[n - 1][0]}
+                self._play({"what": what, "id": id, **which}, back)
             self.app.ui.long_menu(title, total, fetch, chosen, at, left, ["Shuffle"])
         self._open({"what": what, "id": id}, max(0, at - 1), left,
                    "This playlist is empty" if what == "playlist" else NO_MUSIC, show)
@@ -84,7 +85,10 @@ class Library:
                 if first == begin:
                     done(texts)
                 else:
-                    self.app.request("music.list", {**args, "first": first}, lambda more: done(keep(first, more)))
+                    def failed(error):
+                        done([])
+                        self.app.ui.message(error)
+                    self.app.request("music.list", {**args, "first": first}, lambda more: done(keep(first, more)), failed)
             show(page["total"], fetch, ids)
         self.app.ask(WAIT, "music.list", {**args, "first": begin}, here, left)
 

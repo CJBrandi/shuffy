@@ -97,11 +97,11 @@ def draw(screen):
         level = "BT " + level
     screen.text(screen.WIDTH - screen.text_width(level), 0, level)
 
-    lines = textwrap.wrap(music["title"] or "Unknown song", 21)
+    lines = textwrap.wrap(music["title"].strip() or "Unknown song", 21)
     screen.text(0, 13, lines[0])
     if len(lines) > 1:
         screen.text(0, 24, lines[1] if len(lines) == 2 else clip(lines[1] + " " * 21))
-    screen.text(0, 37, clip(music["artist"] or "Unknown artist"))
+    screen.text(0, 37, clip(music["artist"].strip() or "Unknown artist"))
 
     length = music["duration"]
     played = music["elapsed"] + (time.monotonic() - heard if music["playing"] else 0)

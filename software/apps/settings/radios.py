@@ -15,6 +15,8 @@ class WifiPage:
 
     def changed(self, state: dict):
         self.state = state
+        for n in self.networks:         # also one the user did not wait for
+            n["known"] = n["known"] or self._connected(n)
         if self._menu:
             self._menu.update(self._rows())
 
@@ -110,12 +112,12 @@ class WifiPage:
     def _forget(self, n: int):
         network = self.networks[n]
 
-        def forgotten(_):
+        def forgotten(*_):      # also if the user does not wait for it
             network["known"] = False
             self._list(n)
         ends = f"\n{ENDS}" if self._connected(network) else ""
         self._sure(f"Forget {network['name']}?{ends}",
-                   lambda: self.app.ask(WAIT, "wifi.forget", {"id": network["id"]}, forgotten, lambda: self._list(n)), n)
+                   lambda: self.app.ask(WAIT, "wifi.forget", {"id": network["id"]}, forgotten, forgotten), n)
 
 
 class BluetoothPage:

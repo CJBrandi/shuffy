@@ -147,8 +147,11 @@ class PretendMusic(Service):
             if not self._ended:
                 self._playing_since -= over
 
-    def _change(self, what: Callable[[], None]):
+    def _change(self, what: Callable[[], None], songs: list[Song] | None = None):
+        """`songs`: put these in place of what was there."""
         with self._changing:
+            if songs:
+                self._queue, self._at, self._playing_since = songs, 0, None
             if not self._queue:
                 return
             self._catch_up()
@@ -183,11 +186,14 @@ class PretendMusic(Service):
             raise ServiceError("This playlist is empty" if args["what"] == "playlist" else "No songs here")
         if not 0 <= at < len(songs):
             raise ServiceError("That song is gone")
+        wanted = arg(args, "song", str, None)
+        if wanted is not None and songs[at].file != wanted:     # the library has changed since the list was shown
+            at = next((i for i, s in enumerate(songs) if s.file == wanted), None)
+            if at is None:
+                raise ServiceError("That song is gone")
         if arg(args, "shuffle", bool, False):
             self._rng.shuffle(songs)
-        with self._changing:
-            self._queue, self._playing_since = songs, None
-        self._change(lambda: self._go_to(at))
+        self._change(lambda: self._go_to(at), songs)
 
     def _toggle(self, args: dict):
         def toggle():
@@ -311,7 +317,7 @@ class PretendBluetooth(Service):
         self._wait, self._volume = wait, volume
         self._known: list[str] = []
         self._connected: str | None = None
-        self.calls = {"known": Call(lambda args: self._describe(self._known), own=True), "search": Call(self._search, own=True),
+        self.calls = {"known": Call(lambda args: self._describe(self._known), own=True, quick=True), "search": Call(self._search, own=True),
                       "connect": Call(self._connect, own=True), "disconnect": Call(self._disconnect, own=True),
                       "forget": Call(self._forget, own=True)}
 

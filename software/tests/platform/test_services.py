@@ -248,3 +248,47 @@ app.wifi.scan(end), app.wifi.join("h", "pass"), app.wifi.join("c")
         ("play", {"what": "songs", "id": None, "at": 0, "shuffle": True})]
     assert [s for s in seen if s[0] in ("scan", "join")] == [
         ("scan", {}), ("join", {"id": "h", "password": "pass"}), ("join", {"id": "c", "password": None})]
+
+
+# -- found in the review -------------------------------------------------------------------
+
+def test_an_app_can_connect_only_once(rig, tmp_path, box):
+    r = raw(rig, tmp_path, """
+for i in range(8): send(type='request', id=i, do='box.slow')
+s.recv(1)
+s.close()
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.environ["SHUFFY_SOCKET"])
+try: answer = s.recv(1)
+except OSError: answer = b''
+say('again' if answer else 'refused')
+time.sleep(60)
+""", [box])
+    r.until(r.said("refused"))
+    assert "again" not in text(r)
+    r.until(lambda: r.core.front is None)       # it had its chance
+
+
+def test_waiting_requests_are_dropped_with_the_app(rig, tmp_path, box):
+    r = raw(rig, tmp_path, "for i in range(8): send(type='request', id=i, do='box.slow')\nsay('up')\n" + SHOW, [box])
+    r.until(lambda: box.seen and r.said("up")())
+    r.controls.push("home")
+    r.until(lambda: not r.runner.running())
+    box.go.set()
+    r.run_for(0.3)
+    assert box.seen == ["slow"]
+
+
+def test_quick_calls_do_not_wait_for_slow_ones(rig, tmp_path, box):
+    box.calls["known"] = Call(lambda a: "at once", quick=True)
+    r = raw(rig, tmp_path, "send(type='request', id=1, do='box.slow')\nsend(type='request', id=2, do='box.known')\n" + SHOW, [box])
+    r.until(lambda: "at once" in text(r))
+
+
+def test_ordinary_apps_cannot_watch_what_is_our_own(rig, tmp_path, box):
+    box.calls = {"own": Call(lambda a: 1, own=True)}
+    r = raw(rig, tmp_path, "send(type='request', id=1, do='box.watch')\n" + SHOW, [box])
+    r.until(lambda: '"ok": false' in text(r))
+    box.changed()
+    r.run_for(0.2)
+    assert "value" not in text(r)
