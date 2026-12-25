@@ -75,7 +75,7 @@ def test_todays_player_from_power_on_to_power_off(emu):
     emu.ask("turn", steps=10)
     until(lambda: emu.ask("status")["volume"] > volume)
     emu.ask("knob", pressed=True)
-    time.sleep(0.2)
+    time.sleep(0.6)     # it looks at the button once per loop, and a busy test machine makes those long
     emu.ask("knob", pressed=False)
     until(lambda: emu.ask("status")["music"] == "pause")
     emu.ask("knob", pressed=True)

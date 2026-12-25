@@ -134,6 +134,7 @@ class Window:
         self.surface = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
         fit = min(1.0, desktop[0] * 0.95 / SIZE[0], desktop[1] * 0.84 / SIZE[1])       # room for title and task bar
         window = pygame.Window.from_display_module()
+        window.minimum_size = (SIZE[0] // 3, SIZE[1] // 3)      # pygame does not let it get smaller than SIZE
         window.size = (round(SIZE[0] * fit), round(SIZE[1] * fit))
         window.position = pygame.WINDOWPOS_CENTERED
         self.font = pygame.font.SysFont("helveticaneue,segoeui,dejavusans,arial", 15)

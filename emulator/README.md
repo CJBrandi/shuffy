@@ -44,6 +44,8 @@ A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit
 - The display gets the real bytes and is mounted upside down, as on board rev 0.6: the wrong driver or rotation shows.
 - GPIO24 holds the power. Letting go too early, `config.txt` without it, or a program that touches it: the power goes.
 - The knob's switch chatters for 3 ms at every press and release. Firmware that does not filter it counts extra clicks.
+- Today's player looks at the button once per loop. On a very busy computer it can miss a short click, as it would on a busy Pi.
+- Text is read from the pixel font that Shuffy OS draws with. Today's player uses another font, so `see` and `wait "text"` cannot read its screen: use `shot` and `status`.
 - `shuffy.service` rules: started again after a crash, watchdog, 15 s to stop. Then the real `shuffy-latch` hook runs.
 - Pulling the battery ends every process at once.
 
