@@ -24,6 +24,7 @@ class SimControls:
     """Presses from the web page."""
 
     def __init__(self):
+        self.multi = False
         self.on_push: Callable[[], None] = lambda: None
         self._waiting: list[Input] = []
         self._lock = threading.Lock()
@@ -44,6 +45,9 @@ class SimControls:
 
     def next_wakeup(self, now: float) -> float | None:
         return None
+
+    def held(self, now: float) -> float:
+        return 0.0
 
 
 def _state(folder: Path) -> dict:
@@ -110,7 +114,7 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
     core = None
     try:
         core = Core(show=server.show, controls=controls, runner=runner, apps=apps, socket_path=short / "app.sock",
-                    poweroff=lambda: line("shuffy is off"))
+                    poweroff=lambda: line("shuffy is off"), boot=apps[0].id if len(apps) == 1 else "shuffy.music")
         controls.on_push = core.wake
         watcher = _Watcher([a.folder for a in apps], core.wake)
         watcher.start()
@@ -118,8 +122,6 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
         print(f"shuffy is running at {server.url}   (Ctrl+C to stop)", flush=True)
         if browser:
             webbrowser.open(server.url)
-        if len(apps) == 1:
-            core.launch(apps[0].id)
         while not core.off:
             core.step()
             for folder in watcher.edited():
@@ -137,8 +139,7 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
 
 def _restart(core: Core, folder: Path, line: Callable[[str], None]):
     """Load an edited app again, and start it if it was running or is the only one."""
-    at = next(i for i, a in enumerate(core.apps) if a.folder == folder)
-    old = core.apps[at]
+    old = next(a for a in core.apps if a.folder == folder)
     try:
         app = load_manifest(folder)
     except ManifestError as exc:
@@ -147,7 +148,7 @@ def _restart(core: Core, folder: Path, line: Callable[[str], None]):
     if any(a.id == app.id for a in core.apps if a is not old):
         line(f"another app already has the id {app.id}")
         return
-    core.apps[at] = app
+    core.replace(old.id, app)
     if len(core.apps) == 1 or (core.front and core.front.id == old.id):
         line(f"--- {app.name} was changed, starting it again")
         core.launch(app.id)

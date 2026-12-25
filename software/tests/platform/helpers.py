@@ -31,6 +31,7 @@ HELLO = RAW + "send(type='hello', api=1)\n"
 class FakeControls:
     def __init__(self):
         self.waiting = []
+        self.multi = False
 
     def push(self, name, value=1, times=1):
         self.waiting += [Input(name, value)] * times
@@ -45,6 +46,19 @@ class FakeControls:
     def next_wakeup(self, now):
         return None
 
+    def held(self, now):
+        return 0.0
+
+
+class Clock:
+    """Time that only passes when a test says so."""
+
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
 
 def write_app(folder: Path, code: str, name="Demo", app_id="test.demo"):
     folder.mkdir(parents=True, exist_ok=True)
@@ -57,14 +71,14 @@ def write_app(folder: Path, code: str, name="Demo", app_id="test.demo"):
 class Rig:
     """A core with everything around it that a test wants to look at."""
 
-    def __init__(self, tmp_path, *apps, show=None):
+    def __init__(self, tmp_path, *apps, show=None, controls=None, splash_s=0.0, **options):
         self.short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))   # Mac: socket paths have at most 104 bytes
         self.shown, self.offs, self.pids = [], [], set()
-        self.controls = FakeControls()
+        self.controls = controls or FakeControls()
         self.runner = ProcessRunner(data_root=tmp_path / "data")
         self.core = Core(show=show or self.shown.append, controls=self.controls, runner=self.runner,
                          apps=list(apps), socket_path=self.short / "app.sock",
-                         poweroff=lambda: self.offs.append(True))
+                         poweroff=lambda: self.offs.append(True), splash_s=splash_s, **options)
 
     def until(self, condition, seconds=5.0):
         end = time.monotonic() + seconds

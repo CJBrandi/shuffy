@@ -17,8 +17,8 @@ from pathlib import Path
 
 from ..manifest import API, Manifest
 from ..sdk.screen import Screen
-from .controls import SYSTEM, Controls, Input
-from .home import Home, message
+from .controls import HOME_S, SYSTEM, Controls, Input
+from .menu import Menu, countdown, menu_order, message, splash
 from .protocol import Decoder, ProtocolError, encode_json
 
 log = logging.getLogger("shuffy")
@@ -26,6 +26,7 @@ log = logging.getLogger("shuffy")
 CLOSE_S = 2.0               # time an app has to end after "close"
 HELLO_S = 10.0              # time an app has to connect and say hello
 MAX_WAITING = 256 * 1024    # bytes an app may leave unread before it counts as frozen
+SPLASH_S = 1.5              # shortest time the splash is shown
 LINE = 21                   # letters on one line of the screen
 
 
@@ -38,11 +39,13 @@ def peer_pid(connection: socket.socket) -> int:
 
 class Core:
     def __init__(self, *, show: Callable[[bytes], None], controls: Controls, runner, apps: list[Manifest],
-                 socket_path: Path, poweroff: Callable[[], None], clock=time.monotonic):
+                 socket_path: Path, poweroff: Callable[[], None], clock=time.monotonic,
+                 boot: str | None = None, splash_s: float = SPLASH_S):
+        """`boot`: id of the app to open after the splash. Without it, or if it is not installed: the menu."""
         self._show_frame = show
         self.controls = controls
         self.runner = runner
-        self.apps = apps
+        self.apps = menu_order(apps)
         self.poweroff = poweroff
         self.clock = clock
         self.hello_s = HELLO_S
@@ -50,6 +53,10 @@ class Core:
         self.off = False
         self._powering_off = False
         self._show_failing = False
+        self._boot = boot
+        self._splash_until: float | None = clock() + splash_s
+        self._power_armed = False               # this hold began on the Power tile
+        self._drawn = b""
 
         self._deadline: float | None = None     # when the app process must have said hello, or ended
         self._closing = False                   # an app without the screen is still ending
@@ -73,8 +80,11 @@ class Core:
             self._selector.register(source, selectors.EVENT_READ)
         runner.on_exit = self.wake
 
-        self.home = Home([a.name for a in apps])
-        self._draw(self.home.draw())
+        self.menu = Menu(self.apps)
+        if splash_s > 0:
+            self._draw(splash())
+        else:
+            self._end_splash()
 
     # -- main loop ---------------------------------------------------------------
     def run(self):
@@ -84,7 +94,7 @@ class Core:
     def step(self, timeout: float | None = None):
         """Sleep until something happens (at most `timeout` seconds) and deal with it."""
         now = self.clock()
-        due = [t - now for t in (self._deadline, self.controls.next_wakeup(now)) if t is not None]
+        due = [t - now for t in (self._deadline, self._splash_until, self.controls.next_wakeup(now)) if t is not None]
         waits = due + ([timeout] if timeout is not None else [])
         for key, mask in self._selector.select(max(0.0, min(waits)) if waits else None):
             if key.fileobj == self._wake_r:
@@ -102,6 +112,9 @@ class Core:
             if event.name in SYSTEM or self.front is front:
                 self._input(event)
         self._check_app()
+        if self._splash_until is not None and self.clock() >= self._splash_until:
+            self._end_splash()
+        self._show_menu()
 
     def wake(self):
         """End a sleeping step(). May be called from another thread."""
@@ -118,15 +131,36 @@ class Core:
         os.close(self._wake_w)
         self._socket_path.unlink(missing_ok=True)
 
+    def _end_splash(self):
+        self._splash_until = None
+        if self._powering_off:
+            return
+        if any(a.id == self._boot for a in self.apps):
+            self.launch(self._boot, quiet=True)
+        else:
+            self._draw(self.menu.draw())
+
     # -- apps --------------------------------------------------------------------
-    def launch(self, app_id: str):
+    def replace(self, app_id: str, app: Manifest):
+        """The app with this id has changed: show its new name and picture."""
+        self.apps[next(i for i, a in enumerate(self.apps) if a.id == app_id)] = app
+        chosen, notice = self.menu.chosen, self.menu.notice
+        self.menu = Menu(self.apps)
+        self.menu.chosen, self.menu.notice = chosen, notice
+        if self.front is None and self._splash_until is None and not self._powering_off:
+            self._draw(self.menu.draw())
+
+    def launch(self, app_id: str, quiet: bool = False):
+        """`quiet`: leave the screen as it is until the app draws."""
         app = next(a for a in self.apps if a.id == app_id)
         if self._powering_off:
             return
+        self._splash_until = None
         self._forget_app()
         self.front = app
         self._deadline = self.clock() + self.hello_s
-        self._draw(message(f"{app.name}..."[:LINE]))
+        if not quiet:
+            self._draw(message(f"{app.name}..."[:LINE]))
         log.info("starting %s", app.id)
         try:
             self.runner.start(app, self._socket_path)
@@ -135,12 +169,13 @@ class Core:
             self._stop("stopped")
 
     def go_home(self, notice: str = ""):
-        """Show the home list now. The app gets a moment to end by itself."""
+        """Show the menu now. The app gets a moment to end by itself."""
         self._leave()
-        self.home.notice = notice
-        self._draw(self.home.draw())
+        self.menu.notice = notice
+        self._draw(self.menu.draw())
 
     def _leave(self):
+        self.controls.multi = False
         if self.front is not None:
             self.front = None
             self._closing = True
@@ -161,6 +196,7 @@ class Core:
         self._disconnect()
         self.runner.kill()
         self.front = None
+        self.controls.multi = self._power_armed = False
         self._closing = self._greeted = False
         self._deadline = None
 
@@ -186,26 +222,42 @@ class Core:
     def _input(self, event: Input):
         if self._powering_off:
             return
-        if event.name == "power_off":
+        if event.name == "back":
+            self._power_armed = self.front is None and self._splash_until is None and self.menu.on_power
+        if event.name == "power_off" or (event.name == "home" and self._power_armed):
             log.info("powering off")
             self._powering_off = True
             self._leave()
             self._draw(message("Powering off"))
+        elif self._splash_until is not None:
+            pass
         elif event.name == "home":
             if self.front is not None:
                 self.go_home()
         elif self.front is None:
-            chosen = self.home.input(event)
-            if chosen is None:
-                self._draw(self.home.draw())
-            else:
-                self.launch(self.apps[chosen].id)
+            chosen = self.menu.input(event)
+            if chosen is not None:
+                self.launch(chosen)
+        elif event.name == "back" and not self._greeted:
+            self.go_home()
         elif self._greeted:
             if event.name == "move":
                 self._move += event.value
                 self._write()
             else:
                 self._send({"type": "input", "name": event.name, "value": event.value})
+
+    def _show_menu(self):
+        """Draw the menu if it looks different now. A hold adds the bar under Power, then the countdown."""
+        if self.front is not None or self._powering_off or self._splash_until is not None:
+            return
+        held = self.controls.held(self.clock())
+        if held >= HOME_S:
+            frame = countdown(held)
+        else:
+            frame = self.menu.draw(held if self._power_armed else 0.0)
+        if frame != self._drawn:
+            self._draw(frame)
 
     # -- the app's socket --------------------------------------------------------
     def _accept(self):
@@ -267,7 +319,11 @@ class Core:
         if not self._greeted:
             if isinstance(item, bytes) or item["type"] != "hello" or item.get("api") != API:
                 raise ProtocolError(f"the first message must be hello with api {API}")
+            multi = item.get("multi", False)
+            if not isinstance(multi, bool):
+                raise ProtocolError("multi must be true or false")
             self._greeted = True
+            self.controls.multi = multi and self.front is not None
             if not self._closing:
                 self._deadline = None
             self._send({"type": "welcome", "width": Screen.WIDTH, "height": Screen.HEIGHT,
@@ -311,6 +367,7 @@ class Core:
 
     # -- screen ------------------------------------------------------------------
     def _draw(self, frame: bytes):
+        self._drawn = frame
         try:
             self._show_frame(frame)
         except Exception as exc:

@@ -4,7 +4,7 @@ import time
 
 from helpers import HELLO, RAW, alive, write_app
 
-from shuffy.sdk.screen import Screen
+from shuffy.core.menu import Menu
 
 IDLE = HELLO + "say('up')\nfor m in messages():\n    say(m)\n    if m.get('type') == 'close': sys.exit(0)\n"
 
@@ -42,7 +42,7 @@ def test_home_closes_a_polite_app(rig, tmp_path):
     assert r.shown[-1] == home              # at once, without waiting for the app
     r.until(lambda: not r.runner.running(), seconds=1.5)
     r.run_for(0.1)
-    assert r.shown[-1] == home and r.core.home.notice == ""
+    assert r.shown[-1] == home and r.core.menu.notice == ""
 
 
 def test_frames_of_a_closing_app_are_not_shown(rig, tmp_path):
@@ -112,7 +112,7 @@ def test_crash_goes_home_with_a_notice(rig, tmp_path):
     r = rig(write_app(tmp_path / "a", HELLO + "raise RuntimeError('broken app')\n"))
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
-    assert r.core.home.notice == "Demo stopped"
+    assert r.core.menu.notice == "Demo stopped"
     assert "RuntimeError: broken app" in r.runner.log()
 
 
@@ -122,14 +122,14 @@ def test_normal_end_has_no_notice(rig, tmp_path):
         r.core.launch("test.demo")
         r.until(lambda: r.core.front is None)
         r.until(lambda: not r.runner.running())
-        assert r.core.home.notice == ""
+        assert r.core.menu.notice == ""
 
 
 def test_exit_before_connecting_goes_home(rig, tmp_path):
     r = rig(write_app(tmp_path / "a", "raise SystemExit(1)"))
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
-    assert r.core.home.notice == "Demo stopped"
+    assert r.core.menu.notice == "Demo stopped"
 
 
 def test_app_that_never_says_hello(rig, tmp_path):
@@ -137,14 +137,14 @@ def test_app_that_never_says_hello(rig, tmp_path):
     r.core.hello_s = 0.5
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None, seconds=3)
-    assert r.core.home.notice == "Demo did not start" and not r.runner.running()
+    assert r.core.menu.notice == "Demo did not start" and not r.runner.running()
 
 
 def test_app_for_a_newer_shuffy(rig, tmp_path):
     r = rig(write_app(tmp_path / "a", RAW + "send(type='hello', api=2)\ntime.sleep(60)\n"))
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
-    assert "stopped" in r.core.home.notice and not r.runner.running()
+    assert "stopped" in r.core.menu.notice and not r.runner.running()
 
 
 def test_program_that_cannot_be_started(rig, tmp_path):
@@ -153,7 +153,7 @@ def test_program_that_cannot_be_started(rig, tmp_path):
     r = rig(m)
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
-    assert r.core.home.notice == "Demo stopped"
+    assert r.core.menu.notice == "Demo stopped"
 
 
 def test_rubbish_stops_the_app_not_the_core(rig, tmp_path):
@@ -161,7 +161,7 @@ def test_rubbish_stops_the_app_not_the_core(rig, tmp_path):
             write_app(tmp_path / "b", IDLE, app_id="test.second"))
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
-    assert r.core.home.notice == "Demo stopped"
+    assert r.core.menu.notice == "Demo stopped"
     r.core.launch("test.second")
     r.until(r.said("up"))
 
@@ -173,7 +173,7 @@ def test_app_that_never_reads_is_stopped(rig, tmp_path):
     r.controls.push("select", times=100_000)
     started = time.monotonic()
     r.until(lambda: r.core.front is None)
-    assert time.monotonic() - started < 3 and r.core.home.notice == "Demo stopped"
+    assert time.monotonic() - started < 3 and r.core.menu.notice == "Demo stopped"
 
 
 def test_moves_are_added_up_for_an_app_that_reads_late(rig, tmp_path):
@@ -216,7 +216,7 @@ def test_screen_failure_does_not_stop_the_core(rig, tmp_path):
     r.until(lambda: r.core.off)
 
 
-def test_home_list_scrolls_and_selects(rig, tmp_path):
+def test_menu_scrolls_and_selects(rig, tmp_path):
     apps = [write_app(tmp_path / str(i), IDLE, name=f"App {i}", app_id=f"test.app{i}") for i in range(8)]
     r = rig(*apps)
     r.controls.push("move", 5)
@@ -225,11 +225,11 @@ def test_home_list_scrolls_and_selects(rig, tmp_path):
     assert r.core.front.name == "App 5"
 
 
-def test_home_list_stops_at_both_ends(rig, tmp_path):
+def test_menu_stops_at_both_ends(rig, tmp_path):
     apps = [write_app(tmp_path / str(i), IDLE, name=f"App {i}", app_id=f"test.app{i}") for i in range(3)]
     r = rig(*apps)
     r.controls.push("move", 99)
-    r.controls.push("move", -1)
+    r.controls.push("move", -2)
     r.controls.push("select")
     r.until(lambda: r.core.front is not None)
     assert r.core.front.name == "App 1"
@@ -237,9 +237,7 @@ def test_home_list_stops_at_both_ends(rig, tmp_path):
 
 def test_no_apps_installed(rig):
     r = rig()
-    expected = Screen()
-    expected.text(0, 0, "No apps yet")
-    assert r.shown[-1] == expected.frame()
+    assert r.shown[-1] == Menu([]).draw()
     r.controls.push("move")
     r.controls.push("select")
     r.run_for(0.1)
@@ -252,7 +250,7 @@ def test_notice_goes_away_with_the_next_input(rig, tmp_path):
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
     assert r.shown[-1] != clean
-    r.controls.push("move")
+    r.controls.push("move", -1)
     r.run_for(0.1)
     assert r.shown[-1] == clean
 

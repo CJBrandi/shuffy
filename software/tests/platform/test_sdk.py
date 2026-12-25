@@ -164,7 +164,7 @@ app.background(slow)
 app.run()
 """)
     r.until(lambda: r.core.front is None)
-    assert r.core.home.notice == "Demo stopped"
+    assert r.core.menu.notice == "Demo stopped"
     log = "\n".join(r.runner.log())
     assert "ValueError: no such place" in log and "in slow" in log
 
@@ -176,7 +176,7 @@ def test_quit_runs_on_close(rig, tmp_path):
     r.controls.push("select")
     r.until(r.said("ended"))
     r.until(lambda: r.core.front is None)
-    assert r.runner.log().count("bye") == 1 and r.core.home.notice == ""
+    assert r.runner.log().count("bye") == 1 and r.core.menu.notice == ""
 
 
 def test_home_runs_on_close(rig, tmp_path):
