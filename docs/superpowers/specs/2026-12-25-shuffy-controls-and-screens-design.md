@@ -81,7 +81,7 @@ One row of tiles. The chosen one is in the middle, its name below. The row has e
 | About | Version, system, storage, address, update check only when asked |
 
 - Every search and connection shows that it is busy, can be left with hold, and ends in a clear message.
-- Volume limit and volume setting come before the choice of output, so they hold for headphones too.
+- The knob sets the volume on either output. The present volume limit was calculated for the wired jack only and does **not** protect ears on Bluetooth headphones: they need their own limit and a low starting volume, worked out with the sound step.
 - Wi-Fi and Bluetooth share one radio; sound may stutter during a large download.
 - Settings asks the core for these changes. Ordinary apps cannot rename the device or pair.
 

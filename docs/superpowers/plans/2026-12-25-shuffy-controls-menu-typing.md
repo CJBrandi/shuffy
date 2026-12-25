@@ -17,7 +17,7 @@
 - `home` and `power_off` never reach an app.
 - The core sleeps when nothing happens.
 - Today's player (`app.py`, `buttons.py`, `power.py`) and its tests stay unchanged.
-- Branch `controls-ui`. `core/core.py`, `sdk/app.py`, `sdk/ui.py`, `sim/` belong to the other chat's branch `app-platform`: tasks 4 and 5 start only after it has committed them and they are merged here. Nothing is pushed.
+- Branch `controls-ui`. Its core is committed on `app-platform` and merged here. `sdk/app.py`, `sdk/ui.py`, `sim/` and `docs/apps` are still being written there: Task 5 starts only after they are committed and merged here. `ask_text` is left to this plan. Nothing is pushed.
 
 ## Review focus
 1. The core was busy and polls late, after several hold times have passed: each hold still acts, once, in order. (Task 1)
@@ -138,7 +138,7 @@ def test_draws_in_every_state()     # both rows, every group open, capitals: no 
 
 ### Task 4: Into the core
 
-**Files:** Modify `software/shuffy/core/core.py`, `software/tests/platform/test_core.py`, `helpers.py`; delete `core/home.py`. Starts after `app-platform` has committed its core.
+**Files:** Modify `software/shuffy/core/core.py`, `software/tests/platform/test_core.py`, `helpers.py`; delete `core/home.py`.
 
 **Interfaces:**
 - Consumes: Tasks 1 and 2.
