@@ -368,11 +368,8 @@ class Core:
         if not self._greeted:
             if isinstance(item, bytes) or item["type"] != "hello" or item.get("api") != API:
                 raise ProtocolError(f"the first message must be hello with api {API}")
-            multi = item.get("multi", False)
-            if not isinstance(multi, bool):
-                raise ProtocolError("multi must be true or false")
+            self._set_multi(item.get("multi", False))
             self._greeted = True
-            self.controls.multi = multi and self.front is not None
             if not self._closing:
                 self._deadline = None
             self._send({"type": "welcome", "width": Screen.WIDTH, "height": Screen.HEIGHT,
@@ -382,10 +379,17 @@ class Core:
         elif item["type"] == "quit":
             if self.front is not None:
                 self.go_home()
+        elif item["type"] == "clicks":
+            self._set_multi(item.get("multi"))
         elif item["type"] == "request":
             self._request(item)
         else:
             raise ProtocolError(f"unknown message {item['type']!r}")
+
+    def _set_multi(self, multi):
+        if not isinstance(multi, bool):
+            raise ProtocolError("multi must be true or false")
+        self.controls.multi = multi and self.front is not None
 
     def _request(self, item: dict):
         number, do, args = item.get("id"), item.get("do"), item.get("args", {})

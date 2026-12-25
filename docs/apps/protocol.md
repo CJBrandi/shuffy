@@ -28,6 +28,7 @@ JSON is one UTF-8 object with a text `"type"`. A picture is always 1024 bytes: 1
 | | |
 |---|---|
 | `{"type": "hello", "api": 1}` | Must come first, within 10 seconds after the start. Add `"multi": true` to get double and triple clicks; every click then arrives 0.3 seconds later |
+| `{"type": "clicks", "multi": false}` | Changes `multi` later, for example off while a list is open, where clicks should act at once |
 | a picture | Shown at once |
 | `{"type": "request", "id": 7, "do": "wifi.scan", "args": {}}` | Ask shuffy for something, see [Requests](#requests) |
 | `{"type": "quit"}` | You are done. End within 2 seconds |

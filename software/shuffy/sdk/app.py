@@ -53,6 +53,7 @@ class App:
         self._asked: dict[int, tuple] = {}              # number -> (done, failed)
         self._to_ask: collections.deque[dict] = collections.deque()
         self._watchers: dict[str, list[Callable[[dict], None]]] = {}
+        self._multi = False         # what shuffy was told last
         self._ended = False
         self._quit = False
         self._welcomed = False
@@ -181,8 +182,8 @@ class App:
     def _connect(self, path: str):
         try:
             self._socket.connect(path)
-            multi = "double" in self._inputs or "triple" in self._inputs
-            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": multi}))
+            self._multi = self._wants_multi()
+            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": self._multi}))
         except OSError as exc:
             raise _Gone from exc
 
@@ -204,6 +205,7 @@ class App:
                 self._dirty = True
             if self._ended:
                 return
+            self._tell_clicks()
             self._ask()
             self._show()
             pause = max(0.0, next_tick - time.monotonic()) if self._tick else None
@@ -268,6 +270,18 @@ class App:
         stay = handler(value) if handler else None
         if name == "back" and stay is not True:
             self.quit()
+
+    def _wants_multi(self) -> bool:
+        """Waiting to see if a click becomes a double click is only worth it where one means something."""
+        return ("double" in self._inputs or "triple" in self._inputs) and not self.ui.open
+
+    def _tell_clicks(self):
+        if self._multi != self._wants_multi():
+            self._multi = not self._multi
+            try:
+                self._socket.sendall(encode_json({"type": "clicks", "multi": self._multi}))
+            except OSError as exc:
+                raise _Gone from exc
 
     def _ask(self):
         while self._to_ask and len(self._asked) - len(self._to_ask) < MAX_OPEN:

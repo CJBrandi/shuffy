@@ -55,7 +55,7 @@ app.run()
 | `@app.on_move` | `fn(steps)`: +1 is next, -1 is previous. Quick turns arrive added up |
 | `@app.on_select` | `fn()`: click |
 | `@app.on_back` | `fn()`: the knob was held for a moment. Return `True` to stay, for example after leaving a sub-page. Otherwise, and without this function, the app ends |
-| `@app.on_double`, `@app.on_triple` | `fn()`: double and triple click. An app that uses either gets every click 0.3 seconds later, because shuffy waits for the next one. If you use only one of them, the other counts as 2 or 3 clicks |
+| `@app.on_double`, `@app.on_triple` | `fn()`: double and triple click. An app that uses either gets every click 0.3 seconds later, because shuffy waits for the next one; not while a ready-made screen is open. If you use only one of them, the other counts as 2 or 3 clicks |
 | `@app.on("name")` | `fn(value)`: any other input, by its name |
 | `@app.on_tick(fps=30)` | `fn(dt)`: called again and again, for games. `dt` is the time since the last call in seconds, at most 0.25 |
 | `@app.on_draw` | `fn(screen)`: draw everything. The screen is empty each time. Called when something may have changed |
@@ -140,7 +140,10 @@ app.run()
 
 | | |
 |---|---|
-| `app.ui.menu(title, items, chosen)` | `chosen(number)`, the first item is 0 |
+| `app.ui.menu(title, items, chosen, at=0, left=None)` | `chosen(number)`, the first item is 0. `at` is the row to start on, `left()` is called on back |
+| `app.ui.long_menu(title, total, fetch, chosen, at=0, left=None, first_rows=())` | For hundreds of rows. `fetch(first, done)` must call `done(texts)`, now or later, with the 50 texts from number `first` on. `first_rows` stand before them and count too |
+| `app.ui.row(left, right)` | One line for a menu, with `right` at the right edge |
+| `app.ui.busy(text, left=None)` | For something that takes a while. Call `close()` on what it returns. `left()` is called if the user does not want to wait |
 | `app.ui.confirm(question, answered)` | `answered(True)` for yes. Starts on No |
 | `app.ui.message(text, done=None)` | Wraps long lines and scrolls |
 | `app.ui.ask_text(title, entered, start="", limit=63)` | Typing with the knob. `entered(text)`, or `entered(None)` if the user left |
