@@ -6,6 +6,7 @@ be more than one picture ahead.
 """
 
 import contextlib
+import functools
 import os
 import queue
 import selectors
@@ -14,17 +15,22 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from ..core.protocol import Decoder, encode_frame, encode_json
 from ..manifest import API
+from .data import Data
 from .screen import Screen
+from .ui import Ui
 
+NOT_STARTED = "Start this app with: shuffy sim <folder>"
 LONGEST_STEP = 0.25     # seconds: after a pause a game goes on instead of jumping
 
 
 class App:
     def __init__(self):
         self.screen = Screen()
+        self.ui = Ui()
         self.permissions: tuple[str, ...] = ()      # known once run() has started
         self._inputs: dict[str, Callable[[int], None]] = {}
         self._tick: Callable[[float], None] | None = None
@@ -78,6 +84,13 @@ class App:
         return fn
 
     # -- what an app can do ----------------------------------------------------------
+    @functools.cached_property
+    def data(self) -> Data:
+        folder = os.environ.get("SHUFFY_DATA")
+        if not folder:
+            sys.exit(NOT_STARTED)
+        return Data(Path(folder))
+
     def redraw(self):
         """Draw again. Only needed after a change that no input, tick or result caused."""
         self._dirty = True
@@ -103,7 +116,7 @@ class App:
         """Start. Returns when the app has ended."""
         path = os.environ.get("SHUFFY_SOCKET")
         if not path:
-            sys.exit("Start this app with: shuffy sim <folder>")
+            sys.exit(NOT_STARTED)
         with socket.socket(socket.AF_UNIX) as self._socket, selectors.DefaultSelector() as selector:
             self._socket.connect(path)
             self._socket.sendall(encode_json({"type": "hello", "api": API}))
@@ -167,7 +180,7 @@ class App:
             self._ended = True
         elif message["type"] == "input":
             handler = self._inputs.get(message["name"])
-            if handler:
+            if not self.ui.input(message["name"], message["value"]) and handler:
                 handler(message["value"])
             self._dirty = True
 
@@ -184,9 +197,10 @@ class App:
             self._dirty = True
 
     def _show(self):
-        if self._dirty and self._can_send and self._draw:
+        if self._dirty and self._can_send and (self._draw or self.ui.open):
             self._dirty = False         # first, so that redraw() inside the drawing counts
             self.screen.clear()
-            self._draw(self.screen)
+            if not self.ui.draw(self.screen):
+                self._draw(self.screen)
             self._can_send = False
             self._socket.sendall(encode_frame(self.screen.frame()))

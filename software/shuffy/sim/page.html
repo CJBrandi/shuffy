@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shuffy simulator</title>
+<style>
+  :root { color-scheme: light dark; --bg: #eceae4; --ink: #24221e; --soft: #6b675e; --box: #fbfaf7; --edge: #cfcbc0; --knob: #ef6a1f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1d1c1a; --ink: #eeebe4; --soft: #a49f94; --box: #34322e; --edge: #4a4741; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
+  #device { display: flex; align-items: center; gap: 4%; padding: 5% 5%; background: var(--box); border: 1px solid var(--edge); border-radius: 22px; touch-action: none; }
+  canvas { flex: 1; min-width: 0; aspect-ratio: 2; background: #05070a; border-radius: 6px; image-rendering: pixelated; cursor: pointer; }
+  #knob { flex: 0 0 24%; aspect-ratio: 1; border: 0; border-radius: 50%; background: var(--knob); cursor: ns-resize; position: relative; transition: transform .08s; }
+  #knob::after { content: ""; position: absolute; left: 47%; top: 8%; width: 6%; height: 26%; border-radius: 9px; background: #fff; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .buttons button { font: inherit; padding: 8px 14px; color: inherit; background: var(--box); border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
+  button:active { filter: brightness(.92); }
+  :focus-visible { outline: 3px solid var(--knob); outline-offset: 2px; }
+  p { margin: 0; color: var(--soft); }
+  kbd { font: 13px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--edge); border-radius: 5px; }
+  h2 { margin: 0; font-size: 15px; }
+  pre { margin: 0; height: 200px; overflow: auto; padding: 12px; background: var(--box); border: 1px solid var(--edge); border-radius: 9px; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #lost { color: #c33; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <div id="device">
+    <canvas id="screen" width="128" height="64" aria-label="shuffy's screen"></canvas>
+    <button id="knob" aria-label="Knob: scroll or drag to turn, click to select"></button>
+  </div>
+  <div class="buttons">
+    <button data-name="move" data-value="-1" aria-label="Turn left">◀ Turn</button>
+    <button data-name="move" data-value="1" aria-label="Turn right">Turn ▶</button>
+    <button data-name="select">Select</button>
+    <button data-name="back">Back</button>
+    <button data-name="home">Home</button>
+    <button data-name="power_off">Power off</button>
+  </div>
+  <p>Scroll over shuffy or use <kbd>←</kbd> <kbd>→</kbd> to turn, <kbd>Enter</kbd> or click to select, <kbd>Esc</kbd> for back, <kbd>H</kbd> for home.</p>
+  <p id="lost" hidden>The simulator has stopped. Start it again and this page will continue.</p>
+  <h2>What the app prints</h2>
+  <pre id="log" tabindex="0"></pre>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const pen = $("screen").getContext("2d"), picture = pen.createImageData(128, 64), log = $("log");
+  let angle = 0, steps = 0, sending = false;
+
+  function show(text) {
+    const bytes = atob(text);
+    for (let i = 0; i < 128 * 64; i++) {
+      const on = bytes.charCodeAt(i >> 3) & (0x80 >> (i & 7));
+      picture.data.set(on ? [225, 240, 255, 255] : [5, 7, 10, 255], i * 4);
+    }
+    pen.putImageData(picture, 0, 0);
+  }
+  const post = (name, value) => fetch("/input", { method: "POST", body: JSON.stringify({ name, value }) }).catch(() => {});
+
+  // one request at a time, so that presses arrive in order and quick turns are added up
+  const waiting = [];
+  async function press(name, value = 1) {
+    const last = waiting[waiting.length - 1];
+    if (name === "move") { angle += value * 15; $("knob").style.transform = `rotate(${angle}deg)`; }
+    if (name === "move" && last && last[0] === "move") last[1] = Math.max(-100, Math.min(100, last[1] + value));
+    else waiting.push([name, value]);
+    if (sending) return;
+    sending = true;
+    while (waiting.length) await post(...waiting.shift());
+    sending = false;
+  }
+  function turn(distance, step) {
+    steps += distance / step;
+    const whole = Math.trunc(steps);
+    if (whole) { steps -= whole; press("move", whole); }
+  }
+
+  const device = $("device"), knob = $("knob");
+  device.addEventListener("wheel", e => {
+    e.preventDefault();
+    const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    turn(e.deltaMode ? d * 30 : d, 30);
+  }, { passive: false });
+  let from = null, dragged = false;
+  knob.addEventListener("pointerdown", e => { from = e.clientY; dragged = false; steps = 0; knob.setPointerCapture(e.pointerId); });
+  knob.addEventListener("pointermove", e => {
+    if (from === null || (!dragged && Math.abs(from - e.clientY) < 6)) return;
+    dragged = true; turn(from - e.clientY, 12); from = e.clientY;
+  });
+  for (const end of ["pointerup", "pointercancel"]) knob.addEventListener(end, () => { from = null; });
+  knob.addEventListener("click", () => { if (!dragged) press("select"); dragged = false; });
+  $("screen").addEventListener("click", () => press("select"));
+  for (const b of document.querySelectorAll("[data-name]"))
+    b.addEventListener("click", () => press(b.dataset.name, Number(b.dataset.value || 1)));
+
+  const keys = { ArrowLeft: ["move", -1], ArrowUp: ["move", -1], ArrowRight: ["move", 1], ArrowDown: ["move", 1],
+                 Enter: ["select"], " ": ["select"], Escape: ["back"], h: ["home"], H: ["home"] };
+  document.addEventListener("keydown", e => {
+    if (!keys[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target === log && e.key.startsWith("Arrow")) return;                          // scrolling the log
+    if (e.target.dataset && e.target.dataset.name && "Enter ".includes(e.key)) return;  // the button does it
+    e.preventDefault();
+    if (e.repeat && keys[e.key][0] !== "move") return;
+    press(...keys[e.key]);
+  });
+
+  const events = new EventSource("/events");
+  events.addEventListener("frame", e => show(JSON.parse(e.data)));
+  events.addEventListener("log", e => {
+    const end = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+    log.append(JSON.parse(e.data) + "\n");
+    while (log.childNodes.length > 500) log.firstChild.remove();
+    if (end) log.scrollTop = log.scrollHeight;
+  });
+  events.onopen = () => { $("lost").hidden = true; log.textContent = ""; };             // the log is sent again
+  events.onerror = () => { $("lost").hidden = false; };
+</script>
+</body>
+</html>

@@ -1,0 +1,260 @@
+import base64
+import http.client
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+from helpers import write_app
+
+from shuffy.cli import main
+from shuffy.core.controls import Input
+from shuffy.manifest import load_manifest
+from shuffy.sim.server import SimServer
+
+
+@pytest.fixture
+def server():
+    pushed = []
+    s = SimServer(pushed.append, port=free_port())
+    s.pushed = pushed
+    s.start()
+    yield s
+    s.stop()
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def request(s, method, path, body=None, **headers):
+    c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=5)
+    c.request(method, path, body, headers)
+    r = c.getresponse()
+    return r.status, r.read()
+
+
+class Events:
+    def __init__(self, port):
+        self.connection = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+        self.connection.request("GET", "/events")
+        self.response = self.connection.getresponse()
+
+    def next(self, kind):
+        """The next event of this kind."""
+        name = None
+        while line := self.response.readline().decode():
+            if line.startswith("event: "):
+                name = line[7:].strip()
+            elif line.startswith("data: ") and name == kind:
+                return json.loads(line[6:])
+        raise AssertionError("the stream ended")
+
+    def frame(self):
+        return base64.b64decode(self.next("frame"))
+
+    def close(self):
+        self.response.close()
+        self.connection.close()
+
+
+def test_page_events_and_input(server):
+    server.show(b"\x01" * 1024)
+    assert b"<canvas" in request(server, "GET", "/")[1]
+    e = Events(server.port)
+    assert e.frame() == b"\x01" * 1024
+    server.show(b"\x02" * 1024)
+    assert e.frame() == b"\x02" * 1024
+    server.log("hello <b>")
+    assert e.next("log") == "hello <b>"
+    assert request(server, "POST", "/input", '{"name": "move", "value": 2}')[0] == 204
+    assert request(server, "POST", "/input", '{"name": "back"}')[0] == 204
+    assert server.pushed == [Input("move", 2), Input("back", 1)]
+    e.close()
+
+
+def test_reopened_page_gets_the_current_frame_and_log(server):
+    server.show(b"\x01" * 1024)
+    server.log("one")
+    e = Events(server.port)
+    e.frame()
+    e.close()
+    server.show(b"\x03" * 1024)
+    e = Events(server.port)
+    assert e.frame() == b"\x03" * 1024 and e.next("log") == "one"
+    e.close()
+
+
+def test_a_page_that_does_not_read_holds_nobody_up(server):
+    e = Events(server.port)
+    started = time.monotonic()
+    for i in range(5000):
+        server.show(bytes([i % 256]) * 1024)
+    assert time.monotonic() - started < 2
+    while e.frame() != bytes([4999 % 256]) * 1024:      # old frames are skipped, the last one arrives
+        pass
+    e.close()
+
+
+@pytest.mark.parametrize("body", ['{"name": "Move!"}', '{"name": "move", "value": 1000}', '{"name": "move", "value": "1"}',
+                                  '{"name": "move", "value": true}', '[]', 'nonsense', '', '{"name": 5}', "[" * 5000])
+def test_bad_input_is_refused(server, body):
+    assert request(server, "POST", "/input", body)[0] == 400 and server.pushed == []
+    assert request(server, "GET", "/")[0] == 200
+
+
+def test_other_sites_are_refused(server):
+    good = '{"name": "move"}'
+    assert request(server, "POST", "/input", good, Origin="https://example.com")[0] == 403
+    assert request(server, "POST", "/input", good, Host="evil.test")[0] == 403
+    assert request(server, "GET", "/", Host=f"evil.test:{server.port}")[0] == 403
+    assert server.pushed == []
+    assert request(server, "POST", "/input", good, Origin=f"http://localhost:{server.port}", Host=f"localhost:{server.port}")[0] == 204
+    assert request(server, "GET", "/../../etc/passwd")[0] == 404
+
+
+def test_taken_port_uses_the_next_one(server):
+    second = SimServer(lambda e: None, port=server.port)
+    second.start()
+    assert server.port < second.port <= server.port + 20 and str(second.port) in second.url
+    second.stop()
+
+
+def test_listens_on_this_computer_only(server):
+    assert server.address[0] == "127.0.0.1"
+
+
+def test_new_makes_a_valid_app(tmp_path, capsys):
+    assert main(["new", str(tmp_path / "My game")]) == 0
+    m = load_manifest(tmp_path / "My game")
+    assert (m.id, m.name) == ("com.example.my-game", "My game")
+    assert "shuffy sim" in capsys.readouterr().out
+
+
+def test_new_app_draws_something(rig, tmp_path):
+    main(["new", str(tmp_path / "x")])
+    r = rig(load_manifest(tmp_path / "x"))
+    r.core.launch("com.example.x")
+    r.until(lambda: r.core._greeted)
+    count = len(r.shown)
+    r.until(lambda: len(r.shown) > count)
+    before = r.shown[-1]
+    r.controls.push("move", 3)
+    r.until(lambda: r.shown[-1] != before)
+    assert any(before) and r.core.front is not None
+
+
+def test_new_with_a_long_or_strange_name(tmp_path):
+    for name in ("a" * 60, 'say "hi" \\ there', "漢字"):
+        assert main(["new", str(tmp_path / name)]) == 0
+        load_manifest(tmp_path / name)
+
+
+def test_new_does_not_overwrite(tmp_path, capsys):
+    (tmp_path / "notes.txt").write_text("mine")
+    assert main(["new", str(tmp_path)]) == 1
+    assert os.listdir(tmp_path) == ["notes.txt"] and "not empty" in capsys.readouterr().err
+
+
+def test_broken_manifest_is_one_clear_line(tmp_path, capsys):
+    write_app(tmp_path, "")
+    (tmp_path / "shuffy.toml").write_text('id = "a.b"\n')
+    assert main(["sim", str(tmp_path), "--no-browser"]) == 1
+    err = capsys.readouterr().err
+    assert "name is missing" in err and err.count("\n") == 1
+
+
+def test_two_apps_with_the_same_id(tmp_path, capsys):
+    write_app(tmp_path / "a", ""), write_app(tmp_path / "b", "")
+    assert main(["sim", str(tmp_path / "a"), str(tmp_path / "b"), "--no-browser"]) == 1
+    assert "test.demo" in capsys.readouterr().err
+
+
+class Sim:
+    """`shuffy sim` as a person starts it."""
+
+    def __init__(self, tmp_path, *folders):
+        self.port = free_port()
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "shuffy.cli", "sim", *map(str, folders), "--no-browser", "--port", str(self.port)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "HOME": str(tmp_path / "home")})
+        self.lines = []
+        threading.Thread(target=lambda: self.lines.extend(iter(self.process.stdout.readline, "")), daemon=True).start()
+        self.wait_for("http://")
+
+    def wait_for(self, text, seconds=8):
+        end = time.monotonic() + seconds
+        while not any(text in l for l in self.lines):
+            assert time.monotonic() < end and self.process.poll() is None, "".join(self.lines)
+            time.sleep(0.02)
+
+    def press(self, name):
+        assert request(self, "POST", "/input", json.dumps({"name": name}))[0] == 204
+
+    def stop(self):
+        self.process.send_signal(signal.SIGINT)
+        return self.process.wait(5)
+
+
+APP = """
+from shuffy import App
+app = App()
+print("version one, pid", __import__("os").getpid())
+@app.on_select
+def select(): print("selected")
+@app.on_draw
+def draw(screen): screen.text(0, 0, "hi")
+app.run()
+"""
+
+
+def test_sim_runs_an_app_in_a_folder_with_spaces(tmp_path):
+    folder = tmp_path / "my nice app"
+    write_app(folder, APP)
+    sim = Sim(tmp_path, folder)
+    try:
+        sim.wait_for("version one")
+        end = time.monotonic() + 5
+        while not any("selected" in l for l in sim.lines) and time.monotonic() < end:
+            sim.press("select")
+            time.sleep(0.1)
+        sim.wait_for("selected")
+    finally:
+        assert sim.stop() == 0
+    assert "Traceback" not in "".join(sim.lines)
+    pid = int(next(l for l in sim.lines if "pid" in l).split()[-1])
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+def test_edit_restarts_the_app_even_after_a_mistake(tmp_path):
+    write_app(tmp_path / "app", APP)
+    main_py = Path(tmp_path / "app" / "main.py")
+    sim = Sim(tmp_path, tmp_path / "app")
+    try:
+        sim.wait_for("version one")
+        main_py.write_text("def broken(:")
+        sim.wait_for("SyntaxError")
+        main_py.write_text(APP.replace("one", "two"))
+        sim.wait_for("version two")
+        (tmp_path / "app" / "shuffy.toml").write_text("oops")
+        sim.wait_for("shuffy.toml cannot be read")
+        assert sim.process.poll() is None
+    finally:
+        assert sim.stop() == 0
+
+
+def test_power_ends_the_simulator(tmp_path):
+    write_app(tmp_path / "app", APP)
+    sim = Sim(tmp_path, tmp_path / "app")
+    sim.wait_for("version one")
+    sim.press("power_off")
+    assert sim.process.wait(5) == 0

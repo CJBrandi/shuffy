@@ -1,0 +1,153 @@
+"""The simulator: the real core, with a web page in place of the screen and the controls."""
+
+import logging
+import shutil
+import signal
+import sys
+import tempfile
+import time
+import threading
+import webbrowser
+from collections.abc import Callable
+from pathlib import Path
+
+from ..core.controls import Input
+from ..core.core import Core
+from ..core.runner import ProcessRunner
+from ..manifest import Manifest, ManifestError, load_manifest
+from .server import SimServer
+
+LOOK_S = 1.0        # how often the app folders are looked at for changes
+
+
+class SimControls:
+    """Presses from the web page."""
+
+    def __init__(self):
+        self.on_push: Callable[[], None] = lambda: None
+        self._waiting: list[Input] = []
+        self._lock = threading.Lock()
+
+    def push(self, event: Input):
+        """May be called from any thread."""
+        with self._lock:
+            self._waiting.append(event)
+        self.on_push()
+
+    def filenos(self) -> list[int]:
+        return []
+
+    def poll(self, now: float) -> list[Input]:
+        with self._lock:
+            out, self._waiting = self._waiting, []
+        return out
+
+    def next_wakeup(self, now: float) -> float | None:
+        return None
+
+
+def _state(folder: Path) -> dict:
+    """What the files look like now. Different means something was edited."""
+    out = {}
+    for path in folder.rglob("*"):
+        parts = path.relative_to(folder).parts
+        if "__pycache__" in parts or any(p.startswith(".") for p in parts):
+            continue
+        try:
+            info = path.stat()
+        except OSError:
+            continue        # gone again
+        if not path.is_dir():
+            out[path] = (info.st_mtime_ns, info.st_size)
+    return out
+
+
+class _Watcher(threading.Thread):
+    """Notices edits. An edit counts once the folder has stayed the same for one look."""
+
+    def __init__(self, folders: list[Path], changed: Callable[[], None]):
+        super().__init__(daemon=True)
+        self._states = {f: _state(f) for f in folders}
+        self._changed = changed
+        self._edited: set[Path] = set()
+        self._lock = threading.Lock()
+
+    def run(self):
+        moving = {}
+        while True:
+            time.sleep(LOOK_S / 2)
+            for folder, old in self._states.items():
+                new = _state(folder)
+                if new == old:
+                    moving.pop(folder, None)
+                elif moving.get(folder) == new:
+                    self._states[folder] = new
+                    with self._lock:
+                        self._edited.add(folder)
+                    self._changed()
+                else:
+                    moving[folder] = new
+
+    def edited(self) -> set[Path]:
+        with self._lock:
+            out, self._edited = self._edited, set()
+        return out
+
+
+def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
+    """Run until Ctrl+C or power off."""
+    logging.basicConfig(level=logging.INFO, format="shuffy: %(message)s", stream=sys.stderr)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # so that the app is stopped too
+    controls = SimControls()
+    server = SimServer(controls.push, port)
+
+    def line(text: str):
+        print(text, flush=True)
+        server.log(text)
+
+    runner = ProcessRunner(Path.home() / ".cache" / "shuffy-sim", on_line=line)
+    short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))    # Mac allows only 104 bytes for a socket path
+    core = None
+    try:
+        core = Core(show=server.show, controls=controls, runner=runner, apps=apps, socket_path=short / "app.sock",
+                    poweroff=lambda: line("shuffy is off"))
+        controls.on_push = core.wake
+        watcher = _Watcher([a.folder for a in apps], core.wake)
+        watcher.start()
+        server.start()
+        print(f"shuffy is running at {server.url}   (Ctrl+C to stop)", flush=True)
+        if browser:
+            webbrowser.open(server.url)
+        if len(apps) == 1:
+            core.launch(apps[0].id)
+        while not core.off:
+            core.step()
+            for folder in watcher.edited():
+                _restart(core, folder, line)
+        time.sleep(0.3)         # let the page show the last picture
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if core:
+            core.close()
+        server.stop()
+        shutil.rmtree(short, ignore_errors=True)
+    return 0
+
+
+def _restart(core: Core, folder: Path, line: Callable[[str], None]):
+    """Load an edited app again, and start it if it was running or is the only one."""
+    at = next(i for i, a in enumerate(core.apps) if a.folder == folder)
+    old = core.apps[at]
+    try:
+        app = load_manifest(folder)
+    except ManifestError as exc:
+        line(str(exc))
+        return
+    if any(a.id == app.id for a in core.apps if a is not old):
+        line(f"another app already has the id {app.id}")
+        return
+    core.apps[at] = app
+    if len(core.apps) == 1 or (core.front and core.front.id == old.id):
+        line(f"--- {app.name} was changed, starting it again")
+        core.launch(app.id)
