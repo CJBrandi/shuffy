@@ -178,7 +178,7 @@ class PretendMusic(Service):
         songs = list(self._songs_of(args))
         at = arg(args, "at", int, 0)
         if not self.songs:
-            raise ServiceError("No music yet")
+            raise ServiceError("No music yet\nCopy songs to the music folder.")
         if not songs:
             raise ServiceError("This playlist is empty" if args["what"] == "playlist" else "No songs here")
         if not 0 <= at < len(songs):

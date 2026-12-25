@@ -1,0 +1,120 @@
+import textwrap
+import time
+
+from library import Library
+
+from shuffy import App
+
+app = App()
+music: dict = {}                    # what the player does, see docs/apps/protocol.md
+volume = {"percent": 0, "output": "wired"}
+heard = 0.0                         # when `music` arrived: the song goes on without news
+back = None                         # what leads from the playing screen to where the user came from
+
+
+def show_player(leave):
+    global back
+    back = leave
+
+
+library = Library(app, lambda: music.get("loaded", False), show_player)
+
+
+def music_changed(state):
+    global music, heard
+    first = not music
+    music, heard = state, time.monotonic()
+    if first:
+        library.home()
+
+
+def volume_changed(state):
+    global volume
+    volume = state
+
+
+app.watch("music", music_changed)
+app.watch("volume", volume_changed)
+
+
+@app.on_select
+def select():
+    if back:
+        app.music.toggle()
+
+
+@app.on_double
+def double():
+    if back:
+        app.music.next()
+
+
+@app.on_triple
+def triple():
+    if back:
+        app.music.previous()
+
+
+@app.on_move
+def move(steps):
+    if back:
+        app.volume.change(steps)
+
+
+@app.on_back
+def leave():
+    if back:
+        back()
+    return bool(back)
+
+
+@app.on_tick(fps=1)
+def tick(dt):
+    pass            # draws again, for the time
+
+
+def clock(seconds):
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02}"
+
+
+def clip(text):
+    return text if len(text) <= 21 else text[:20] + "~"
+
+
+@app.on_draw
+def draw(screen):
+    if not back:        # only for a moment, until the player has answered
+        screen.text(0, 0, "Music")
+        screen.line(0, 11, screen.WIDTH - 1, 11)
+        return
+    if music["playing"]:
+        screen.sprite(0, 2, ["#...", "###.", "####", "####", "###.", "#..."])
+        screen.text(8, 0, "playing")
+    else:
+        screen.text(0, 0, "stopped" if music["ended"] else "paused")
+    level = f"{volume['percent']}%"
+    if volume["output"] == "bluetooth":
+        level = "BT " + level
+    screen.text(screen.WIDTH - screen.text_width(level), 0, level)
+
+    lines = textwrap.wrap(music["title"] or "Unknown song", 21)
+    screen.text(0, 13, lines[0])
+    if len(lines) > 1:
+        screen.text(0, 24, lines[1] if len(lines) == 2 else clip(lines[1] + " " * 21))
+    screen.text(0, 37, clip(music["artist"] or "Unknown artist"))
+
+    length = music["duration"]
+    played = music["elapsed"] + (time.monotonic() - heard if music["playing"] else 0)
+    if length:
+        played = min(played, length)
+    now = clock(played)
+    screen.text(0, 52, now)
+    if length:
+        end = clock(length)
+        x0, x1 = screen.text_width(now) + 4, screen.WIDTH - screen.text_width(end) - 4
+        screen.text(x1 + 4, 52, end)
+        screen.rect(x0, 55, x1 - x0, 5)
+        screen.rect(x0, 55, (x1 - x0) * played / length, 5, fill=True)
+
+
+app.run()

@@ -6,10 +6,15 @@ import tempfile
 import time
 from pathlib import Path
 
+from PIL import Image
+
 from shuffy.core.controls import Input
 from shuffy.core.core import Core
 from shuffy.core.runner import ProcessRunner
+from shuffy.core.settings import Settings
 from shuffy.manifest import load_manifest
+from shuffy.sdk.screen import Screen
+from shuffy.sim.pretend import pretend_services
 
 # an app that speaks the protocol itself, without the library
 RAW = """
@@ -122,3 +127,96 @@ def alive(pid: int) -> bool:
         return True
     except ProcessLookupError:
         return False
+
+
+APPS = Path(__file__).resolve().parents[2] / "apps"
+
+
+def on_screen(frame: bytes, text: str, invert=False) -> bool:
+    """Is this text somewhere in the picture? Looks for its exact pixels, without the top line of the
+    letters, which the tails of the row above (g, p, y) may reach into."""
+    seen = Image.frombytes("1", (128, 64), frame)
+    word = Screen()
+    word.text(0, 0, text, invert=invert)
+    w = min(128, word.text_width(text))
+    part = word.image.crop((0, 1, w, 10))
+    lit = part.tobytes()
+    return any(seen.crop((x, y + 1, x + w, y + 10)).tobytes() == lit for y in range(55) for x in range(128 - w + 1))
+
+
+class Person:
+    """Somebody who uses one of shuffy's own apps, only by the knob and by looking."""
+
+    def __init__(self, rig, tmp_path, app: str, *others, controls=None, **pretend):
+        self.settings = Settings(tmp_path / "device")
+        apps = [load_manifest(APPS / app), *others]
+        self.waits = []         # put an Event here to make the next search or connection wait for it
+        services = pretend_services(self.settings, apps, wait=self._wait, **pretend)
+        self.services = {s.name: s for s in services}
+        self.r = rig(*apps, services=services, own=lambda a: a.folder.parent == APPS, controls=controls)
+        self.id = apps[0].id
+        self.open()
+
+    def _wait(self, seconds):
+        if self.waits:
+            self.waits.pop(0).wait(10)
+
+    def open(self):
+        self.r.core.launch(self.id)
+        self.r.until(lambda: self.r.core._greeted)
+        self.r.run_for(0.15)
+
+    def push(self, name, value=1):
+        self.r.controls.push(name, value)
+        self.r.run_for(0.06)
+
+    def turn(self, steps):
+        self.push("move", steps)
+
+    def click(self):
+        self.push("select")
+
+    def back(self):
+        self.push("back")
+
+    def now(self, text, invert=False) -> bool:
+        return on_screen(self.r.shown[-1], text, invert)
+
+    def sees(self, *texts, chosen=None):
+        for text in texts:
+            self._until(lambda: self.now(text), f"{text!r} is not on the screen")
+        if chosen:
+            self._until(lambda: self.now(chosen, True), f"{chosen!r} is not chosen")
+
+    def _until(self, condition, problem):
+        try:
+            self.r.until(condition, 3)
+        except AssertionError as exc:
+            picture = Image.frombytes("1", (128, 64), self.r.shown[-1])
+            rows = "\n".join("".join(" #"[bool(picture.getpixel((x, y)))] for x in range(128)) for y in range(64))
+            raise AssertionError(f"{problem}\n{rows}\n{exc}") from None
+
+    def choose(self, text):
+        """Turn down to this row and click it."""
+        for _ in range(60):
+            if self.now(text, True):
+                return self.click()
+            self.turn(1)
+        self.sees(chosen=text)
+
+    def type(self, text):
+        """Type with the knob. Letters of the first page only, and digits."""
+        groups = ["abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz", "01234", "56789"]
+        at = 0
+        for c in text:
+            group = next(i for i, g in enumerate(groups) if c in g)
+            self.r.controls.push("move", group - at)
+            self.r.controls.push("select")
+            self.r.controls.push("move", groups[group].index(c))
+            self.push("select")
+            at = group
+        self.r.controls.push("move", -1 - at)       # Done is one step to the left of the first group
+        self.push("select")
+
+    def state(self, service):
+        return self.services[service].state()

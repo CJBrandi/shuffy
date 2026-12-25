@@ -151,6 +151,22 @@ class App:
         self._asked[self._number] = (done, failed or self.ui.message)
         self._to_ask.append({"type": "request", "id": self._number, "do": do, "args": args or {}})
 
+    def ask(self, text: str, do: str, args: dict | None = None, done: Callable[[object], None] | None = None,
+            left: Callable[[], None] | None = None):
+        """Like request, with `text` on the screen until the answer comes. If the user goes back, or has
+        read why it did not work, left() is called and done() never is."""
+        busy = self.ui.busy(text, left)
+
+        def answered(result):
+            if busy.close() and done:
+                done(result)
+
+        def failed(error: str):
+            if busy.close():
+                self.ui.message(error, left)
+
+        self.request(do, args, answered, failed)
+
     def watch(self, service: str, changed: Callable[[dict], None]):
         """changed(state) is called soon, and again whenever something about this service changes."""
         self._watchers.setdefault(service, []).append(changed)

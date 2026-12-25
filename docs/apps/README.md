@@ -210,6 +210,8 @@ shuffy does the work and the answer comes later, so your app never stands still.
 | `app.wifi.scan(done)`, `app.wifi.join(id, password, done)` | Networks around you, and connecting to one |
 | `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"` |
 
+`app.request(do, args, done, failed)` sends any request from [protocol.md](protocol.md#requests), and `app.ask(text, do, args, done, left)` also shows `text` until the answer comes. If the user does not want to wait, `left()` is called and `done` never is.
+
 The fields of the answers are in [protocol.md](protocol.md#requests).
 
 **In the simulator all of this is pretend.** You hear nothing. There are 120 songs and three playlists. The networks are `Home` (password `shuffy123`), `Cafe` (open), `School` (a kind shuffy cannot join) and `Far Away` (never answers). Searching and connecting take a moment, as they would on the device.

@@ -266,7 +266,7 @@ def test_menu_starts_at_a_row_and_tells_when_left(d):
     d.ui.menu("Pick", ["One", "Two", "Three"], d.answers.append, at=99, left=left)
     d.select()
     d.ui.menu("Pick", [f"Item {i}" for i in range(20)], d.answers.append, at=15)
-    assert d.shows("Item 15", invert=True) and d.shows("Item 13")
+    assert d.shows("Item 15", invert=True) and d.shows("Item 19")      # what follows is what matters
     assert d.answers == ["left", 2]
 
 

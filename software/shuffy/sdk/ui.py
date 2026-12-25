@@ -23,7 +23,7 @@ class _Menu:
         self.title, self.items, self.answer, self.left = title, list(items), chosen, left
         if not self.count():
             raise ValueError("a menu needs at least one item")
-        self.at = self.top = 0
+        self.at, self.top = 0, max(0, min(at, self.count() - self.ROWS))
         self.move(at)
 
     def count(self) -> int:
@@ -184,10 +184,12 @@ class Busy:
     def __init__(self, screens: list, screen: _Busy):
         self._screens, self._screen = screens, screen
 
-    def close(self):
-        """Take it away. Does nothing if it is gone already."""
-        if self._screen in self._screens:
-            self._screens.remove(self._screen)
+    def close(self) -> bool:
+        """Take it away. False if it was gone already, because the user did not want to wait."""
+        if self._screen not in self._screens:
+            return False
+        self._screens.remove(self._screen)
+        return True
 
 
 class Ui:
