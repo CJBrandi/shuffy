@@ -2,7 +2,10 @@
 
 import contextlib
 import hashlib
+import io
 import json
+import threading
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -62,6 +65,17 @@ class Shop:
 
     def ids(self):
         return [(a.manifest.id, a.manifest.version, a.source) for a in self.installer.installed() if a.source != "system"]
+
+    @contextlib.contextmanager
+    def installer_slowed(self):
+        """Every install waits, before the new version counts, until the event is set."""
+        event, real = threading.Event(), Store.switch
+        Store.switch = lambda *a: (event.wait(10), real(*a))[1]
+        try:
+            yield event
+        finally:
+            event.set()
+            Store.switch = real
 
     def files(self):
         return sorted(p for p in (self.tmp / "root").rglob("*") if p.name != "lock")
@@ -303,3 +317,95 @@ def test_app_list_that_is_not_there(shop, web):
     installer = Installer(shop.store, shop.tmp / "system", shop.data, catalog=web.url + "/index.json")
     with pytest.raises(FetchError, match="no app list"):
         installer.look("snake")
+
+
+# -- what a removed app left ------------------------------------------------------------
+def leave_a_save(shop, what):
+    """Install, save something, remove, and keep what was saved."""
+    shop.install(what)
+    save = shop.data / SNAKE / "save.json"
+    save.parent.mkdir(parents=True, exist_ok=True)
+    save.write_text("mine")
+    shop.installer.remove(SNAKE, data=False)
+    return save
+
+
+def test_app_from_elsewhere_does_not_get_what_a_removed_one_saved_unasked(shop):
+    leave_a_save(shop, shop.app())
+    link = shop.link(shop.app())
+    offer = shop.installer.look(link)
+    assert offer.old is None and offer.takes_over and offer.before == "file"
+    assert not shop.installer.look(str(shop.app())).takes_over      # back again from the same place
+
+
+def test_nothing_saved_means_nothing_to_take_over(shop):
+    shop.install(shop.app())
+    shop.installer.remove(SNAKE, data=False)
+    assert not shop.installer.look(shop.link(shop.app())).takes_over
+    save = leave_a_save(shop, shop.app())
+    shop.installer.forget(SNAKE)
+    assert not save.exists() and not shop.installer.look(shop.link(shop.app())).takes_over
+
+
+def test_damaged_app_still_protects_what_it_saved(shop):
+    app = shop.install(shop.app())
+    (shop.data / SNAKE).mkdir(parents=True)
+    (shop.data / SNAKE / "save.json").write_text("mine")
+    (app.manifest.folder / "shuffy.toml").unlink()
+    assert shop.installer.look(shop.link(shop.app())).takes_over
+
+
+def test_only_left_data_can_be_forgotten(shop):
+    shop.install(shop.app())
+    with pytest.raises(InstallError, match="is installed"):
+        shop.installer.forget(SNAKE)
+    for app_id in ("../../data", "io.not.there", "", "shuffy.music"):
+        with pytest.raises(InstallError):
+            shop.installer.forget(app_id)
+
+
+def test_what_was_saved_without_an_install_is_not_asked_about(shop):
+    (shop.data / SNAKE).mkdir(parents=True)             # by `shuffy sim my-game`
+    (shop.data / SNAKE / "save.json").write_text("1")
+    assert not shop.installer.look(str(shop.app())).takes_over
+
+
+# -- other findings of the review -------------------------------------------------------------
+def test_disk_that_is_full_while_copying(shop, monkeypatch):
+    offer = shop.installer.look(str(shop.app()))
+
+    def full(*args, **options):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(installer_module.shutil, "copyfile", full)
+    monkeypatch.setattr(installer_module.shutil, "copy2", full)
+    with pytest.raises(OSError) as caught:
+        shop.installer.install(offer)
+    assert problem(caught.value) == "The disk is full" and shop.ids() == []
+
+
+def test_installed_files_keep_their_rights(shop):
+    folder = shop.app()
+    (folder / "sub").mkdir()
+    (folder / "sub" / "tool").write_text("#!/bin/sh")
+    (folder / "sub" / "tool").chmod(0o755)
+    place = shop.install(folder).manifest.folder
+    assert (place / "sub" / "tool").stat().st_mode & 0o777 == 0o755
+    assert (place / "main.py").stat().st_mode & 0o777 == 0o644 and (place / "sub").stat().st_mode & 0o777 == 0o755
+
+
+def test_rubbish_at_one_address_does_not_stop_the_other_updates(shop):
+    for name in ("one", "two"):
+        shop.install(shop.link(shop.app(app_id=f"io.{name}"), f"/{name}.zip"))
+    shop.link(shop.app("2.0.0", app_id="io.two"), "/two.zip")
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("shuffy.toml", 'id = "io.one"\nname = "x"\nversion = "2.0.0"\napi = 1\nrun = "a\\u0000b"\n')
+    shop.web.pages["/one.zip"] = out.getvalue()
+    offers, failed = updates(shop)
+    assert offers == [("io.two", "2.0.0")] and [f[0] for f in failed] == ["io.one"]
+
+
+def test_name_must_be_the_one_in_the_list(shop):
+    shop.list_app(shop.app(), name="Friendly")
+    with pytest.raises(InstallError, match="app list"):
+        shop.installer.look("friendly")

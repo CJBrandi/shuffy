@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -9,7 +10,10 @@ from .core.command import ask, command_path
 from .installer import EXPECTED, Installer, InstallError, Offer, problem
 from .manifest import PERMISSION_WORDS, load_manifest
 from .package import PackageError, pack as pack_app
-from .store import DEVICE, Installed, Store, default_root
+from .store import DEVICE, Store, default_root
+
+log = logging.getLogger("shuffy")
+log.addHandler(logging.NullHandler())       # what only helps to find mistakes is shown with --verbose
 
 SYSTEM = Path(__file__).resolve().parents[1] / "apps"       # shuffy's own apps
 
@@ -72,6 +76,7 @@ def _describe(offer: Offer):
         print(f"It brings Python packages: {', '.join(m.requires)}")
     if not offer.checked:
         print("It is not from the app list: nobody has looked at it. Install only what you trust.")
+    print("Apps are not locked in yet: it can do whatever you can on this computer.")
 
 
 def install(what: str, yes: bool) -> int:
@@ -82,10 +87,12 @@ def install(what: str, yes: bool) -> int:
             print(file=sys.stderr)
         _describe(offer)
         if offer.takes_over:
+            what = (f"An app with this id is installed from {_from(offer.before)}." if offer.old else
+                    f"An app with this id from {_from(offer.before)} was here, and what it saved still is.")
             if yes or not is_terminal():
-                return _fail(f"{NOTHING} An app with this id is installed from {_from(offer.old)}.\n"
-                             f"To replace it, first: shuffy remove {offer.manifest.id}")
-            print(f"An app with this id is installed from {_from(offer.old)}. This one would get what it saved.")
+                first = f"shuffy remove {offer.manifest.id}{'' if offer.old else ' --delete-data'}"
+                return _fail(f"{NOTHING} {what}\nTo go on, first: {first}")
+            print(f"{what} This one would get what it saved.")
         if not yes:
             if not is_terminal():
                 return _fail(NO_TERMINAL)
@@ -101,8 +108,8 @@ def install(what: str, yes: bool) -> int:
         return _fail(f"\n{offer.manifest.name} is installed, but it may need a restart." if changed else f"\n{NOTHING}")
 
 
-def _from(app: Installed) -> str:
-    return {"catalog": "the app list", "file": "a file"}.get(app.source, app.source)
+def _from(source: str) -> str:
+    return {"catalog": "the app list", "file": "a file"}.get(source, source)
 
 
 # -- remove and list ---------------------------------------------------------------------------
@@ -110,6 +117,14 @@ def remove(name: str, yes: bool, delete_data: bool | None) -> int:
     """`delete_data` None: ask."""
     installer, app_id = make_installer(), None
     try:
+        if delete_data and name not in installer.store.ids() and installer.store.source_of(name) is not None:
+            if not yes and not is_terminal():
+                return _fail(NO_TERMINAL)
+            if not yes and not _ask(f"Delete what {name} saved?"):
+                return _fail(NOTHING)
+            installer.forget(name)
+            print(f"What {name} saved is deleted.")
+            return 0
         broken = name in installer.store.ids() and installer.store.get(name) is None
         app_id = name if broken else installer.find(name).manifest.id
         title = name if broken else installer.find(name).manifest.name
@@ -125,7 +140,7 @@ def remove(name: str, yes: bool, delete_data: bool | None) -> int:
         installer.remove(app_id, bool(delete_data))
         print(f"{title} is removed.")
         if saved := installer.saved(app_id):
-            print(f"What it saved is still in {saved}")
+            print(f"What it saved is still in {saved}\nTo delete that too: shuffy remove {app_id} --delete-data")
         return 0
     except EXPECTED as exc:
         return _fail(problem(exc))
@@ -195,7 +210,7 @@ def pack(folder: Path, output: Path | None) -> int:
         output = output or Path(f"{m.id.rsplit('.', 1)[-1]}-{m.version}.zip")
         output.write_bytes(data)
     except (PackageError, OSError) as exc:
-        return _fail(f"{output} cannot be written: {exc.strerror}" if isinstance(exc, OSError) else str(exc))
+        return _fail(f"{output or folder} cannot be written: {exc.strerror}" if isinstance(exc, OSError) else str(exc))
     entry = {"id": m.id, "name": m.name, "version": m.version, "summary": "", "author": "", "url": "",
              "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "permissions": list(m.permissions), "api": m.api}
     print(f"Made {output}\nTry it:  shuffy install \"{output}\"\n\nIts entry for the app list, with summary, author "

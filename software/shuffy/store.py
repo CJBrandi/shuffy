@@ -2,6 +2,7 @@
 
     <root>/apps/<id>           a link to the version that counts
     <root>/store/<random>/     one version:  app/   packages/   installed.json
+    <root>/sources/<id>        where the app came from, kept with what it saved after it was removed
     <root>/lock
 
 A new version gets a folder of its own, next to the old one. Moving the link is one step
@@ -25,6 +26,7 @@ from .manifest import Manifest, ManifestError, load_manifest
 
 log = logging.getLogger("shuffy")
 
+_ID = re.compile(r"[a-z0-9-][a-z0-9.-]*")       # no paths
 DEVICE = Path("/etc/shuffy-device")     # this file exists on a real shuffy only
 
 
@@ -70,7 +72,7 @@ def find_apps(system: Path, store: "Store") -> list[Manifest]:
 class Store:
     def __init__(self, root: Path):
         self.root = Path(root).absolute()
-        self._apps, self._store = self.root / "apps", self.root / "store"
+        self._apps, self._store, self._sources = self.root / "apps", self.root / "store", self.root / "sources"
 
     # -- looking: always possible, also while something is being installed -----------------
     def apps(self) -> list[Installed]:
@@ -86,9 +88,19 @@ class Store:
         link = self._link(app_id)
         return self._load(link) if link else None
 
+    def source_of(self, app_id: str) -> str | None:
+        """Where the app with this id came from, also if it was removed. None: unknown."""
+        try:
+            return (self._sources / app_id).read_text(encoding="utf-8") if _ID.fullmatch(app_id) else None
+        except (OSError, ValueError):
+            return None
+
+    def forget_source(self, app_id: str):
+        (self._sources / app_id).unlink(missing_ok=True)
+
     def _link(self, app_id: str) -> Path | None:
         link = self._apps / app_id
-        return link if re.fullmatch(r"[a-z0-9-][a-z0-9.-]*", app_id) and link.is_symlink() else None
+        return link if _ID.fullmatch(app_id) and link.is_symlink() else None
 
     def _load(self, link: Path) -> Installed | None:
         try:
@@ -118,6 +130,7 @@ class Store:
                 raise Busy("Another install is running") from None
             self._apps.mkdir(exist_ok=True)
             self._store.mkdir(exist_ok=True)
+            self._sources.mkdir(exist_ok=True)
             self.clean()
             yield
 
@@ -147,6 +160,7 @@ class Store:
         new = self._apps / f".{place.name}"
         new.symlink_to(Path("..") / "store" / place.name)
         os.replace(new, self._apps / app_id)
+        (self._sources / app_id).write_text(source, encoding="utf-8")
         os.sync()
         return self.get(app_id)
 

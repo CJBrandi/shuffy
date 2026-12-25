@@ -269,13 +269,15 @@ Permissions are `sound`, `music`, `network`, `wifi`, `bluetooth`, `files` and `f
 | `shuffy install <what>` | A folder, a file, a link, `github.com/someone/app`, or a name from the app list. Shows what the app wants to do and asks |
 | `shuffy list` | What is installed, and where it came from |
 | `shuffy update [app]` | Newer versions, from where each app came from |
-| `shuffy remove <app>` | Asks whether to delete what it saved as well |
+| `shuffy remove <app>` | Asks whether to delete what it saved as well. What stays is not given to an app from somewhere else without asking |
 | `shuffy run <app>` | Opens an app on the shuffy or simulator that is running |
 | `shuffy logs [app]` | What the last app printed, also why it stopped |
 | `shuffy status` | Whether shuffy is running, and which app is open |
 | `shuffy pack <folder>` | Makes one file of your app, to give it to others: [publishing.md](publishing.md) |
 
-You can install, update and remove apps while shuffy or `shuffy sim` is running: the menu changes at once, and an app that is open saves and closes first. With two simulators open, the commands reach the first one.
+The **Apps** tile in the menu does the same with the knob: get apps from the app list, update and remove them. Links cannot be typed there. An app from a link that is installed already can be updated there too.
+
+You can install, update and remove apps while shuffy or `shuffy sim` is running: the menu changes at once, and an app that is open saves and closes first. `shuffy sim my-game` shows only the apps you named, so installed ones do not appear there. With two simulators open, the commands reach the first one.
 
 `--yes` answers the questions with yes. On a computer the installed apps are in `~/.cache/shuffy-sim/installed`. Installed apps are not kept apart from your computer: install only what you trust.
 

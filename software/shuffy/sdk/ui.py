@@ -110,7 +110,7 @@ class _LongMenu(_Menu):
 
 class _Busy:
     def __init__(self, text: str, left: Callable[[], None] | None):
-        self.lines, self.left = textwrap.wrap(text, COLUMNS), left
+        self.lines, self.left = [l for part in text.split("\n") for l in textwrap.wrap(part, COLUMNS)], left
 
     def ready(self) -> bool:
         return False

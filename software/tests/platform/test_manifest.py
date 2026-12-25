@@ -108,3 +108,24 @@ def test_requires_with_versions(tmp_path, good):
 
 def test_every_permission_has_words():
     assert set(PERMISSION_WORDS) == set(PERMISSIONS)
+
+
+@pytest.mark.parametrize("text", ['x = ' + '[' * 5000, 'x = "' + "y" * 200_000 + '"'], ids=["deep", "big"])
+def test_toml_that_is_too_much(tmp_path, text):
+    make(tmp_path)
+    with (tmp_path / "shuffy.toml").open("a") as f:
+        f.write(text)
+    with pytest.raises(ManifestError, match="shuffy.toml"):
+        load_manifest(tmp_path)
+
+
+@pytest.mark.parametrize("field", ["run", "icon"])
+@pytest.mark.parametrize("name", ["a\0b", "x" * 5000])
+def test_file_names_that_the_system_refuses(tmp_path, field, name):
+    with pytest.raises(ManifestError, match=field):
+        load_manifest(make(tmp_path, **{field: name}))
+
+
+def test_version_with_endless_digits(tmp_path):
+    with pytest.raises(ManifestError, match="version"):
+        load_manifest(make(tmp_path, version="1.0." + "9" * 5000))

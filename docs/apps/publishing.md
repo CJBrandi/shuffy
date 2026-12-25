@@ -8,7 +8,7 @@ Three ways, from quick to easy to find. All of them end in the same command, `sh
 | A GitHub repository with `shuffy.toml` at its top | `shuffy install github.com/yourname/snake` | no |
 | The app list | `shuffy install snake` | yes |
 
-Only a file has no updates. With the other two, `shuffy update` finds your newer version as soon as the number in `shuffy.toml` is higher.
+Only a file has no updates. With a repository, `shuffy update` finds your newer version as soon as the number in `shuffy.toml` is higher. With the app list, as soon as your new entry is in the list.
 
 ## Make the file
 
@@ -16,7 +16,7 @@ Only a file has no updates. With the other two, `shuffy update` finds your newer
 shuffy pack snake
 ```
 
-This checks the app and writes `snake-1.0.0.zip`. Hidden files (names that start with a dot) and `__pycache__` stay out, links to other places are refused. An app may have 5000 files, 200 MB in all and 50 MB when packed. The same folder always gives the same file.
+This checks the app and writes `snake-1.0.0.zip`. Hidden files (names that start with a dot), `__pycache__` and packages you made before stay out, links to other places are refused. An app may have 5000 files, 200 MB in all and 50 MB when packed. The same folder always gives the same file.
 
 Try it before you give it away:
 
@@ -45,7 +45,7 @@ For a new version, change `version`, `url`, `sha256` and `size` in the same way.
 
 ## What is checked on installing
 
-Id, version, permissions, size and checksum must be those of the entry. Ids that start with `shuffy.` are for shuffy's own apps. Whoever has an app installed gets updates only from the place it came from, so nobody else can take over its id. If a new version wants more permissions than before, shuffy asks first.
+Id, name, version, permissions, size and checksum must be those of the entry. Ids that start with `shuffy.` are for shuffy's own apps. Whoever has an app installed gets updates only from the place it came from, and an app with the same id from somewhere else does not get what yours saved without a question. If a new version wants more permissions than before, shuffy asks first.
 
 ## Python packages
 
@@ -53,6 +53,6 @@ Id, version, permissions, size and checksum must be those of the entry. Ids that
 requires = ["requests>=2.31"]
 ```
 
-They are installed for your app alone, from the Python package index. Only names and versions are allowed, and only packages that exist ready-built for the computer: on shuffy that is 64-bit ARM Linux. Packages written in plain Python always work.
+They are installed for your app alone, from the Python package index. Only names and versions are allowed, and only packages that exist ready-built for the computer: on shuffy that is 64-bit ARM Linux. Most packages written in plain Python work; one that its author offers only as source does not.
 
 Try this with `shuffy install`, not `shuffy sim my-game`: the simulator does not install packages.

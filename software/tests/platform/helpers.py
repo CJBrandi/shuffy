@@ -151,11 +151,11 @@ def on_screen(frame: bytes, text: str, invert=False) -> bool:
 class Person:
     """Somebody who uses one of shuffy's own apps, only by the knob and by looking."""
 
-    def __init__(self, rig, tmp_path, app: str, *others, controls=None, **pretend):
+    def __init__(self, rig, tmp_path, app: str, *others, controls=None, more=(), **pretend):
         self.settings = Settings(tmp_path / "device")
         apps = [load_manifest(APPS / app), *others]
         self.waits = []         # put an Event here to make the next search or connection wait for it
-        services = pretend_services(self.settings, apps, wait=self._wait, **pretend)
+        services = [*pretend_services(self.settings, apps, wait=self._wait, **pretend), *more]
         self.services = {s.name: s for s in services}
         self.r = rig(*apps, services=services, own=lambda a: a.folder.parent == APPS, controls=controls)
         self.id = apps[0].id

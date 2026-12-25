@@ -3,6 +3,7 @@
 import io
 import stat
 import struct
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -194,3 +195,34 @@ def test_interrupted_unpacking_leaves_nothing(case, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         unpack(case.file, case.into)
     assert not case.into.exists()
+
+
+@pytest.mark.parametrize("name", ["a/" * 16000 + "x", "a/" * 21 + "x", "x" * 256, "é" * 200], ids=["deep", "21", "long", "bytes"])
+def test_deep_and_long_names_are_refused_before_they_cost_memory(case, name):
+    case.write((name, ""))
+    tracemalloc.start()
+    try:
+        case.refused("file name")
+        assert tracemalloc.get_traced_memory()[1] < 5_000_000
+    finally:
+        tracemalloc.stop()
+
+
+def test_pack_leaves_out_what_it_made_before(tmp_path):
+    app = make_app(tmp_path / "app")
+    before = pack(app)
+    (app / "demo-1.0.0.zip").write_bytes(before)
+    (app / "demo-levels.zip").write_bytes(b"x")
+    names = zipfile.ZipFile(io.BytesIO(pack(app))).namelist()
+    assert "demo-1.0.0.zip" not in names and "demo-levels.zip" in names
+
+
+@pytest.mark.parametrize("name", ["main.py", "pictures"])
+def test_pack_names_what_it_cannot_read(tmp_path, name):
+    app = make_app(tmp_path / "app")
+    (app / name).chmod(0)
+    try:
+        with pytest.raises(PackageError, match=f"{name} cannot be read"):
+            pack(app)
+    finally:
+        (app / name).chmod(0o755)

@@ -15,7 +15,8 @@ PERMISSIONS = tuple(PERMISSION_WORDS)
 FILE = "shuffy.toml"
 NAME_LENGTH = 20
 _ID = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
-_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+_VERSION = re.compile(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}")
+_MAX_BYTES = 100_000        # of the whole file
 # a Python package and its versions, and nothing else that pip would understand: no options, links or paths
 _LIMIT = r" *(==|!=|<=|>=|~=|<|>) *[A-Za-z0-9.*+!_-]+"
 _PACKAGE = re.compile(rf"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?({_LIMIT}( *,{_LIMIT})*)?")
@@ -80,6 +81,8 @@ def _texts(data: dict, field: str) -> tuple[str, ...]:
 
 def _file(folder: Path, data: dict, field: str) -> str:
     name = _text(data, field)
+    if len(name) > 255 or not name.isprintable():       # the system would refuse to look for it
+        raise ManifestError(f"{FILE}: {field}: {name[:60]!r} is no name for a file")
     target = (folder / name).resolve()
     if Path(name).is_absolute() or not target.is_relative_to(folder.resolve()):
         raise ManifestError(f"{FILE}: {field} must be a file inside the app folder, not {name!r}")
@@ -91,10 +94,16 @@ def _file(folder: Path, data: dict, field: str) -> str:
 def load_manifest(folder: Path) -> Manifest:
     folder = Path(folder)
     try:
-        data = tomllib.loads((folder / FILE).read_bytes().decode("utf-8"))
-    except OSError:
+        with (folder / FILE).open("rb") as file:
+            text = file.read(_MAX_BYTES + 1)
+        if len(text) > _MAX_BYTES:
+            raise ValueError("it is too big")
+        data = tomllib.loads(text.decode("utf-8"))
+    except FileNotFoundError:
         raise ManifestError(f"no {FILE} in {folder}") from None
-    except ValueError as exc:       # broken TOML and broken UTF-8
+    except OSError as exc:
+        raise ManifestError(f"{FILE} cannot be read: {exc.strerror}") from None
+    except (ValueError, RecursionError) as exc:     # broken TOML and broken UTF-8
         raise ManifestError(f"{FILE} cannot be read: {exc}") from None
 
     app_id = _text(data, "id")

@@ -168,14 +168,23 @@ class CommandServer:
         except ValueError as exc:
             raise _Refused(str(exc)) from None
 
+    def _apps_changed(self) -> dict:
+        with self._changing:        # so that of two changes the newer one also comes last
+            apps = self._reload()
+            return self._on_core(lambda answer: self._core.set_apps(apps, lambda: answer({})), app_ends_s=CLOSE_S)
+
+    def tell(self):
+        """The same for an installer in this program, from any thread but the core's."""
+        try:
+            self._apps_changed()
+        except _Refused as exc:
+            log.warning("the menu may be old: %s", exc)
+
     def _do(self, line: bytes) -> dict:
         message = json.loads(line)
         do, name = message["do"], message.get("app")
         if name is not None and not isinstance(name, str):
             raise ValueError
-
-        def change(answer):
-            core.set_apps(apps, lambda: answer({}))
 
         def run(answer):
             app = self._app(name)
@@ -193,9 +202,7 @@ class CommandServer:
 
         core = self._core
         if do == "apps_changed":
-            with self._changing:        # so that of two changes the newer one also comes last
-                apps = self._reload()
-                return self._on_core(change, app_ends_s=CLOSE_S)
+            return self._apps_changed()
         if do == "run" and name is not None:
             return self._on_core(run)
         if do == "logs":

@@ -12,11 +12,13 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
+from ..core.app_service import AppService
 from ..core.command import CommandServer, command_path
 from ..core.controls import Input, KnobControls
 from ..core.core import Core
 from ..core.runner import ProcessRunner
 from ..core.settings import Settings
+from ..installer import Installer
 from ..manifest import Manifest, ManifestError, load_manifest
 from ..store import Store, default_root
 from .pretend import pretend_services
@@ -153,6 +155,7 @@ def simulate(edited: list[Manifest], port: int, browser: bool, installed: bool =
         ids = {a.id for a in apps}
         return apps + [a.manifest for a in store.apps() if installed and a.manifest.id not in ids]
 
+    app_service = AppService(Installer(store, APPS, saved))
     folders = {a.folder for a in edited}
     apps = with_installed(edited)
     short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))    # Mac allows only 104 bytes for a socket path
@@ -160,7 +163,7 @@ def simulate(edited: list[Manifest], port: int, browser: bool, installed: bool =
     try:
         core = Core(show=server.show, controls=controls, runner=runner, apps=apps, socket_path=short / "app.sock",
                     poweroff=lambda: line("shuffy is off"), boot=apps[0].id if len(apps) == 1 else settings.start_app,
-                    services=pretend_services(settings, apps), own=is_own)
+                    services=[*pretend_services(settings, apps), app_service], own=is_own)
         controls.on_push = core.wake
 
         def reload() -> list[Manifest]:
@@ -168,6 +171,7 @@ def simulate(edited: list[Manifest], port: int, browser: bool, installed: bool =
             return apps
 
         commands = CommandServer(command_path(store.root), core, runner, reload)
+        app_service.installer.changed = commands.tell
         try:
             commands.start()
         except OSError as exc:

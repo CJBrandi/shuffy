@@ -91,6 +91,7 @@ sys.path[:0] = [sys.argv[2]]
 from test_store import put
 from shuffy.store import Store
 tmp = Path(sys.argv[1])
+os.sync = lambda: None      # slow, and only a power cut needs it: see the test before this one
 CHANGES = {"open", "os.mkdir", "os.rename", "os.symlink", "os.link", "os.remove", "os.rmdir", "os.chmod", "os.truncate"}
 state = {"left": None}
 def hook(event, args):

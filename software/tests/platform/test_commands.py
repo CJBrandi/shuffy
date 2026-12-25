@@ -263,3 +263,45 @@ def test_list_into_a_closed_pipe(tmp_path):
 def test_pack_matches_what_install_makes(shop, tmp_path):
     folder = shop.app()
     assert pack(shop.install(folder).manifest.folder) == pack(folder)
+
+
+def test_what_a_removed_app_saved_is_not_given_away(shop, run):
+    save = shop.data / SNAKE / "save.json"
+    run("install", shop.app(), "--yes")
+    save.parent.mkdir(parents=True)
+    save.write_text("mine")
+    run("remove", "snake", "--yes")
+    link = shop.link(shop.app())
+    out = run("install", link, "--yes", ok=False)
+    assert "saved" in out and f"shuffy remove {SNAKE} --delete-data" in out and shop.ids() == []
+    assert "saved" in run("install", link, answers=["n"], ok=False)
+    run("remove", SNAKE, "--delete-data", "--yes")          # exactly what the message says
+    assert not save.exists()
+    run("install", link, "--yes")
+    assert len(shop.ids()) == 1
+
+
+def test_it_says_that_apps_are_not_locked_in(shop, run):
+    shop.list_app(shop.app())
+    assert "whatever you can" in run("install", "snake", "--yes")
+
+
+def test_what_pip_says_stays_away_unless_asked_for(shop, run, tmp_path, monkeypatch):
+    monkeypatch.setattr(fetch, "PIP_SOURCE", ("--no-index", "--find-links", str(tmp_path)))
+    env = {**os.environ, "SHUFFY_ROOT": str(tmp_path / "r"), "HOME": str(tmp_path)}
+    code = ("import sys\nfrom shuffy import fetch\nfrom shuffy.cli import main\n"
+            f"fetch.PIP_SOURCE = ('--no-index', '--find-links', {str(tmp_path)!r})\nsys.exit(main(sys.argv[1:]))")
+    folder = shop.app(requires=["missingthing"])
+    for options, expected in (([], False), (["--verbose"], True)):
+        r = subprocess.run([sys.executable, "-c", code, "install", str(folder), "--yes", *options], env=env,
+                           capture_output=True, text=True, cwd=Path(__file__).parents[2])
+        assert r.returncode == 1 and "missingthing" in r.stderr
+        assert ("No matching distribution" in r.stderr) == expected, r.stderr
+
+
+def test_unreadable_file_is_named(shop, run):
+    folder = shop.app()
+    (folder / "main.py").chmod(0)
+    for command in ("pack", "install"):
+        out = run(command, folder, ok=False)
+        assert "main.py cannot be read" in out and "sudo" not in out and "None" not in out

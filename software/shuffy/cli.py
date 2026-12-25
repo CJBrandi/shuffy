@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import os
 import re
 import shutil
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, default=8128)
     p.add_argument("--no-browser", action="store_true", help="only print the address")
     p = commands.add_parser("install", help="install an app")
+    p.add_argument("--verbose", action="store_true", help="also show what helps to find mistakes, like the words of pip")
     p.add_argument("what", help="a name from the app list, a link, github.com/someone/app, or a file or folder")
     p.add_argument("--yes", action="store_true", help="do not ask")
     p = commands.add_parser("remove", help="remove an app")
@@ -76,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     saved.add_argument("--keep-data", dest="delete_data", action="store_false", help="keep what the app saved")
     commands.add_parser("list", help="show the installed apps")
     p = commands.add_parser("update", help="get newer versions of the installed apps")
+    p.add_argument("--verbose", action="store_true", help="also show what helps to find mistakes, like the words of pip")
     p.add_argument("app", nargs="?", help="only this one")
     p.add_argument("--yes", action="store_true", help="do not ask, even if an app wants to do more than before")
     p = commands.add_parser("pack", help="make one file of an app, to give it to others")
@@ -97,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run(args) -> int:
+    if getattr(args, "verbose", False):
+        logging.basicConfig(format="%(message)s", stream=sys.stderr)
     if args.command == "new":
         return new(args.folder)
     if args.command == "install":

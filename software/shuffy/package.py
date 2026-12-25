@@ -5,6 +5,8 @@ runs nothing, and leaves nothing behind if anything is wrong with the file.
 """
 
 import io
+import os
+import re
 import shutil
 import stat
 import struct
@@ -18,6 +20,7 @@ from .manifest import FILE, Manifest, ManifestError, load_manifest
 MAX_DOWNLOAD = 50_000_000
 MAX_UNPACKED = 200_000_000
 MAX_FILES = 5000
+MAX_NAME, MAX_DEPTH = 255, 20       # bytes of one name with its folders, and folders inside each other
 MAX_TABLE = 3_000_000       # bytes of the zip's table of contents
 _BLOCK = 1 << 16
 
@@ -32,9 +35,13 @@ def _check_names(names: list[str]):
         raise PackageError(f"too many files: at most {MAX_FILES} are allowed")
     files, folders = set(), set()
     for name in names:
+        if len(name) > MAX_NAME or name.count("/") > MAX_DEPTH:     # first: what follows needs memory for every folder
+            raise PackageError(f"file name not allowed, it is too long: {name[:60]!r}...")
         parts = name.split("/")
         if any(p in ("", ".", "..") for p in parts) or not name.isprintable() or "\\" in name or ":" in name:
             raise PackageError(f"file name not allowed: {name!r}")
+        if len(name.encode()) > MAX_NAME:
+            raise PackageError(f"file name not allowed, it is too long: {name[:60]!r}...")
         # Mac and Windows take names for the same that Linux keeps apart
         plain = unicodedata.normalize("NFC", unicodedata.normalize("NFC", name).casefold())
         above = {str(p) for p in PurePosixPath(plain).parents}
@@ -55,11 +62,12 @@ def _manifest(folder: Path) -> Manifest:
 def pack(folder: Path) -> bytes:
     """The same folder always gives the same bytes."""
     folder = Path(folder)
-    program = _manifest(folder).run
+    manifest = _manifest(folder)
+    program, made_before = manifest.run, re.compile(re.escape(manifest.id.rsplit(".", 1)[-1]) + r"-\d+\.\d+\.\d+\.zip")
     paths = {}
     for path in folder.rglob("*"):
         name = path.relative_to(folder).as_posix()
-        if any(p.startswith(".") or p == "__pycache__" for p in name.split("/")):
+        if any(p.startswith(".") or p == "__pycache__" for p in name.split("/")) or made_before.fullmatch(name):
             continue
         if path.is_symlink():
             raise PackageError(f"{name} is a link, which an app may not contain")
@@ -67,11 +75,16 @@ def pack(folder: Path) -> bytes:
             paths[name] = path
         elif not path.is_dir():
             raise PackageError(f"{name} is not an ordinary file")
+        elif not os.access(path, os.R_OK | os.X_OK):
+            raise PackageError(f"{name} cannot be read")
     _check_names(list(paths))
     out, size = io.BytesIO(), 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name in sorted(paths):
-            data = paths[name].read_bytes()
+            try:
+                data = paths[name].read_bytes()
+            except OSError as exc:
+                raise PackageError(f"{name} cannot be read: {exc.strerror}") from None
             size += len(data)
             if size > MAX_UNPACKED:
                 raise PackageError(f"too big: at most {MAX_UNPACKED // 1_000_000} MB are allowed")

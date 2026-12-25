@@ -5,6 +5,7 @@ without changing anything, install() puts it in.
 """
 
 import errno
+import os
 import shutil
 import tempfile
 import weakref
@@ -51,6 +52,7 @@ class Offer:
     manifest: Manifest
     source: str
     old: Installed | None
+    left: str | None        # not installed, but an app from there had this id, and what it saved is still here
     _place: _Place = field(repr=False, compare=False)
 
     @property
@@ -59,9 +61,14 @@ class Offer:
         return tuple(p for p in self.manifest.permissions if not self.old or p not in self.old.manifest.permissions)
 
     @property
+    def before(self) -> str | None:
+        """Where the last app with this id came from."""
+        return self.old.source if self.old else self.left
+
+    @property
     def takes_over(self) -> bool:
-        """It has the id of an app from somewhere else, and would get its saved data."""
-        return self.old is not None and self.old.source != self.source
+        """It has the id of an app from somewhere else, and would get what that one saved."""
+        return self.before is not None and self.before != self.source
 
     @property
     def checked(self) -> bool:
@@ -83,7 +90,7 @@ def _choose(name: str, apps: list, nothing: str):
 class Installer:
     def __init__(self, store: Store, system: Path, data: Path, catalog: str | None = None):
         """`system`: folder with shuffy's own apps. `data`: where apps save, a folder for each id."""
-        self.store, self.system, self.data, self._catalog = store, Path(system), Path(data), catalog
+        self.store, self.system, self.data, self.catalog = store, Path(system), Path(data), catalog
         self.changed: Callable[[], None] = lambda: None     # called after each change. Waits until a removed app has ended
 
     # -- what there is ------------------------------------------------------------------------
@@ -113,11 +120,13 @@ class Installer:
             return self._from_link(what, progress)
         if "/" in what or what.endswith(".zip"):
             raise InstallError(f"There is no file or folder {_short(what)}")
-        apps = load_catalog(self._catalog)
-        return self._from_list(_choose(what, apps, f"There is no app {_short(what)} in the app list"), progress)
+        apps = load_catalog(self.catalog)
+        return self.look_at(_choose(what, apps, f"There is no app {_short(what)} in the app list"), progress)
 
     def _from_disk(self, path: Path) -> Offer:
         place = _Place()
+        if not os.access(path, os.R_OK):
+            raise InstallError(f"{path} cannot be read")
         if path.is_dir():       # packing it first checks the same things as for everybody else's
             path, folder = place.path / "app.zip", path
             path.write_bytes(pack(folder))
@@ -128,21 +137,27 @@ class Installer:
         download(link, place.path / "app.zip", MAX_DOWNLOAD, progress=progress)
         return self._offer(place, place.path / "app.zip", link)
 
-    def _from_list(self, entry: Entry, progress) -> Offer:
+    def look_at(self, entry: Entry, progress: Callable[[int], None] = lambda done: None) -> Offer:
+        """The same for an entry of the app list."""
         if not entry.usable:
             raise InstallError(f"{entry.name} needs a newer shuffy")
         place = _Place()
         download(entry.url, place.path / "app.zip", entry.size, entry.sha256, progress)
         offer = self._offer(place, place.path / "app.zip", "catalog")
         m = offer.manifest
-        if (m.id, m.version, set(m.permissions)) != (entry.id, entry.version, set(entry.permissions)):
+        if (m.id, m.name, m.version, set(m.permissions)) != (entry.id, entry.name, entry.version, set(entry.permissions)):
             raise InstallError(f"{entry.name} is not what the app list says, so it was refused")
         return offer
 
     def _offer(self, place: _Place, file: Path, source: str) -> Offer:
         manifest = unpack(file, place.path / "app")
         self._not_own(manifest.id)
-        return Offer(manifest, source, self.store.get(manifest.id), place)
+        old = self.store.get(manifest.id)
+        return Offer(manifest, source, old, None if old else self.left(manifest.id), place)
+
+    def left(self, app_id: str) -> str | None:
+        """Where the removed app came from that saved something under this id."""
+        return self.store.source_of(app_id) if self.saved(app_id) else None
 
     def _not_own(self, app_id: str):
         if app_id.startswith("shuffy.") or any(a.manifest.id == app_id for a in self._own()):
@@ -162,13 +177,13 @@ class Installer:
                         raise InstallError(f"There is another app at its address now: {offer.manifest.id}")
                 else:
                     if entries is None:
-                        entries = {e.id: e for e in load_catalog(self._catalog)}
+                        entries = {e.id: e for e in load_catalog(self.catalog)}
                     entry = entries.get(app.manifest.id)
                     if entry is None:
                         raise InstallError("It is no longer in the app list")
                     if number(entry.version) <= number(app.manifest.version):
                         continue
-                    offer = self._from_list(entry, lambda done: None)
+                    offer = self.look_at(entry)
                 if number(offer.manifest.version) > number(app.manifest.version):
                     offers.append(offer)
             except EXPECTED as exc:
@@ -181,16 +196,18 @@ class Installer:
             if self.store.get(offer.manifest.id) != offer.old:
                 raise InstallError("Another install was faster. Please try again")
             place = self.store.new_place()
-            shutil.copytree(offer.manifest.folder, place / "app")
+            _copy(offer.manifest.folder, place / "app")
             get_packages(offer.manifest.requires, place / "packages")
             app = self.store.switch(place, offer.source)
         self.changed()
         return app
 
     def remove(self, app_id: str, data: bool):
-        """`data`: also delete what the app saved."""
+        """`data`: also delete what the app saved. For that it need not be installed any more."""
         self._not_own(app_id)
         if app_id not in self.store.ids():
+            if data and self.store.source_of(app_id) is not None:
+                return self.forget(app_id)
             raise InstallError(f"{_short(app_id)} is not installed")
         with self.store.changing():
             try:
@@ -200,11 +217,38 @@ class Installer:
         self.changed()      # an open app saves once more when it ends
         if data and self.saved(app_id):
             shutil.rmtree(self.data / app_id)
+        if not self.saved(app_id) and app_id not in self.store.ids():
+            self.store.forget_source(app_id)        # nothing left to protect
+
+    def forget(self, app_id: str):
+        """Delete what a removed app saved."""
+        self._not_own(app_id)
+        if app_id in self.store.ids():
+            raise InstallError(f"{app_id} is installed")
+        if self.store.source_of(app_id) is None:
+            raise InstallError(f"{_short(app_id)} is not installed, and nothing is known of it")
+        with self.store.changing():
+            if self.saved(app_id):
+                shutil.rmtree(self.data / app_id)
+            self.store.forget_source(app_id)
 
     def saved(self, app_id: str) -> Path | None:
         """The folder with what this app saved, if there is anything."""
         folder = self.data / app_id
         return folder if folder.is_dir() and any(folder.iterdir()) else None
+
+
+def _copy(folder: Path, to: Path):
+    """Stops at the first error, for example a full disk. shutil.copytree would go on and collect them."""
+    to.mkdir()
+    to.chmod(0o755)
+    for path in sorted(folder.rglob("*")):      # a folder comes before what is in it
+        target = to / path.relative_to(folder)
+        if path.is_dir():
+            target.mkdir()
+        else:
+            shutil.copyfile(path, target)
+        target.chmod(path.stat().st_mode & 0o777)
 
 
 def _short(text: str) -> str:
