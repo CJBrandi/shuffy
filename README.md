@@ -19,7 +19,7 @@ Realistic pictures from many sides: `outputs/pictures/render_*.png` (the board a
 
 How it works and why: [docs/DESIGN.md](docs/DESIGN.md). Circuit: [outputs/shuffy_schematic.pdf](outputs/shuffy_schematic.pdf).
 
-The website is in [website/](website/README.md).
+The website is in [website/](website/).
 
 ## License
 
