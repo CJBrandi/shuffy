@@ -93,7 +93,7 @@ Where installed apps are, `<root>`: `/var/lib/shuffy` if the file `/etc/shuffy-d
 <root>/lock
 ```
 
-Saved data stays where the runner keeps it, outside `<root>`: in the simulator `~/.cache/shuffy-sim/<id>` as today, on the device wherever step 4 puts it. `Installer` is told the folder.
+Saved data is never in `<root>/apps` or `<root>/store`: in the simulator it stays in `~/.cache/shuffy-sim/<id>` as today, on the device it is `/var/lib/shuffy/data/<id>`. `Installer` is told the folder. (Tried on 2026-12-25: with both in `apps/<id>` an app saves into its installed version, and the next update loses it.)
 
 ---
 
@@ -238,7 +238,7 @@ def test_update_asks_only_for_more_permissions()
 def test_update_compares_numbers()
 def test_update_goes_on_after_a_failure()
 def test_same_id_from_another_source_is_asked_even_with_yes()
-def test_data_survives_an_update_and_remove_asks()
+def test_data_survives_an_update_and_remove_asks()     # and nothing was saved inside the installed version
 def test_two_apps_with_the_same_name()
 def test_no_terminal_changes_nothing()
 def test_ctrl_c_changes_nothing()
