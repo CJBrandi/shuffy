@@ -188,7 +188,7 @@ class Device:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SHUFFY_", "PYTHON", "MallocStack"))}
         paths_ = [str(GUEST / "layer"), str(root)]
         if paths.WINDOWS and sys.prefix != sys.base_prefix:     # a venv's python.exe there is only a launcher with another pid
-            paths_.append(str(Path(sys.prefix, "Lib", "site-packages")))
+            paths_ += [p for p in sys.path if Path(p).name == "site-packages"]
         program = getattr(sys, "_base_executable", sys.executable) if paths.WINDOWS else sys.executable
         env |= s.environment
         env |= {"SHUFFY_EMU": f"{self.port}:{self.token}", "SHUFFY_EMU_MPD": str(self.mpd_port), "PYTHONUNBUFFERED": "1",
