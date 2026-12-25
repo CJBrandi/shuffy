@@ -1,6 +1,7 @@
 # shuffy controls, menu, settings and typing: design
 
-2026-12-25. Status: **approved by the owner. Nothing built.**
+2026-12-25. Status: **approved by the owner.** Step 1 (knob, menu, splash, typing) is built and runs in the simulator.
+Changed on 2026-12-25 at the owner's request: Music opens on a choice of playlists, artists and all songs.
 Fills the gap left open in `2026-12-25-shuffy-app-platform-design.md` ("the controls are decided separately"). Where the two differ, this one wins: on the inputs, the home list, and what opens after boot.
 Lines marked **(call)** are details filled in while writing this up, not shown to the owner one by one.
 
@@ -25,11 +26,11 @@ Leaving a bad app: a time limit on answering `back` would also punish slow apps,
 ## Controls
 | | Music | Menu and other apps |
 |---|---|---|
-| Turn | Volume | Move |
-| Click | Pause or play | Select |
+| Turn | Volume while a song is shown, move in lists | Move |
+| Click | Pause or play, select in lists | Select |
 | Double click | Next | Up to the app |
 | Triple click | Previous | Up to the app |
-| Hold 0.6 s | Back to the menu | Back one level, stops at the menu |
+| Hold 0.6 s | Back one level: song, list, Music, menu | Back one level, stops at the menu |
 | Hold 3 s | Straight to the menu | Same. On the Power tile: power off |
 | Hold 10 s | Power off | Power off |
 
@@ -56,6 +57,9 @@ One row of tiles. The chosen one is in the middle, its name below. The row has e
         +------+  +======+  +------+
                     Apps
 ```
+
+## Music
+Opens on a list: Now playing (if a song is loaded), Shuffle all, Playlists, Artists, All songs. Choosing a song plays its list from there and shows the playing screen. Details: `docs/superpowers/plans/2026-12-25-shuffy-music-and-settings.md`.
 
 ## Typing
 ```
