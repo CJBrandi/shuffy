@@ -254,3 +254,80 @@ def test_a_page_that_failed_once_is_asked_again(music):
     p.sees("No answer")
     p.click(), p.turn(1)
     p.sees(chosen="B011")
+
+
+# -- when something is slow, broken or gone ---------------------------------------------------
+
+def test_a_player_that_does_not_answer(music):
+    p = music(broken=["music"])
+    p.sees("No answer from inside")
+    p.click()
+    p.r.until(lambda: p.r.core.front is None)      # to the menu, not to an empty screen
+
+
+def test_a_player_that_answers_again(music):
+    p = music(broken=["music"])
+    p.sees("No answer from inside")
+    p.mend()
+    p.sees(chosen="Shuffle all")
+
+
+def test_without_a_volume_music_still_plays(music):
+    p = music(broken=["volume"])
+    p.sees(chosen="Shuffle all")
+    p.click()
+    p.sees("playing")
+    p.turn(1)
+    assert not p.now("%") and not p.now("No answer from inside")
+
+
+def test_a_slow_player_says_so(rig, tmp_path, music):
+    p = music(slow=["music"])
+    p.sees("Music", "One moment...")
+    p.go.set()
+    p.sees(chosen="Shuffle all")
+
+
+def test_a_player_that_lost_its_songs(music):
+    """It was started again, for example."""
+    p = music(**few(3))
+    p.click()
+    p.sees("playing")
+    player = p.services["music"]
+    with player._changing:
+        player._queue, player._at, player._playing_since = [], 0, None
+    player.changed()
+    p.sees("Playlists", chosen="Shuffle all")
+    assert not p.now("Now playing")
+
+
+def test_now_playing_after_the_songs_are_lost(music):
+    p = music(**few(3))
+    p.click()
+    p.sees("playing")
+    p.back()
+    p.choose("Now playing")
+    p.back()
+    p.sees(chosen="Now playing")
+    player = p.services["music"]
+    with player._changing:
+        player._queue, player._at, player._playing_since = [], 0, None
+    player.changed()
+    p.r.run_for(0.1)
+    p.click()
+    p.sees(chosen="Shuffle all")
+
+
+def test_losing_the_songs_does_not_disturb_somebody_in_a_list(music):
+    p = music(**few(3, {"Mix": ["00.mp3"]}))
+    p.click()
+    p.sees("playing")
+    p.back()
+    p.choose("Playlists")
+    p.sees(chosen="Mix")
+    player = p.services["music"]
+    with player._changing:
+        player._queue, player._at, player._playing_since = [], 0, None
+    player.changed()
+    p.r.run_for(0.2)
+    p.sees(chosen="Mix")

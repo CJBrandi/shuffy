@@ -7,7 +7,7 @@ from shuffy import App
 
 app = App()
 music: dict = {}                    # what the player does, see docs/apps/protocol.md
-volume = {"percent": 0, "output": "wired"}
+volume = None                       # or {"percent", "output"}; music plays without it too
 heard = 0.0                         # when `music` arrived: the song goes on without news
 back = None                         # what leads from the playing screen to where the user came from
 
@@ -21,10 +21,11 @@ library = Library(app, lambda: music.get("loaded", False), show_player)
 
 
 def music_changed(state):
-    global music, heard
-    first = not music
+    global music, heard, back
+    first, lost = not music, bool(back) and music["loaded"] and not state["loaded"]
     music, heard = state, time.monotonic()
-    if first:
+    if first or lost:       # lost: the player was started again, for example
+        back = None
         library.home()
 
 
@@ -33,8 +34,8 @@ def volume_changed(state):
     volume = state
 
 
-app.watch("music", music_changed)
-app.watch("volume", volume_changed)
+app.watch("music", music_changed, lambda error: app.ui.message(error, app.quit))
+app.watch("volume", volume_changed, lambda error: None)
 
 
 @app.on_select
@@ -63,9 +64,11 @@ def move(steps):
 
 @app.on_back
 def leave():
-    if back:
-        back()
-    return bool(back)
+    global back
+    to, back = back, None       # the lists are open now, no longer the playing screen
+    if to:
+        to()
+    return bool(to)
 
 
 @app.on_tick(fps=1)
@@ -83,19 +86,19 @@ def clip(text):
 
 @app.on_draw
 def draw(screen):
-    if not back:        # only for a moment, until the player has answered
+    if not back or not music["loaded"]:     # until the player has answered
         screen.text(0, 0, "Music")
         screen.line(0, 11, screen.WIDTH - 1, 11)
+        screen.text(0, 24, "One moment...")
         return
     if music["playing"]:
         screen.sprite(0, 2, ["#...", "###.", "####", "####", "###.", "#..."])
         screen.text(8, 0, "playing")
     else:
         screen.text(0, 0, "stopped" if music["ended"] else "paused")
-    level = f"{volume['percent']}%"
-    if volume["output"] == "bluetooth":
-        level = "BT " + level
-    screen.text(screen.WIDTH - screen.text_width(level), 0, level)
+    if volume:
+        level = "BT " * (volume["output"] == "bluetooth") + f"{volume['percent']}%"
+        screen.text(screen.WIDTH - screen.text_width(level), 0, level)
 
     lines = textwrap.wrap(music["title"].strip() or "Unknown song", 21)
     screen.text(0, 13, lines[0])
