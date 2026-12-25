@@ -158,7 +158,7 @@ def typed(capfd, *words):
     """`emu shuffy ...`: exit code, and what it said."""
     code = cli.run(["shuffy", *words])
     out, err = capfd.readouterr()
-    return code, out + err
+    return code, (out + err).replace("\r\n", "\n")       # Windows ends its lines that way
 
 
 @needs_os
