@@ -11,7 +11,7 @@ license = { text = "MIT" }
 dependencies = ["pillow>=9.4"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "pytest-xdist"]
 
 [project.scripts]
 shuffy = "shuffy.cli:main"
