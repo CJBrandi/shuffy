@@ -59,6 +59,21 @@ class App:
         self._inputs["select"] = lambda value: fn()
         return fn
 
+    def on_double(self, fn: Callable[[], None]):
+        """fn(), for a double click. Makes every click of this app wait 0.3 s, to see if another one follows."""
+        self._inputs["double"] = lambda value: fn()
+        return fn
+
+    def on_triple(self, fn: Callable[[], None]):
+        """fn(), for a triple click. Makes clicks wait, like on_double."""
+        self._inputs["triple"] = lambda value: fn()
+        return fn
+
+    def on_back(self, fn: Callable[[], bool | None]):
+        """fn(), when the knob is held. Return True to stay in the app. Otherwise it ends."""
+        self._inputs["back"] = lambda value: fn()
+        return fn
+
     def on(self, name: str):
         """fn(value), for any other input"""
         def keep(fn: Callable[[int], None]):
@@ -119,7 +134,8 @@ class App:
             sys.exit(NOT_STARTED)
         with socket.socket(socket.AF_UNIX) as self._socket, selectors.DefaultSelector() as selector:
             self._socket.connect(path)
-            self._socket.sendall(encode_json({"type": "hello", "api": API}))
+            multi = "double" in self._inputs or "triple" in self._inputs
+            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": multi}))
             selector.register(self._socket, selectors.EVENT_READ)
             selector.register(self._wake_r, selectors.EVENT_READ)
             self._loop(selector)
@@ -179,9 +195,12 @@ class App:
         if message["type"] == "close":
             self._ended = True
         elif message["type"] == "input":
-            handler = self._inputs.get(message["name"])
-            if not self.ui.input(message["name"], message["value"]) and handler:
-                handler(message["value"])
+            name, value = message["name"], message["value"]
+            if not self.ui.input(name, value):
+                handler = self._inputs.get(name)
+                stay = handler(value) if handler else None
+                if name == "back" and stay is not True:
+                    self.quit()
             self._dirty = True
 
     def _take_results(self):

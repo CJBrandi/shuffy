@@ -23,8 +23,10 @@ class _Server(ThreadingHTTPServer):
 
 
 class SimServer:
-    def __init__(self, push: Callable[[Input], None], port: int = 8128):
+    def __init__(self, push: Callable[[Input], None], port: int = 8128, *, knob: Callable[[str, int | bool], None]):
         self.push = push
+        self.knob = knob
+        self._pages = 0
         self._changed = threading.Condition()
         self._frame = bytes(1024)
         self._frame_number = 0
@@ -76,11 +78,23 @@ class SimServer:
 
     def events(self):
         """For one open page: the current picture and log, then every change. A slow page skips pictures."""
+        with self._changed:
+            self._pages += 1
+        try:
+            yield from self._news()
+        finally:
+            with self._changed:
+                self._pages -= 1
+                last = self._pages == 0
+            if last:
+                self.knob("pressed", False)     # nobody is left who could let go of it
+
+    def _news(self):
         frame_number, logged = -1, 0
         while True:
             with self._changed:
                 news = self._changed.wait_for(
-                    lambda: self._stopped or frame_number != self._frame_number or logged != self._logged, timeout=5)
+                    lambda: self._stopped or frame_number != self._frame_number or logged != self._logged, timeout=1)
                 if self._stopped:
                     return
                 frame = self._frame if frame_number != self._frame_number else None
@@ -106,6 +120,18 @@ def parse_input(body: bytes) -> Input | None:
     if type(value) is not int or not -100 <= value <= 100:
         return None
     return Input(name, value)
+
+
+def parse_knob(body: bytes) -> tuple[str, int | bool] | None:
+    try:
+        (what, value), = json.loads(body).items()
+    except (ValueError, TypeError, AttributeError, RecursionError):
+        return None
+    if what == "pressed" and type(value) is bool:
+        return what, value
+    if what == "steps" and type(value) is int and -100 <= value <= 100:
+        return what, value
+    return None
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -141,24 +167,34 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            events = self.sim.events()
             try:
-                for event in self.sim.events():
+                for event in events:
                     self.wfile.write(event.encode("utf-8", "replace"))
             except OSError:
                 pass        # the page was closed
+            finally:
+                events.close()
         else:
             self._answer(404)
 
     def do_POST(self):
         if not self._allowed():
             return
-        if self.path != "/input":
+        if self.path not in ("/input", "/knob"):
             return self._answer(404)
         length = self.headers.get("Content-Length", "")
         if not length.isdecimal() or int(length) > MAX_BODY:
             self.close_connection = True
             return self._answer(400)
-        event = parse_input(self.rfile.read(int(length)))
+        body = self.rfile.read(int(length))
+        if self.path == "/knob":
+            change = parse_knob(body)
+            if change is None:
+                return self._answer(400)
+            self.sim.knob(*change)
+            return self._answer(204)
+        event = parse_input(body)
         if event is None:
             return self._answer(400)
         self.sim.push(event)

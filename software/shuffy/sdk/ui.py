@@ -1,4 +1,4 @@
-"""Ready-made screens for apps: menu, confirm, message.
+"""Ready-made screens for apps: menu, confirm, message, ask_text.
 
 While one is open it draws itself and takes "move", "select" and "back". The answer comes to
 the function you give, after the screen has closed, so that function may open the next one.
@@ -7,6 +7,7 @@ the function you give, after the screen has closed, so that function may open th
 import textwrap
 from collections.abc import Callable
 
+from .keyboard import Keyboard
 from .screen import LINE_H, Screen
 
 COLUMNS = 21
@@ -99,6 +100,12 @@ class _Confirm(_Text):
         s.text(80, 50, "Yes", invert=self.yes)
 
 
+class _AskText(Keyboard):
+    def __init__(self, title: str, entered: Callable[[str | None], None], start: str, limit: int):
+        super().__init__(title, start, limit)
+        self.entered = entered
+
+
 class Ui:
     def __init__(self):
         self._screens: list = []
@@ -119,11 +126,28 @@ class Ui:
         """A text to read. Long texts scroll."""
         self._screens.append(_Message(text, done))
 
+    def ask_text(self, title: str, entered: Callable[[str | None], None], start: str = "", limit: int = 63):
+        """Typing. entered(text) when the user is done, entered(None) if they left."""
+        self._screens.append(_AskText(title, entered, start, limit))
+
     def input(self, name: str, value: int) -> bool:
         """True if an open screen took it."""
-        if not self._screens or name not in ("move", "select", "back"):
+        if not self._screens:
             return False
-        if name == "move":
+        if name in ("double", "triple"):        # quick clicks are just clicks here: "bb" is typed like that
+            for _ in range(2 if name == "double" else 3):
+                if self._screens:
+                    self.input("select", 1)
+            return True
+        if name not in ("move", "select", "back"):
+            return False
+        top = self._screens[-1]
+        if isinstance(top, _AskText):
+            end = top.input(name, value)
+            if end:
+                self._screens.pop()
+                top.entered(top.text if end == "done" else None)
+        elif name == "move":
             self._screens[-1].move(value)
         elif name == "select":
             self._screens.pop().select()

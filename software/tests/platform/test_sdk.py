@@ -2,6 +2,7 @@ import re
 import subprocess
 import sys
 
+import pytest
 from helpers import write_app
 
 from shuffy.sdk.screen import Screen
@@ -207,3 +208,106 @@ def test_started_without_shuffy_says_what_to_do(tmp_path):
 def test_import_shuffy_does_not_load_pillow():
     code = "import shuffy, sys; assert 'PIL' not in sys.modules; from shuffy import App; assert 'PIL' in sys.modules"
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# -- back, double and triple clicks ----------------------------------------------------------
+
+def test_back_ends_a_simple_app(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", """
+from shuffy import App
+app = App()
+@app.on_draw
+def draw(screen): print("up")
+@app.on_close
+def close(): print("bye")
+app.run()
+"""))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push("back")
+    r.until(lambda: r.core.front is None)
+    r.until(r.said("bye"))
+    assert r.core.menu.notice == ""
+
+
+@pytest.mark.parametrize("register", ["app.on_back", "app.on('back')"])
+def test_on_back_can_stay(rig, tmp_path, register):
+    r = rig(write_app(tmp_path / "a", f"""
+from shuffy import App
+app = App()
+page = 2
+@{register}
+def back(*value):
+    global page
+    page -= 1
+    print("page", page)
+    return page > 0
+@app.on_draw
+def draw(screen): print("up")
+app.run()
+"""))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push("back")
+    r.until(r.said("page 1"))
+    r.run_for(0.2)
+    assert r.core.front is not None
+    r.controls.push("back")
+    r.until(lambda: r.core.front is None)
+
+
+def test_double_and_triple_handlers_ask_for_multi(rig, tmp_path):
+    code = """
+from shuffy import App
+app = App()
+%s
+@app.on_draw
+def draw(screen): print("up")
+app.run()
+"""
+    double = "@app.on_double\ndef two(): print('two')\n@app.on_triple\ndef three(): print('three')"
+    r = rig(write_app(tmp_path / "a", code % double), write_app(tmp_path / "b", code % "", app_id="test.second"))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    assert r.controls.multi
+    r.controls.push("double"), r.controls.push("triple")
+    r.until(r.said("three"))
+    assert "two" in r.runner.log()
+    r.core.launch("test.second")
+    r.until(r.said("up"))
+    assert not r.controls.multi
+
+
+UI_APP = """
+from shuffy import App
+app = App()
+@app.on_double
+def two(): print("two")
+@app.on_select
+def select(): print("select")
+@app.on_draw
+def draw(screen): print("up")
+%s
+app.run()
+"""
+
+
+def test_back_closes_a_menu_not_the_app(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", UI_APP % "app.ui.menu('Pick', ['One'], print)"))
+    r.core.launch("test.demo")
+    r.until(lambda: r.core._greeted)
+    r.controls.push("back")
+    r.until(r.said("up"))
+    r.run_for(0.2)
+    assert r.core.front is not None
+
+
+def test_ask_text_types_through_the_core(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", UI_APP % "app.ui.ask_text('Name', lambda t: print('got', t))"))
+    r.core.launch("test.demo")
+    r.until(lambda: r.core._greeted)
+    for name, value in (("move", 2), ("select", 1), ("move", 1), ("double", 1), ("move", 2), ("select", 1),
+                        ("move", -3), ("select", 1)):
+        r.controls.push(name, value)        # the double click is the "h" and opening "ghi" again
+    r.until(r.said("got hi"))
+    assert "two" not in r.runner.log() and "select" not in r.runner.log()

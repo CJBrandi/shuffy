@@ -21,9 +21,9 @@ from shuffy.sim.server import SimServer
 
 @pytest.fixture
 def server():
-    pushed = []
-    s = SimServer(pushed.append, port=free_port())
-    s.pushed = pushed
+    pushed, knob = [], []
+    s = SimServer(pushed.append, port=free_port(), knob=lambda what, value: knob.append((what, value)))
+    s.pushed, s.knob_seen = pushed, knob
     s.start()
     yield s
     s.stop()
@@ -122,7 +122,7 @@ def test_other_sites_are_refused(server):
 
 
 def test_taken_port_uses_the_next_one(server):
-    second = SimServer(lambda e: None, port=server.port)
+    second = SimServer(lambda e: None, port=server.port, knob=lambda what, value: None)
     second.start()
     assert server.port < second.port <= server.port + 20 and str(second.port) in second.url
     second.stop()
@@ -258,3 +258,73 @@ def test_power_ends_the_simulator(tmp_path):
     sim.wait_for("version one")
     sim.press("power_off")
     assert sim.process.wait(5) == 0
+
+
+# -- the knob ------------------------------------------------------------------------------------
+
+def test_knob_over_http(server):
+    for body in ('{"pressed": true}', '{"pressed": false}', '{"steps": -3}'):
+        assert request(server, "POST", "/knob", body)[0] == 204
+    assert server.knob_seen == [("pressed", True), ("pressed", False), ("steps", -3)]
+
+
+@pytest.mark.parametrize("body", ['{"steps": 1000}', '{"steps": true}', '{"steps": 1.5}', '{"pressed": "yes"}', '{"pressed": 1}',
+                                  '{"pressed": true, "steps": 1}', '{}', '[]', 'nonsense', ''])
+def test_bad_knob_input_is_refused(server, body):
+    assert request(server, "POST", "/knob", body)[0] == 400 and server.knob_seen == []
+
+
+def test_other_sites_cannot_press_the_knob(server):
+    assert request(server, "POST", "/knob", '{"pressed": true}', Origin="https://example.com")[0] == 403
+    assert server.knob_seen == []
+
+
+def test_closed_page_releases_the_knob(server):
+    first, second = Events(server.port), Events(server.port)
+    first.frame(), second.frame()
+    first.close()
+    time.sleep(2.5)
+    assert server.knob_seen == []                   # another page is still open
+    second.close()
+    end = time.monotonic() + 4
+    while server.knob_seen != [("pressed", False)]:
+        assert time.monotonic() < end
+        time.sleep(0.05)
+
+
+KNOB_APP = """
+from shuffy import App
+app = App()
+@app.on_draw
+def draw(screen): print("drawn")
+@app.on_select
+def select(): print("selected")
+@app.on_move
+def move(steps): print("moved", steps)
+@app.on_back
+def back():
+    print("back")
+    return True
+app.run()
+"""
+
+
+def test_the_real_knob_works_in_the_simulator(tmp_path):
+    write_app(tmp_path / "app", KNOB_APP)
+    sim = Sim(tmp_path, tmp_path / "app")
+    knob = lambda **what: request(sim, "POST", "/knob", json.dumps(what))
+    try:
+        sim.wait_for("drawn")
+        knob(steps=2)
+        sim.wait_for("moved 2")
+        knob(pressed=True), knob(pressed=False)
+        sim.wait_for("selected")
+        knob(pressed=True)
+        time.sleep(0.4)
+        assert not any("back" in l for l in sim.lines)
+        sim.wait_for("back")                        # while it is still held
+        knob(pressed=False)
+        time.sleep(0.2)
+        assert sum("selected" in l for l in sim.lines) == 1
+    finally:
+        assert sim.stop() == 0

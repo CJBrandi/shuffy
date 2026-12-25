@@ -13,6 +13,7 @@
   #device { display: flex; align-items: center; gap: 4%; padding: 5% 5%; background: var(--box); border: 1px solid var(--edge); border-radius: 22px; touch-action: none; }
   canvas { flex: 1; min-width: 0; aspect-ratio: 2; background: #05070a; border-radius: 6px; image-rendering: pixelated; cursor: pointer; }
   #knob { flex: 0 0 24%; aspect-ratio: 1; border: 0; border-radius: 50%; background: var(--knob); cursor: ns-resize; position: relative; transition: transform .08s; }
+  #knob.down { filter: brightness(.8); scale: .95; }
   #knob::after { content: ""; position: absolute; left: 47%; top: 8%; width: 6%; height: 26%; border-radius: 9px; background: #fff; }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .buttons button { font: inherit; padding: 8px 14px; color: inherit; background: var(--box); border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
@@ -29,17 +30,17 @@
 <main>
   <div id="device">
     <canvas id="screen" width="128" height="64" aria-label="shuffy's screen"></canvas>
-    <button id="knob" aria-label="Knob: scroll or drag to turn, click to select"></button>
+    <button id="knob" aria-label="Knob: scroll or drag to turn, press or hold"></button>
   </div>
   <div class="buttons">
-    <button data-name="move" data-value="-1" aria-label="Turn left">◀ Turn</button>
-    <button data-name="move" data-value="1" aria-label="Turn right">Turn ▶</button>
-    <button data-name="select">Select</button>
+    <button data-steps="-1" aria-label="Turn left">◀ Turn</button>
+    <button data-steps="1" aria-label="Turn right">Turn ▶</button>
     <button data-name="back">Back</button>
-    <button data-name="home">Home</button>
+    <button data-name="home">Menu</button>
     <button data-name="power_off">Power off</button>
   </div>
-  <p>Scroll over shuffy or use <kbd>←</kbd> <kbd>→</kbd> to turn, <kbd>Enter</kbd> or click to select, <kbd>Esc</kbd> for back, <kbd>H</kbd> for home.</p>
+  <p>Turn: scroll over shuffy, drag the knob, or <kbd>←</kbd> <kbd>→</kbd>. Press: click the knob, or <kbd>Space</kbd>.</p>
+  <p>Hold the press as on a real shuffy: a moment for back, 3 seconds for the menu, 10 seconds to power off. <kbd>Esc</kbd> is back and <kbd>H</kbd> the menu without holding.</p>
   <p id="lost" hidden>The simulator has stopped. Start it again and this page will continue.</p>
   <h2>What the app prints</h2>
   <pre id="log" tabindex="0"></pre>
@@ -57,54 +58,83 @@
     }
     pen.putImageData(picture, 0, 0);
   }
-  const post = (name, value) => fetch("/input", { method: "POST", body: JSON.stringify({ name, value }) }).catch(() => {});
+  const device = $("device"), knob = $("knob");
 
-  // one request at a time, so that presses arrive in order and quick turns are added up
+  // one request at a time, so that everything arrives in order and quick turns are added up
   const waiting = [];
-  async function press(name, value = 1) {
+  async function send(path, body) {
     const last = waiting[waiting.length - 1];
-    if (name === "move") { angle += value * 15; $("knob").style.transform = `rotate(${angle}deg)`; }
-    if (name === "move" && last && last[0] === "move") last[1] = Math.max(-100, Math.min(100, last[1] + value));
-    else waiting.push([name, value]);
+    if (body.steps && last && last[1].steps) last[1].steps = Math.max(-100, Math.min(100, last[1].steps + body.steps));
+    else waiting.push([path, body]);
     if (sending) return;
     sending = true;
-    while (waiting.length) await post(...waiting.shift());
+    while (waiting.length) {
+      const [to, what] = waiting.shift();
+      await fetch(to, { method: "POST", body: JSON.stringify(what), keepalive: true }).catch(() => {});
+    }
     sending = false;
+  }
+  const press = name => send("/input", { name });
+  function turnBy(whole) {
+    angle += whole * 15; knob.style.transform = `rotate(${angle}deg)`;
+    send("/knob", { steps: whole });
   }
   function turn(distance, step) {
     steps += distance / step;
     const whole = Math.trunc(steps);
-    if (whole) { steps -= whole; press("move", whole); }
+    if (whole) { steps -= whole; turnBy(whole); }
+  }
+  let down = false;
+  function push(pressed) {
+    if (pressed === down) return;
+    down = pressed; knob.classList.toggle("down", down);
+    send("/knob", { pressed });
   }
 
-  const device = $("device"), knob = $("knob");
   device.addEventListener("wheel", e => {
     e.preventDefault();
     const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
     turn(e.deltaMode ? d * 30 : d, 30);
   }, { passive: false });
-  let from = null, dragged = false;
-  knob.addEventListener("pointerdown", e => { from = e.clientY; dragged = false; steps = 0; knob.setPointerCapture(e.pointerId); });
+
+  // on the knob a drag turns and anything else presses, so the press waits a moment to see which it is
+  let from = null, dragged = false, timer = 0;
+  knob.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    from = e.clientY; dragged = false; steps = 0; knob.setPointerCapture(e.pointerId);
+    timer = setTimeout(() => push(true), 150);
+  });
   knob.addEventListener("pointermove", e => {
-    if (from === null || (!dragged && Math.abs(from - e.clientY) < 6)) return;
+    if (from === null || down || (!dragged && Math.abs(from - e.clientY) < 6)) return;
+    clearTimeout(timer);
     dragged = true; turn(from - e.clientY, 12); from = e.clientY;
   });
-  for (const end of ["pointerup", "pointercancel"]) knob.addEventListener(end, () => { from = null; });
-  knob.addEventListener("click", () => { if (!dragged) press("select"); dragged = false; });
-  $("screen").addEventListener("click", () => press("select"));
-  for (const b of document.querySelectorAll("[data-name]"))
-    b.addEventListener("click", () => press(b.dataset.name, Number(b.dataset.value || 1)));
-
-  const keys = { ArrowLeft: ["move", -1], ArrowUp: ["move", -1], ArrowRight: ["move", 1], ArrowDown: ["move", 1],
-                 Enter: ["select"], " ": ["select"], Escape: ["back"], h: ["home"], H: ["home"] };
-  document.addEventListener("keydown", e => {
-    if (!keys[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target === log && e.key.startsWith("Arrow")) return;                          // scrolling the log
-    if (e.target.dataset && e.target.dataset.name && "Enter ".includes(e.key)) return;  // the button does it
-    e.preventDefault();
-    if (e.repeat && keys[e.key][0] !== "move") return;
-    press(...keys[e.key]);
+  knob.addEventListener("pointerup", () => {
+    if (from === null) return;
+    clearTimeout(timer);
+    if (!dragged) push(true);
+    push(false); from = null;
   });
+  knob.addEventListener("click", e => { if (!e.detail) { push(true); push(false); } });      // from a screen reader
+  $("screen").addEventListener("pointerdown", e => { if (!e.button) { e.target.setPointerCapture(e.pointerId); push(true); } });
+  $("screen").addEventListener("pointerup", () => push(false));
+  device.addEventListener("contextmenu", e => e.preventDefault());                          // a long touch is a hold
+  const letGo = () => { clearTimeout(timer); from = null; push(false); };
+  for (const lost of ["blur", "pagehide", "pointercancel"]) window.addEventListener(lost, letGo);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
+
+  for (const b of document.querySelectorAll("[data-name]")) b.addEventListener("click", () => press(b.dataset.name));
+  for (const b of document.querySelectorAll("[data-steps]")) b.addEventListener("click", () => turnBy(Number(b.dataset.steps)));
+
+  const turns = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }, names = { Escape: "back", h: "home", H: "home" };
+  const isPress = e => (e.key === " " || e.key === "Enter") && !e.target.closest(".buttons");
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isPress(e)) { e.preventDefault(); if (!e.repeat) push(true); }
+    else if (turns[e.key] && e.target !== log) { e.preventDefault(); turnBy(turns[e.key]); }      // in the log they scroll
+    else if (names[e.key] && !e.repeat) { e.preventDefault(); press(names[e.key]); }
+  });
+  document.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { if (isPress(e)) e.preventDefault(); push(false); } });
 
   const events = new EventSource("/events");
   events.addEventListener("frame", e => show(JSON.parse(e.data)));

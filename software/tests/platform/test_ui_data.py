@@ -117,7 +117,14 @@ def test_menu_opened_from_a_menu(d):
 
 def test_other_inputs_are_left_to_the_app(d):
     d.ui.menu("Pick", ["One"], d.answers.append)
-    assert not d.ui.input("double", 1) and d.ui.open
+    assert not d.ui.input("something", 1) and d.ui.open
+
+
+def test_quick_clicks_are_clicks_in_an_open_screen(d):
+    d.ui.message("One", lambda: d.ui.message("Two", lambda: d.answers.append("both read")))
+    assert d.ui.input("double", 1) and d.answers == ["both read"]
+    d.ui.message("One")
+    assert d.ui.input("triple", 1) and not d.ui.open        # the clicks left over do nothing
 
 
 def test_back_closes_what_is_open(d):
@@ -216,3 +223,34 @@ app.run()
         r.core.launch("test.demo")
         r.until(r.said(f"start {i}"))
     assert json.loads((tmp_path / "data" / "test.demo" / "starts.json").read_text()) == 2
+
+
+# -- typing --------------------------------------------------------------------------------------
+
+def test_ask_text(d):
+    d.ui.ask_text("Your name", d.answers.append)
+    assert d.shows("Your name") or d.picture()
+    d.select(), d.move(1), d.select()               # b
+    d.move(-1), d.select()                          # Done
+    assert d.answers == ["b"] and not d.ui.open
+
+
+def test_ask_text_starts_with_a_text_and_has_a_limit(d):
+    d.ui.ask_text("Name", d.answers.append, start="abc", limit=3)
+    d.select(), d.select()                          # no room for another one
+    d.move(-1), d.select()
+    assert d.answers == ["abc"]
+
+
+def test_ask_text_left_with_back(d):
+    d.ui.ask_text("Name", d.answers.append, start="a")
+    d.ui.input("back", 1)
+    assert d.ui.open and d.answers == []
+    d.ui.input("back", 1)
+    assert not d.ui.open and d.answers == [None]
+
+
+def test_ask_text_may_open_the_next_screen(d):
+    d.ui.ask_text("Name", lambda t: d.ui.message("Hello"))
+    d.move(-1), d.select()
+    assert d.ui.open and d.shows("Hello")

@@ -11,7 +11,7 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core.controls import Input
+from ..core.controls import Input, KnobControls
 from ..core.core import Core
 from ..core.runner import ProcessRunner
 from ..manifest import Manifest, ManifestError, load_manifest
@@ -21,10 +21,10 @@ LOOK_S = 1.0        # how often the app folders are looked at for changes
 
 
 class SimControls:
-    """Presses from the web page."""
+    """The knob on the web page, timed by the same code as the real one. Named inputs can be pushed too."""
 
     def __init__(self):
-        self.multi = False
+        self._knob = KnobControls(start_pressed=False, now=time.monotonic())
         self.on_push: Callable[[], None] = lambda: None
         self._waiting: list[Input] = []
         self._lock = threading.Lock()
@@ -35,19 +35,38 @@ class SimControls:
             self._waiting.append(event)
         self.on_push()
 
+    def knob(self, what: str, value: int | bool):
+        """("pressed", True or False) or ("steps", number). May be called from any thread."""
+        with self._lock:
+            if what == "pressed":
+                self._knob.button(value, at=time.monotonic())
+            else:
+                self._knob.turned(value)
+        self.on_push()
+
+    @property
+    def multi(self) -> bool:
+        return self._knob.multi
+
+    @multi.setter
+    def multi(self, on: bool):
+        self._knob.multi = on
+
     def filenos(self) -> list[int]:
         return []
 
     def poll(self, now: float) -> list[Input]:
         with self._lock:
             out, self._waiting = self._waiting, []
-        return out
+            return out + self._knob.poll(now)
 
     def next_wakeup(self, now: float) -> float | None:
-        return None
+        with self._lock:
+            return self._knob.next_wakeup(now)
 
     def held(self, now: float) -> float:
-        return 0.0
+        with self._lock:
+            return self._knob.held(now)
 
 
 def _state(folder: Path) -> dict:
@@ -103,7 +122,7 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
     logging.basicConfig(level=logging.INFO, format="shuffy: %(message)s", stream=sys.stderr)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # so that the app is stopped too
     controls = SimControls()
-    server = SimServer(controls.push, port)
+    server = SimServer(controls.push, port, knob=controls.knob)
 
     def line(text: str):
         print(text, flush=True)
