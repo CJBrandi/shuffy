@@ -27,7 +27,8 @@ def emu(tmp_path):
 
 
 def test_a_session(emu, tmp_path):
-    assert "music play" in emu("do", "on,", "wait,", "status")      # the firmware of this repository, without asking
+    emu("boot", "player")       # the firmware of this repository, without asking for it
+    assert "music play" in emu("do", "on,", "wait,", "status")
     before = int(emu("status").rsplit(" at ")[1])
     emu("do", "turn 10, wait")
     assert int(emu("status").rsplit(" at ")[1]) > before

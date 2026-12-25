@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from shuffy_emulator import reader
+from shuffy_emulator import paths, reader
 from test_device import SOFTWARE, emu, log, until  # noqa: F401
 
 # the branch of this repository may not have it yet: SHUFFY_OS names another software/ folder
@@ -140,13 +140,13 @@ def test_a_frozen_app_can_be_switched_off(shuffy):
 
 
 @needs_os
-def test_a_crash_starts_it_again(shuffy, tmp_path):
+def test_a_crash_starts_it_again(shuffy):
     shuffy.ask("on")
     until(lambda: "Aclicks" in text(shuffy))
     if sys.platform == "win32":
         pytest.skip("no kill there")
     found = subprocess.run(["pgrep", "-f", "start.py shuffy.core"], capture_output=True, text=True).stdout.split()
-    ours = [int(p) for p in found if str(tmp_path) in subprocess.run(["lsof", "-a", "-p", p, "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout]
+    ours = [int(p) for p in found if str(paths.HOME) in subprocess.run(["lsof", "-a", "-p", p, "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout]
     assert len(ours) == 1
     os.kill(ours[0], signal.SIGKILL)
     until(lambda: shuffy.ask("status")["starts"] == 2 and "Aclicks" in text(shuffy))

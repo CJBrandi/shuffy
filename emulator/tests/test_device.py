@@ -1,8 +1,10 @@
 """Today's real firmware, and small bad ones, in a real device process."""
 
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -15,12 +17,14 @@ SOFTWARE = Path(__file__).resolve().parents[2] / "software"
 
 
 @pytest.fixture(params=["plain", "layer"] if sys.platform != "win32" else ["layer"])
-def emu(tmp_path, monkeypatch, request):
-    monkeypatch.setenv("SHUFFY_EMU_HOME", str(tmp_path / "home"))
+def emu(monkeypatch, request):
+    # not in tmp_path: a Mac allows 103 letters for the path of a socket, and that one is long
+    home = Path(tempfile.mkdtemp(prefix="emu")).resolve()
+    monkeypatch.setenv("SHUFFY_EMU_HOME", str(home))
     if request.param == "layer":
         monkeypatch.setenv("SHUFFY_EMU_LAYER", "1")
-    for name, value in {"HOME": tmp_path / "home", "FIRMWARE": tmp_path / "home/firmware", "CARD": tmp_path / "home/card",
-                        "DEVICE": tmp_path / "home/device.json", "LOG": tmp_path / "home/log.txt"}.items():
+    for name, value in {"HOME": home, "FIRMWARE": home / "firmware", "CARD": home / "card",
+                        "DEVICE": home / "device.json", "LOG": home / "log.txt"}.items():
         monkeypatch.setattr(paths, name, value)
     client.start()
     c = client.Client()
@@ -29,6 +33,7 @@ def emu(tmp_path, monkeypatch, request):
     c.ask("stop")
     c.close()
     until(lambda: not paths.DEVICE.exists())
+    shutil.rmtree(home, ignore_errors=True)
 
 
 def until(condition, seconds=20.0):
@@ -44,10 +49,9 @@ def log(c):
 
 
 def bad(tmp_path, code, unit=""):
-    """Today's firmware with another program in it."""
-    import shutil
+    """Today's firmware with another program in it, and no Shuffy OS to start instead."""
     folder = tmp_path / "bad"
-    shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests"))
+    shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests", "core"))
     (folder / "shuffy" / "app.py").write_text(code)
     if unit:
         file = folder / firmware.UNIT
@@ -67,6 +71,7 @@ def alive(pid):
 
 def test_todays_player_from_power_on_to_power_off(emu):
     emu.ask("load", source=str(SOFTWARE))
+    emu.ask("boot", player=True)
     assert emu.ask("status")["state"] == "off" and emu.picture()[1] == DARK
     emu.ask("on")
     until(lambda: emu.ask("status")["music"] == "play")
