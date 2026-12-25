@@ -9,8 +9,9 @@ Failure rules, the same as in shuffy.app:
     systemd starts it again.
   - GPIO24 (LATCH) is not touched here at all. The systemd shutdown hook drives it low.
 
-There are no real services for music, volume and radios yet, so Music and Settings open
-but cannot do anything here.
+Music and volume are real (shuffy/services). They need etc/asound-os.conf and etc/mpd-os.conf in
+place of today's two files; without them there is no sound at all, never a loud one. Wi-Fi,
+Bluetooth and the device's settings are not there yet: Settings says so.
 
 Apps run as ordinary processes of the same user, which is root in shuffy.service. There is
 no sandbox yet: only start apps you trust.
@@ -30,6 +31,7 @@ from pathlib import Path
 
 from .. import hw, sdnotify
 from ..installer import Installer
+from ..services import real_services
 from ..store import Store, find_apps
 from .app_service import AppService
 from .command import CommandServer, command_path
@@ -130,7 +132,7 @@ def main(argv: list[str] | None = None):
     runner = ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line))
     with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps, store), poweroff=poweroff,
-                    runner=runner, socket_path=Path(folder) / "app.sock", services=[app_service],
+                    runner=runner, socket_path=Path(folder) / "app.sock", services=[app_service, *real_services()],
                     own=lambda app: app.folder.resolve().parent == args.apps.resolve(),     # its place, not its id
                     boot=Settings(args.data / "device").start_app)
         commands = CommandServer(command_path(args.data), core, runner, lambda: find_apps(args.apps, store))

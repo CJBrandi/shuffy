@@ -176,7 +176,7 @@ class Person:
         """This service stops working while the app is open."""
         self._whole.setdefault(name, self.services[name].state)
         self.services[name].state = self._no_answer
-        self.r.core._send({"type": "event", "name": name, "error": "No answer from inside"})   # what the core tells then
+        self.services[name].changed()
 
     def mend(self):
         for name, state in self._whole.items():

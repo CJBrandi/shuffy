@@ -1,16 +1,26 @@
 """Minimal MPD client over TCP (protocol: https://mpd.readthedocs.io/en/latest/protocol.html).
 
-Only what the player needs: shuffle everything, play/pause, next, volume, current title.
-MPD scales the samples itself (mixer_type "software"): the DAC has no volume control.
+For today's player (shuffy.app): shuffle everything, play/pause, next, volume, current title.
+There MPD scales the samples itself (mixer_type "software"): the DAC has no volume control.
+For Shuffy OS (services/music.py): the parts below "Shuffy OS". There ALSA does the volume.
 """
 
+import re
 import socket
 
 from . import config
 
 
+NOT_FOUND = 50          # MPD's number for "no such song or playlist"
+
+
 class MPDError(RuntimeError):
-    pass
+    """`code` and `at` (which command of a list) if MPD refused something, else None."""
+
+    def __init__(self, text: str):
+        super().__init__(text)
+        refused = re.match(r"ACK \[(\d+)@(\d+)\]", text)
+        self.code, self.at = (int(refused[1]), int(refused[2])) if refused else (None, None)
 
 
 def quote(value: str) -> str:
@@ -35,8 +45,10 @@ class MPDClient:
             raise MPDError(f"unexpected greeting: {greeting!r}")
 
     def close(self):
+        """Also ends a wait_for_change() of another thread."""
         try:
             self._sock.sendall(b"close\n")
+            self._sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
         self._sock.close()
@@ -102,3 +114,73 @@ class MPDClient:
         if "file" in info:
             return info["file"].rsplit("/", 1)[-1]
         return ""
+
+    # -- Shuffy OS -------------------------------------------------------------------------
+    def status(self) -> dict[str, str]:
+        return parse_pairs(self.command("status"))
+
+    def current(self) -> dict[str, str]:
+        return parse_pairs(self.command("currentsong"))
+
+    def library(self) -> list[dict[str, str]]:
+        """Every song with its tags."""
+        songs: list[dict[str, str]] = []
+        song: dict[str, str] | None = None
+        for line in self.command("listallinfo"):
+            key, _, value = line.partition(": ")
+            if key == "file":
+                song = {}
+                songs.append(song)
+            elif key in ("directory", "playlist"):
+                song = None
+            if song is not None:
+                song.setdefault(key, value)
+        return songs
+
+    def playlists(self) -> dict[str, list[str]]:
+        """Name -> files, also those that are not there."""
+        out = {}
+        for line in self.command("listplaylists"):
+            if line.startswith("playlist: "):
+                name = line.removeprefix("playlist: ")
+                try:
+                    out[name] = [f.removeprefix("file: ") for f in self.command(f"listplaylist {quote(name)}") if f.startswith("file: ")]
+                except MPDError as exc:
+                    if exc.code is None:
+                        raise       # the connection. Otherwise this one cannot be read: do without it
+        return out
+
+    def load(self, files: list[str]) -> set[str]:
+        """Put these in place of what was there. Returns those that MPD does not have."""
+        self.command("clear")
+        missing, first = set(), 0
+        while first < len(files):
+            part = files[first:first + 500]
+            try:
+                self.command_list([f"add {quote(f)}" for f in part])
+                first += len(part)
+            except MPDError as exc:
+                if exc.code != NOT_FOUND:
+                    raise
+                missing.add(part[exc.at])       # MPD has carried out what came before it
+                first += exc.at + 1
+        return missing
+
+    def output(self, name: str):
+        """Only this one. Does nothing if MPD has no output of that name."""
+        found, number = {}, ""
+        for line in self.command("outputs"):
+            key, _, value = line.partition(": ")
+            if key == "outputid":
+                number = value
+            elif key == "outputname":
+                found[value] = number
+        if name in found:
+            self.command(f"enableoutput {found[name]}")
+            for other in found.keys() - {name}:
+                self.command(f"disableoutput {found[other]}")
+
+    def wait_for_change(self, *what: str) -> set[str]:
+        """Waits as long as it takes. Changes since the last call, or since connecting, count too."""
+        self._sock.settimeout(None)
+        return {line.removeprefix("changed: ") for line in self.command("idle " + " ".join(what))}
