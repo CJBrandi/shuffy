@@ -15,10 +15,10 @@ Status: **waiting for the owner's review. Nothing built.**
 **This is the first of two parts.** The second gets its own plan: sounds of apps, shared files and `pick_file`, Bluetooth for apps, Nearby, Drop, keyboards and gamepads.
 
 ## Decided here, for the owner to correct
-1. **Volume limit for Bluetooth:** the same as on the jack, 9 dB below full, as a named constant of its own. Every new connection starts at 20 %, or lower if it was lower before, never louder. Headphones have an amplifier and volume buttons of their own, so shuffy cannot promise a safe loudness there. The docs say so and do not call it protection.
-2. **Over Bluetooth only one program plays at a time.** While music plays there, sounds of other apps are not heard. Mixing them needs a full sound server, which costs memory and computing time all the time.
+1. **Volume limit for Bluetooth:** the same as on the jack, 9 dB below full, as a named constant of its own. It starts at 20 % after every start of shuffy. The same headphones coming back keep their value; different ones start at 20 %, or lower if it was lower, so a loud setting for quiet headphones never reaches louder ones. Headphones have an amplifier and volume buttons of their own, so shuffy cannot promise a safe loudness there. The docs say so and do not call it protection.
+2. **Over Bluetooth only one program plays at a time.** While music plays there, sounds of other apps are not heard. If another app has the headphones when music should start, `play` fails with `Another app is using the headphones`. Mixing them needs a full sound server, which costs memory and computing time all the time.
 3. **MPD starts when music is first needed and then stays.** The design said it also stops again. When paused it only waits, and starting it again would make the first click slow.
-4. **Playlists** are `.m3u` files in `/srv/music/playlists`, with paths relative to `/srv/music`.
+4. **Playlists** are `.m3u` files in `/srv/music/playlists`, with paths relative to `/srv/music`. Entries whose file is missing are left out, and the name is shown without `.m3u`.
 5. **Today's player keeps working.** The new sound settings are separate files. Step 4 installs them together with the switch to Shuffy OS, because the old player would have no volume control with them.
 6. **No system updates from the screen.** "Check for update" says how to do it until step 4.
 
@@ -90,7 +90,7 @@ def test_only_this_file_imports_jeepney()
 - [ ] **Step 5:** Commit `feat: talk to Linux services over D-Bus`. Tell the emulator chat.
 
 ### Task 2: Volume
-**Interfaces, produces:** `VolumeService(run=subprocess.run)`, `name = "volume"`, call `change {steps}`, state `{percent, output}`; `prepare(output) -> None` (creates the control, sets it, reads it back; `ServiceError("No sound: the volume cannot be set")`); `use(output)`. ALSA devices `shuffy` and `shuffy_bluetooth`; controls `Shuffy Playback Volume` and `Shuffy Bluetooth Playback Volume`, 0 to 255, -60 to -9 dB, 0 is silence.
+**Interfaces, produces:** `VolumeService(run=subprocess.run)`, `name = "volume"`, call `change {steps}`, state `{percent, output}`; `prepare(output) -> None` (creates the control, sets it, reads it back; `ServiceError("No sound: the volume cannot be set")`); `use(output, device=None)`, where `device` tells headphones apart. ALSA devices `shuffy` and `shuffy_bluetooth`; controls `Shuffy Playback Volume` and `Shuffy Bluetooth Playback Volume`, 0 to 255, -60 to -9 dB, 0 is silence.
 - Curve: the one MPD uses today. `a(p) = (e^(0.75p/25) - 1) / (e^4 - 1)`, in dB; -9.0 dB at 100 %, -31.3 at 30 %, at the bottom not below step 1 unless 0 %.
 
 - [ ] **Step 1:** Prepare the second Linux disk; check the three kernel modules.
@@ -100,7 +100,8 @@ def test_curve()                            # 0 -> 0; 2 -> at least 1; 30 -> -31
 def test_silent_sample_before_volume_before_music()     # order of the commands
 def test_failed_or_wrong_read_back_means_no_sound()
 def test_outputs_keep_their_own_percent()   # 30 / 20, as in the pretend service
-def test_new_connection_is_never_louder()   # was 60 -> 20; was 10 -> 10
+def test_same_headphones_keep_their_percent()           # 60, gone, back -> 60
+def test_other_headphones_are_never_louder()            # was 60 -> 20; was 10 -> 10
 def test_real_alsa_is_never_above_the_limit()           # Linux: record from snd-aloop: 100 % is -9.0 dB +-0.3, 0 % is zero
 def test_two_programs_at_once_stay_below_the_limit()    # Linux, on the jack
 ```
@@ -123,6 +124,8 @@ def test_mpd_comes_back_with_an_empty_queue()           # loaded is False
 def test_song_removed_while_the_list_is_open()          # "That song is gone"
 def test_10000_songs_in_time()              # list and letters from memory under 50 ms on the Mac
 def test_odd_names()                        # quotes, backslash, line break in a tag, other scripts
+def test_playlist_with_missing_files()
+def test_headphones_used_by_another_app()   # play fails with the sentence, playing is False
 def test_real_mpd()                         # Linux: play, next, pause, playlist, new file is found
 ```
 - [ ] **Step 2:** They fail. **Step 3:** Implement. **Step 4:** All pass everywhere.
