@@ -168,10 +168,11 @@ class App:
 
         self.request(do, args, answered, refused)
 
-    def watch(self, service: str, changed: Callable[[dict], None]):
-        """changed(state) is called soon, and again whenever something about this service changes."""
+    def watch(self, service: str, changed: Callable[[dict], None], failed: Callable[[str], None] | None = None):
+        """changed(state) is called soon, and again whenever something about this service changes.
+        failed(error): there is no answer now. changed() may still follow, once the service works again."""
         self._watchers.setdefault(service, []).append(changed)
-        self.request(f"{service}.watch", done=changed)
+        self.request(f"{service}.watch", done=changed, failed=failed)
 
     def run(self):
         """Start. Returns when the app has ended."""

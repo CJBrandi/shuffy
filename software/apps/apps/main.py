@@ -238,13 +238,14 @@ def installed_page(item, at, row=0):
     ui.menu(item["name"], ["Look for an update", "About", "Remove"], lambda n: (look, about, remove)[n](), row, left)
 
 
-app.watch("apps", changed)
+app.watch("apps", changed, lambda error: ui.message(error, app.quit))
 
 
 @app.on_draw
 def draw(screen):           # only for a moment
     screen.text(0, 0, "Apps")
     screen.line(0, 11, screen.WIDTH - 1, 11)
+    screen.text(0, 24, WAIT)
 
 
 app.run()

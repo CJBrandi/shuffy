@@ -13,6 +13,8 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    # A try on another branch that fails must not send an e-mail. The job itself still shows red there: look at the jobs, not the run
+    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

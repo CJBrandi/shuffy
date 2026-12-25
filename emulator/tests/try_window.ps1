@@ -37,6 +37,8 @@ function Check($name) {
     Write-Host "$name dial at $($k.X),$($k.Y) is $($c.R),$($c.G),$($c.B)"
     if ([Math]::Abs($c.R - 239) + [Math]::Abs($c.G - 106) + [Math]::Abs($c.B - 31) -gt 40) { throw "$name does not show the dial" }
 }
+& $emu boot player      # it shows by its volume and its pause that the mouse reached the dial
+& $emu stop
 Start-Process "$app/shuffy emulator.exe"
 Start-Sleep 12
 try {

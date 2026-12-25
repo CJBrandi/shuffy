@@ -44,7 +44,10 @@ class WifiPage:
     def _search(self):
         def found(networks):
             self.networks = networks
-            self._list()
+            if networks:
+                self._list()
+            else:
+                self.app.ui.message("No networks found.", self._list)
         self.app.ask("Searching...", "wifi.scan", {}, found, self.left)
 
     def _list(self, at: int = 0):
