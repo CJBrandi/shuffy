@@ -36,6 +36,7 @@ class Manifest:
     requires: tuple[str, ...]
     folder: Path
     icon: str | None = None     # a picture, 24x24
+    packages: Path | None = None    # Python packages of an installed app. Only the store sets it
 
 
 def _text(data: dict, field: str) -> str:
