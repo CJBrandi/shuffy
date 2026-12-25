@@ -106,6 +106,11 @@ class MusicService(Service):
         with self._lock:
             self._mpd = mpd
             self._song = None
+            if mpd.status().get("state") == "play":     # from before shuffy was started again
+                try:
+                    self._prepare()
+                except ServiceError:
+                    mpd.command("pause 1")      # nobody knows how loud it is
             mpd.output(self._volume.state()["output"])      # MPD remembers the last one, which may be gone
             self._read_library()
             self._look()
