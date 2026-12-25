@@ -1,0 +1,112 @@
+"""The volume of everything that sounds, set in ALSA (etc/asound-os.conf).
+
+Each output has its own control and its own percent. The control reaches from silence to the
+output's limit, so nothing that plays through it can be louder, whatever program it is.
+
+ALSA makes a control when its device is opened for the first time, AT ITS MAXIMUM. So nothing
+may sound before prepare(): it plays one silent sample, sets the volume and reads it back.
+"""
+
+import math
+import os
+import re
+import subprocess
+import threading
+
+from .. import config
+from ..core.services import Call, Service, ServiceError, arg
+
+CARD = "sndrpihifiberry"
+DEVICES = {"wired": "shuffy", "bluetooth": "shuffy_bluetooth"}
+CONTROLS = {"wired": "Shuffy Playback Volume", "bluetooth": "Shuffy Bluetooth Playback Volume"}
+STEPS = 255             # of a control; 0 is silence
+FLOOR_DB = -60.0        # step 1 is just above this
+# What 100 % means, below full. The wired one is calculated in docs/DESIGN.md. For Bluetooth it cannot be
+# calculated, because headphones have an amplifier of their own: a cautious choice, no proven protection for ears.
+LIMIT_DB = {"wired": -9.0, "bluetooth": -9.0}
+START = {"wired": config.VOLUME_START, "bluetooth": 20}
+NO_SOUND = "No sound: the volume cannot be set"
+
+
+def level(percent: int, output: str) -> int:
+    """Percent on the screen to a step of the control. The curve is the one MPD had with its limit of 75."""
+    if percent <= 0:
+        return 0
+    db = LIMIT_DB[output] + 20 * math.log10((math.exp(0.03 * percent) - 1) / (math.exp(3) - 1))
+    return max(1, min(STEPS, round(STEPS * (db - FLOOR_DB) / (LIMIT_DB[output] - FLOOR_DB))))
+
+
+class VolumeService(Service):
+    name, permission = "volume", "music"
+
+    def __init__(self, run=subprocess.run):
+        super().__init__()
+        self._run = run
+        self._lock = threading.RLock()      # music and Bluetooth prepare it from their own threads
+        self._percent = dict(START)
+        self._output = "wired"
+        self._ready: set[str] = set()       # outputs whose control has the right value
+        self._headphones: str | None = None     # those the Bluetooth percent was meant for
+        self.calls = {"change": Call(self._change)}
+
+    def _program(self, *args: str, data: bytes | None = None) -> str:
+        try:
+            done = self._run(args, input=data, capture_output=True, text=data is None, timeout=5,
+                             env={**os.environ, "LC_ALL": "C"})
+        except (OSError, subprocess.SubprocessError):
+            raise ServiceError(NO_SOUND) from None
+        if done.returncode:
+            raise ServiceError(NO_SOUND)
+        return done.stdout
+
+    def _set(self, output: str, percent: int):
+        control, value = f"name='{CONTROLS[output]}'", level(percent, output)
+        try:
+            self._program("amixer", "-q", "-c", CARD, "cset", control, str(value))
+            said = re.search(r": values=([\d,]+)", self._program("amixer", "-c", CARD, "cget", control))
+            if not said or set(said[1].split(",")) != {str(value)}:
+                raise ServiceError(NO_SOUND)
+        except ServiceError:
+            self._ready.discard(output)
+            raise
+
+    def prepare(self, output: str):
+        """Before anything sounds there. ServiceError: then nothing may play."""
+        with self._lock:
+            self._prepare(output, self._percent[output])
+
+    def _prepare(self, output: str, percent: int):
+        if output not in self._ready:
+            self._program("aplay", "-q", "-D", DEVICES[output], "-t", "raw", "-f", "S32_LE", "-r", "48000", "-c", "2", "-",
+                          data=bytes(8))
+            self._set(output, percent)
+            self._ready.add(output)
+
+    def use(self, output: str, headphones: str | None = None):
+        """The sound comes from there next. `headphones` tells them apart: a loud setting for quiet ones
+        must not reach louder ones."""
+        with self._lock:
+            percent = self._percent[output]
+            if output == "bluetooth":
+                if headphones != self._headphones:
+                    percent = min(percent, START[output])
+                self._ready.discard(output)     # the connection is a new one
+            self._prepare(output, percent)
+            if output == "bluetooth":
+                self._headphones = headphones
+            self._percent[output], self._output = percent, output
+        self.changed()
+
+    def _change(self, args: dict):
+        steps = arg(args, "steps", int)
+        with self._lock:
+            output = self._output
+            percent = max(0, min(100, self._percent[output] + steps * config.VOLUME_STEP))
+            if output in self._ready:
+                self._set(output, percent)
+            self._percent[output] = percent
+        self.changed()
+
+    def state(self) -> dict:
+        output = self._output
+        return {"percent": self._percent[output], "output": output}
