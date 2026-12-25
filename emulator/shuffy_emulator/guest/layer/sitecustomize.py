@@ -1,5 +1,6 @@
 """Loaded by every Python the firmware starts, itself and its apps.
 
+0. Programs of the Pi, such as amixer, are the emulator's. No internet and a full card, if asked for.
 1. MPD is at the emulator's port, not at 6600: a real MPD on this computer is left alone.
 2. The device's own folders, like /var/lib/shuffy, are on the emulated card and in its memory.
 3. A Mac allows 103 letters for the path of a Unix socket. On the real shuffy these paths are short,
@@ -34,7 +35,9 @@ if "SHUFFY_EMU_MPD" in os.environ:
 
 if "SHUFFY_EMU_CARD" in os.environ:
     import builtins
+    import io
     import pathlib
+    import shutil
 
     _HERE = {"/run/shuffy": os.path.join(os.environ["SHUFFY_EMU_RUN"], "shuffy"), "/opt/shuffy": os.environ["SHUFFY_EMU_ROOT"]}
     for _place in ("/etc/shuffy-device", "/etc/hostname", "/etc/os-release", "/etc/asound.conf", "/etc/mpd.conf",
@@ -59,8 +62,72 @@ if "SHUFFY_EMU_CARD" in os.environ:
     else:
         _parts = pathlib.Path._from_parts.__func__
         pathlib.Path._from_parts = classmethod(lambda cls, args: _parts(cls, _first(tuple(args))))
-    _open = builtins.open
-    builtins.open = lambda file, *args, **kwargs: _open(on_card(file), *args, **kwargs)
+    _open, _os_open, _mkdir = builtins.open, os.open, os.mkdir
+    _FULL = os.path.join(os.environ["SHUFFY_EMU_FLAGS"], "full")
+
+    def _room(path):
+        """`emu break card`: nothing new can be written to it."""
+        if isinstance(path, (str, os.PathLike)) and os.path.exists(_FULL) and os.path.abspath(path).startswith(os.environ["SHUFFY_EMU_CARD"]):
+            raise OSError(28, "No space left on device", os.fspath(path))
+
+    def _open_file(file, mode="r", *args, **kwargs):
+        file = on_card(file)
+        if set(mode) & set("wax+"):
+            _room(file)
+        return _open(file, mode, *args, **kwargs)
+
+    def _open_low(path, flags, *args, **kwargs):
+        if flags & os.O_CREAT:
+            _room(path)
+        return _os_open(path, flags, *args, **kwargs)
+
+    def _make_folder(path, *args, **kwargs):
+        if not os.path.isdir(path):
+            _room(path)
+        return _mkdir(path, *args, **kwargs)
+
+    def _disk_usage(path):
+        """A card of 32 GB with 4 GB of Linux on it, and what the emulator's one really holds."""
+        used = 4_000_000_000 + sum(os.path.getsize(os.path.join(place, f)) for place, _, files in os.walk(os.environ["SHUFFY_EMU_CARD"])
+                                   for f in files if os.path.isfile(os.path.join(place, f)))
+        total = 31_000_000_000
+        return shutil._ntuple_diskusage(total, *((total, 0) if os.path.exists(_FULL) else (used, total - used)))
+
+    builtins.open = io.open = _open_file
+    os.open, os.mkdir, shutil.disk_usage = _open_low, _make_folder, _disk_usage
+
+if "SHUFFY_EMU" in os.environ and hasattr(socket, "SCM_CREDS"):     # a Mac has it, Linux does not: D-Bus logs in without it
+    del socket.SCM_CREDS
+
+if "SHUFFY_EMU_FLAGS" in os.environ:
+    import subprocess
+
+    _OFFLINE = os.path.join(os.environ["SHUFFY_EMU_FLAGS"], "offline")
+    _LOCAL = ("127.", "localhost", "::1", "0.0.0.0")
+    _COMMAND = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "command.py")
+    COMMANDS = {"systemctl", "pinctrl", "raspi-gpio", "hostnamectl", "timedatectl", "nmcli", "bluetoothctl", "aplay", "amixer", "alsactl",
+                "reboot", "poweroff"}
+    _look_up = socket.getaddrinfo
+
+    def getaddrinfo(host, *args, **kwargs):
+        if host and not str(host).startswith(_LOCAL) and os.path.exists(_OFFLINE):
+            raise socket.gaierror(-3, "Temporary failure in name resolution")
+        return _look_up(host, *args, **kwargs)
+
+    class _Popen(subprocess.Popen):
+        """The Pi's own programs are the emulator's."""
+
+        def __init__(self, args, *rest, **options):
+            words = [args] if isinstance(args, (str, bytes, os.PathLike)) else list(args)
+            name = os.path.basename(os.fsdecode(words[0]))
+            if not options.get("shell") and name in COMMANDS:
+                args = [sys.executable, "-I", "-S", _COMMAND, name, *(os.fsdecode(w) for w in words[1:])]
+            elif os.path.exists(_OFFLINE) and "-I" in words:        # a Python that does not load this file, such as pip
+                options["env"] = {**(options.get("env") or os.environ), "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://127.0.0.1:9"}
+            super().__init__(args, *rest, **options)
+
+    socket.getaddrinfo = getaddrinfo
+    subprocess.Popen = _Popen
 
 _LAYER = sys.platform == "win32" or os.environ.get("SHUFFY_EMU_LAYER")
 if os.environ.get("SHUFFY_EMU") and not _LAYER:

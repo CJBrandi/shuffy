@@ -17,11 +17,13 @@ import sys
 import tempfile
 import time
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 
-from . import firmware, paths
+from . import firmware, music, paths, radios, sound
 from .board import BUTTON, LATCH, OLED_RESET, Board
-from .mpd import PretendMpd
+from .bus import Bus
+from .mpd import OS_OUTPUTS, PretendMpd, Settings
 from .oled import SH1106
 
 LATCH_S = 1.0           # from power to config.txt being applied ("a second or three" on the real one)
@@ -31,6 +33,8 @@ DETENT_S = 0.004        # between two detents of a fast turn
 FRAME_S = 0.02          # pictures are sent to windows at most this often
 LONELY_S = 30 * 60      # without any window or command for this long, the device ends itself
 GUEST = paths.PACKAGE / "guest"
+LAYER = paths.WINDOWS or bool(os.environ.get("SHUFFY_EMU_LAYER"))
+BREAKS = {**radios.BREAKS, **sound.BREAKS, "mpd": "MPD is not running", "card": "the card is full"}
 NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if paths.WINDOWS else {}
 
 
@@ -55,7 +59,7 @@ def kill_tree(pid: int):
             pass
 
 
-def guest(root: Path, port: int, token: str, mpd_port: int) -> tuple[str, dict[str, str]]:
+def guest(root: Path, port: int, token: str, mpd_port: int, bus: str) -> tuple[str, dict[str, str]]:
     """The Python and the environment for programs that run on the shuffy: its service, and what one types on it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SHUFFY_", "PYTHON", "MallocStack"))}
     places = [str(GUEST / "layer"), str(root)]
@@ -64,7 +68,8 @@ def guest(root: Path, port: int, token: str, mpd_port: int) -> tuple[str, dict[s
     program = getattr(sys, "_base_executable", sys.executable) if paths.WINDOWS else sys.executable
     env |= {"SHUFFY_EMU": f"{port}:{token}", "SHUFFY_EMU_MPD": str(mpd_port), "PYTHONUNBUFFERED": "1",
             "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(places), "SHUFFY_EMU_CARD": str(paths.CARD),
-            "SHUFFY_EMU_RUN": str(paths.RUN), "SHUFFY_EMU_ROOT": str(root)}
+            "SHUFFY_EMU_RUN": str(paths.RUN), "SHUFFY_EMU_ROOT": str(root), "SHUFFY_EMU_FLAGS": str(paths.FLAGS),
+            "DBUS_SYSTEM_BUS_ADDRESS": bus}
     for name in ("SHUFFY_EMU_LAYER", "SHUFFY_CATALOG"):     # another app list, to try one before it is online
         if os.environ.get(name):
             env[name] = os.environ[name]
@@ -74,9 +79,13 @@ def guest(root: Path, port: int, token: str, mpd_port: int) -> tuple[str, dict[s
 def prepare_card():
     """What the installer and Linux have made before the firmware starts."""
     shutil.rmtree(paths.RUN, ignore_errors=True)
-    for folder in (paths.RUN, *(paths.CARD / f for f in ("etc", "var/lib", "var/tmp", "srv/music", "boot/firmware"))):
+    music.fill(paths.CARD / "srv" / "music")
+    for folder in (paths.RUN, *(paths.CARD / f for f in ("etc", "var/lib", "var/tmp", "boot/firmware"))):
         folder.mkdir(parents=True, exist_ok=True)
     (paths.CARD / "etc" / "shuffy-device").touch()
+    (paths.CARD / "etc" / "os-release").write_text(
+        'PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nNAME="Debian GNU/Linux"\nVERSION_ID="12"\nVERSION="12 (bookworm)"\n'
+        'VERSION_CODENAME=bookworm\nID=debian\n', encoding="utf-8")
 
 
 class Device:
@@ -84,7 +93,16 @@ class Device:
         self.token = secrets.token_hex(16)
         self.board = Board(self._power, self.say)
         self.oled = SH1106()
-        self.mpd = PretendMpd()
+        self.broken: set[str] = set()       # what `emu break` has broken. Stays so until it is mended
+        self.bus = Bus(self.say)
+        self.radios = radios.Radios(self.bus, self.say, self.broken)
+        self.sound = sound.Sound(self.broken, lambda: self.radios.headphones() is not None)
+        self.radios.on_change = self._radios_changed
+        self.mpd = PretendMpd(say=self.say)
+        self.radios.on_headphones_gone = self.mpd.check_output
+        self.mpd.open = self.sound.open
+        self.mpd.loudness = self._loudness
+        self.bus_address = ""
         self.version = ""
         self.choice = False         # Shuffy OS and today's player are both in this firmware
         self.player = False         # start the player then
@@ -156,7 +174,9 @@ class Device:
             if self._life:
                 self._life.cancel()
             self._end_process_now()
-            self.mpd.reset()
+            self.mpd.stop(orderly=False)
+            self.radios.stop()
+            self.sound.reset()
             self.oled.reset()
             self._look()
             self._set_state("off")
@@ -187,6 +207,7 @@ class Device:
             else:
                 self.say("WARNING: config.txt does not set GPIO24: the power goes when you let go of the knob")
             await asyncio.sleep(BOOT_S)
+            await self._start_linux(root)
             await self._run_service(root)
             if self._goal:
                 await self._halt(root)
@@ -197,6 +218,74 @@ class Device:
         except Exception as exc:
             self.say(f"emulator: {type(exc).__name__}: {exc}")
             self._set_state("stopped")
+
+    def _settings(self, root: Path, name: str, older: str) -> Path:
+        """Shuffy OS has sound settings of its own, next to those of today's player."""
+        own = root / "etc" / name
+        return own if self._service.module == firmware.OS and own.is_file() else root / "etc" / older
+
+    async def _start_linux(self, root: Path):
+        self.sound.reset(self._settings(root, "asound-os.conf", "asound.conf"))
+        self.radios.start(paths.CARD)
+        self._radios_changed()
+        if self._service.wants_mpd and "mpd" not in self.broken:
+            await self._start_mpd(root)
+
+    async def _start_mpd(self, root: Path):
+        file = self._settings(root, "mpd-os.conf", "mpd.conf.shuffy")
+        settings = Settings.read(file.read_text(encoding="utf-8")) if file.is_file() else Settings([replace(o) for o in OS_OUTPUTS], "/srv/music/playlists")
+        await self.mpd.start(paths.CARD, settings)
+
+    def _loudness(self, device: str) -> str:
+        pcm = self.sound.pcms.get(device)
+        if pcm and pcm.control and pcm.control not in self.sound.levels:
+            return " (no volume set yet)"
+        level = self.sound.level(device)
+        return " in silence" if level is None else f" at {level:.1f} dB" if device in self.sound.pcms and self.sound.pcms[device].control else ""
+
+    def _radios_changed(self):
+        self._flag("offline", not self.radios.online())
+        self._notify()
+
+    def _flag(self, name: str, on: bool):
+        paths.FLAGS.mkdir(parents=True, exist_ok=True)
+        if on:
+            (paths.FLAGS / name).touch()
+        else:
+            (paths.FLAGS / name).unlink(missing_ok=True)
+
+    async def _break(self, what: str, broken: bool) -> str:
+        """Break something, or mend it. Returns its name."""
+        names = {**{n.casefold(): n for n in BREAKS}, **{x.name.casefold(): x.name for x in (*radios.NETWORKS, *radios.GADGETS) if x.name}}
+        key = what.strip().casefold()
+        if key not in names:
+            raise firmware.FirmwareError(f"{what!r} is not something to break. There is: {', '.join(names.values())}")
+        if (key in self.broken) != broken:
+            (self.broken.add if broken else self.broken.discard)(key)
+            self.say(f"--- {'broken' if broken else 'mended'}: {names[key]}")
+            if key == "card":
+                self._flag("full", broken)
+            elif key == "mpd" and self.state == "running":
+                if broken:
+                    self.mpd.stop()
+                elif self._service.wants_mpd:
+                    await self._start_mpd(paths.FIRMWARE / self.version)
+            elif key in sound.BREAKS or key == "busy":
+                self.mpd.check_output()
+            self.radios.changed(key, broken)
+        return names[key]
+
+    def world(self) -> dict:
+        r = self.radios
+        return {
+            "wifi": r.wifi_on, "network": r.network and r.network.name, "address": r.network and r.network.address, "online": r.online(),
+            "networks": [{"name": n.name, "strength": n.strength, "password": n.password, "kind": {0: "open", radios.EAP: "needs a user name"}.get(
+                n.rsn, "password"), "answers": n.answers, "there": n.name.casefold() not in self.broken} for n in radios.NETWORKS],
+            "bluetooth": [{"name": g.name, "paired": g.address in r.paired, "connected": g.address == r.connected, "answers": g.answers,
+                           "there": g.name.casefold() not in self.broken} for g in radios.GADGETS],
+            "host": r.hostname(), "levels": {c: v for c, v in self.sound.levels.items()}, "outputs": [
+                {"name": o.name, "on": o.on, "loudness": self._loudness(o.device).strip()} for o in self.mpd.settings.outputs],
+            "mpd": self.mpd.running, "broken": sorted(self.broken), "breaks": BREAKS, "card": str(paths.CARD)}
 
     async def _run_service(self, root: Path):
         s = self._service
@@ -215,7 +304,7 @@ class Device:
                 pass
 
     async def _run_once(self, root: Path, s: firmware.Service) -> int:
-        program, env = guest(root, self.port, self.token, self.mpd_port)
+        program, env = guest(root, self.port, self.token, self.mpd_port, self.bus_address)
         env |= s.environment
         if s.state:
             env["STATE_DIRECTORY"] = str(paths.CARD / "var" / "lib" / s.state)
@@ -272,6 +361,8 @@ class Device:
     async def _halt(self, root: Path):
         """systemd's last step: run the hook. Then nothing holds the power but the pins and the knob."""
         self._end_process_now()
+        self.mpd.stop()
+        self.radios.stop()
         self._set_state("halted")
         if self._goal == "reboot":
             self.say("--- reboot: GPIO24 falls")
@@ -346,7 +437,7 @@ class Device:
                 if message["notify"] in ("WATCHDOG=1", "READY=1"):
                     self._pinged = time.monotonic()
 
-    def _command(self, argv: list[str]) -> tuple[int, str]:
+    async def _command(self, argv: list[str], size: int) -> tuple[int, str]:
         """systemctl, pinctrl and the like. Returns exit code and text."""
         name, words = argv[0], argv[1:]
         verb = name if name in ("poweroff", "reboot") else next((w for w in words if not w.startswith("-")), "")
@@ -355,7 +446,17 @@ class Device:
                 self.say(f"--- {verb} asked for")
                 self._goal = verb
                 self._shutdown.set()
+            elif any(w in ("mpd", "mpd.service") for w in words):
+                return await self._mpd_service(verb)
             return 0, ""
+        if name == "aplay":
+            return self.sound.aplay(words, size)
+        if name == "amixer":
+            before = dict(self.sound.levels)
+            answer = self.sound.amixer(words)
+            if before != self.sound.levels:
+                self._notify()
+            return answer
         if name in ("pinctrl", "raspi-gpio"):
             words = [w for w in words if w != "set"]
             if words and words[0] == "24" and "op" in words:
@@ -364,11 +465,26 @@ class Device:
         self.say(f"(the emulator has no {name}: {' '.join(argv)})")
         return 1, f"{name}: not in the emulator\n"
 
+    async def _mpd_service(self, verb: str) -> tuple[int, str]:
+        if verb in ("is-active", "status"):
+            return (0, "active\n") if self.mpd.running else (3, "inactive\n")
+        if verb in ("stop", "restart"):
+            self.mpd.stop()
+        if verb in ("start", "restart"):
+            if "mpd" in self.broken:
+                return 1, "Job for mpd.service failed because the control process exited with error code.\n"
+            await self._start_mpd(paths.FIRMWARE / self.version)
+        return 0, ""
+
     # -- windows and commands --------------------------------------------------------------
     def status(self) -> dict:
         return {"state": self.state, "firmware": self.version, "battery": self.board.battery, "knob": self.board.knob,
                 "latch": self.board.latch, "starts": self.starts, "music": self.mpd.state, "song": self.mpd.title(),
-                "volume": self.mpd.volume, "pictures": self.pictures, "choice": self.choice, "player": self.player}
+                "volume": self.mpd.volume, "pictures": self.pictures, "choice": self.choice, "player": self.player,
+                "network": self.radios.network and self.radios.network.name, "headphones": next(
+                    (g.name for g in radios.GADGETS if g.address == self.radios.connected), None),
+                "sound": next((f"{o.name}{self._loudness(o.device)}" for o in self.mpd.settings.outputs if o.on), "no output"),
+                "mixer": self.mpd.has_volume(), "broken": sorted(self.broken)}
 
     def _knob(self, pressed: bool, by):
         if pressed == self.board.knob:
@@ -459,10 +575,14 @@ class Device:
         elif op == "stop":
             self.done.set()
         elif op == "command":
-            code, text = self._command([str(a) for a in m["argv"]])
+            code, text = await self._command([str(a) for a in m["argv"]], int(m.get("size", 0)))
             return {"code": code, "text": text}
         elif op == "guest_ports":
-            return {"port": self.port, "mpd": self.mpd_port}
+            return {"port": self.port, "mpd": self.mpd_port, "bus": self.bus_address}
+        elif op in ("break", "mend"):
+            return {"what": await self._break(str(m["what"]), op == "break")}
+        elif op == "world":
+            return self.world()
         else:
             raise ValueError(f"unknown op {op!r}")
         return {}
@@ -539,9 +659,13 @@ class Device:
         paths.HOME.mkdir(parents=True, exist_ok=True)
         self._file = open(paths.LOG, "w", encoding="utf-8")
         server = await asyncio.start_server(self.serve, "127.0.0.1", 0, limit=1 << 20)
-        music = await asyncio.start_server(self.mpd.serve, "127.0.0.1", 0)
         self.port = server.sockets[0].getsockname()[1]
-        self.mpd_port = music.sockets[0].getsockname()[1]
+        await self.mpd.reserve()
+        self.mpd.stop(orderly=False)
+        self.mpd_port = self.mpd.port
+        for flag in ("offline", "full"):
+            self._flag(flag, False)
+        bus = await self._open_bus()
         try:
             name = (paths.HOME / "current").read_text(encoding="utf-8")
             if name in firmware.versions():
@@ -563,7 +687,34 @@ class Device:
         lonely.cancel()
         self.board.set_battery(False)
         await asyncio.sleep(0.05)
+        bus.unlink(missing_ok=True)
         paths.DEVICE.unlink(missing_ok=True)
+
+    async def _open_bus(self) -> Path:
+        """The socket of the system bus. Short, because a Mac allows 103 letters, and only for this user."""
+        folder = Path(tempfile.gettempdir()) / f"shuffy-emu-{os.getuid() if hasattr(os, 'getuid') else 'bus'}"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        if hasattr(os, "getuid") and (folder.stat().st_uid != os.getuid() or folder.stat().st_mode & 0o77):
+            raise PermissionError(f"somebody else can open {folder}")
+        path = folder / f"bus-{os.getpid()}"
+        path.unlink(missing_ok=True)
+        if LAYER:       # as in guest/layer/unixlike.py: a file with a port and a secret
+            secret = secrets.token_bytes(16)
+
+            async def serve(reader, writer):
+                try:
+                    if (await reader.readexactly(20))[:16] == secret:
+                        return await self.bus.serve(reader, writer)
+                except (ConnectionError, asyncio.IncompleteReadError):
+                    pass
+                writer.close()
+            server = await asyncio.start_server(serve, "127.0.0.1", 0)
+            path.write_bytes(struct.pack("!H", server.sockets[0].getsockname()[1]) + secret)
+        else:
+            await asyncio.start_unix_server(self.bus.serve, str(path))
+        self.bus_address = "unix:path=" + "".join(c if c.isascii() and (c.isalnum() or c in "-_/.*") else "".join(
+            f"%{b:02x}" for b in c.encode()) for c in str(path))
+        return path
 
 
 def kill_group(pid: int):

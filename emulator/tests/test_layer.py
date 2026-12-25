@@ -75,6 +75,6 @@ def test_locks_links_and_folders(tmp_path):
     (tmp_path / "card" / "etc").mkdir(parents=True)
     (tmp_path / "card" / "etc" / "shuffy-device").write_text("yes")
     env = {**os.environ, "PYTHONPATH": str(LAYER), "SHUFFY_EMU": "1:x", "SHUFFY_EMU_LAYER": "1", "SHUFFY_EMU_CARD": str(tmp_path / "card"),
-           "SHUFFY_EMU_RUN": str(tmp_path / "run"), "SHUFFY_EMU_ROOT": str(tmp_path / "root")}
+           "SHUFFY_EMU_RUN": str(tmp_path / "run"), "SHUFFY_EMU_ROOT": str(tmp_path / "root"), "SHUFFY_EMU_FLAGS": str(tmp_path / "flags")}
     done = subprocess.run([sys.executable, "-c", LINUX, str(tmp_path)], env=env, capture_output=True, text=True, timeout=30)
     assert done.stdout == "fine\n", done.stderr

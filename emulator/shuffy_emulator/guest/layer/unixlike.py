@@ -146,6 +146,7 @@ if _WINDOWS:
             raise ProcessLookupError(3, "No such process")
 
     os.killpg = _killpg
+    os.getuid = os.geteuid = lambda: 0      # the service is root on the shuffy
     os.getpgid = lambda pid: pid        # the core only asks about programs it started itself
 
 # -- file locks, and links to folders ------------------------------------------------------
