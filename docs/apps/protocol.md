@@ -42,6 +42,7 @@ JSON is one UTF-8 object with a text `"type"`. A picture is always 1024 bytes: 1
 | `{"type": "input", "name": "move", "value": -2}` | An input. `move` counts steps, the others are 1: `select` (click), `back` (held for a moment), and with `multi` also `double` and `triple`. Ignore names you do not know |
 | `{"type": "reply", "id": 7, "ok": true, "result": ...}` | The answer to your request. If it did not work: `"ok": false` and `"error"` with a text for the user |
 | `{"type": "event", "name": "music", "value": {...}}` | Something you watch has changed |
+| `{"type": "event", "name": "music", "error": "Music is not available"}` | Something you watch does not work any more. Comes once. When it works again, there is an ordinary `event` |
 | `{"type": "close"}` | Your screen is gone. Save and end within 2 seconds. It can come right after `welcome` |
 
 Ignore message types you do not know: later versions may add some.
@@ -62,7 +63,7 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 | `wifi.scan` | The result is a list of `{"id", "name", "strength", "secure", "known", "connected", "supported"}` | `wifi` |
 | `wifi.join` | `id`, from the scan; `password`, or null. A wrong one gives the error `Wrong password`, word for word | `wifi` |
 
-`music.watch`, `volume.watch` and `wifi.watch` answer with the state now. After that, every change comes as an `event` with the new state.
+`music.watch`, `volume.watch` and `wifi.watch` answer with the state now. After that, every change comes as an `event` with the new state, or with an `error` if there is none, for example because the music program stopped.
 
 | State of | |
 |---|---|
