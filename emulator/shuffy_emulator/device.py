@@ -62,6 +62,8 @@ class Device:
         self.oled = SH1106()
         self.mpd = PretendMpd()
         self.version = ""
+        self.choice = False         # Shuffy OS and today's player are both in this firmware
+        self.player = False         # start the player then
         self.state = "off"          # off, starting, running, stopped (firmware ended), halted (Linux is down, power still on)
         self.log: deque[str] = deque(maxlen=1000)
         self.logged = 0
@@ -151,6 +153,9 @@ class Device:
             root = paths.FIRMWARE / self.version
             await asyncio.sleep(LATCH_S)
             self._service = firmware.read_service(root)
+            if self.choice and not self.player:
+                self.say(f"starting Shuffy OS ({firmware.OS}). On a real shuffy, shuffy.service still starts {self._service.module}")
+                self._service.module = firmware.OS
             self._pins = firmware.read_config((root / "config.txt").read_text(encoding="utf-8"))
             if self._pins.latch:
                 self.board.set_pin(LATCH, "out", 1, "config.txt")
@@ -192,7 +197,8 @@ class Device:
         program = getattr(sys, "_base_executable", sys.executable) if paths.WINDOWS else sys.executable
         env |= s.environment
         env |= {"SHUFFY_EMU": f"{self.port}:{self.token}", "SHUFFY_EMU_MPD": str(self.mpd_port), "PYTHONUNBUFFERED": "1",
-                "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(paths_), "SHUFFY_EMU_CARD": str(paths.CARD)}
+                "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(paths_), "SHUFFY_EMU_CARD": str(paths.CARD),
+                "STATE_DIRECTORY": str(paths.CARD)}
         if os.environ.get("SHUFFY_EMU_LAYER"):
             env["SHUFFY_EMU_LAYER"] = "1"
         paths.CARD.mkdir(parents=True, exist_ok=True)
@@ -344,7 +350,7 @@ class Device:
     def status(self) -> dict:
         return {"state": self.state, "firmware": self.version, "battery": self.board.battery, "knob": self.board.knob,
                 "latch": self.board.latch, "starts": self.starts, "music": self.mpd.state, "song": self.mpd.title(),
-                "volume": self.mpd.volume, "pictures": self.pictures}
+                "volume": self.mpd.volume, "pictures": self.pictures, "choice": self.choice, "player": self.player}
 
     def _knob(self, pressed: bool, by):
         if pressed == self.board.knob:
@@ -373,6 +379,7 @@ class Device:
         was_on = self.board.powered
         self.board.set_battery(False)
         self.version = name
+        self.choice = firmware.has_choice(paths.FIRMWARE / name)
         (paths.HOME / "current").write_text(name, encoding="utf-8")
         self.say(f"--- firmware {name}")
         self.board.set_battery(True)
@@ -417,6 +424,12 @@ class Device:
             name = firmware.find(str(m["name"]))
             await self.use(name)
             return {"firmware": name}
+        elif op == "boot":
+            if not self.choice:
+                raise firmware.FirmwareError("this firmware has only one program to start")
+            self.player = bool(m["player"])
+            (paths.HOME / "player").write_text(str(int(self.player)), encoding="utf-8")
+            await self.use(self.version)
         elif op == "remove":
             name = firmware.find(str(m["name"]))
             if name == self.version:
@@ -511,7 +524,9 @@ class Device:
         self.mpd_port = music.sockets[0].getsockname()[1]
         try:
             name = (paths.HOME / "current").read_text(encoding="utf-8")
-            self.version = name if name in firmware.versions() else ""
+            if name in firmware.versions():
+                self.version, self.choice = name, firmware.has_choice(paths.FIRMWARE / name)
+            self.player = (paths.HOME / "player").read_text(encoding="utf-8") == "1"
         except OSError:
             pass
         new = paths.DEVICE.with_suffix(f".{os.getpid()}")

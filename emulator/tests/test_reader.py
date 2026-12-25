@@ -54,6 +54,7 @@ def test_png_is_the_picture():
 @pytest.mark.parametrize("words,steps", [
     (["on,", "turn", "-2,", "wait", "Wi-Fi, home,", "see"], [["on"], ["turn", "-2"], ["wait", "Wi-Fi, home"], ["see"]]),
     (['on, turn 3, wait "a, b", see'], [["on"], ["turn", "3"], ["wait", "a, b"], ["see"]]),
+    (["on,", 'wait "Wi-Fi, home" 15,', "see"], [["on"], ["wait", "Wi-Fi, home", "15"], ["see"]]),
     (["click"], [["click"]]), ([], []), ([","], [])])
 def test_split(words, steps):
     assert split(words) == steps

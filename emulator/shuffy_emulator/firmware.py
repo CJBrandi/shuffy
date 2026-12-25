@@ -77,6 +77,14 @@ def read_service(root: Path) -> Service:
                    _seconds(values.get("TimeoutStopSec", "15")), environment)
 
 
+OS = "shuffy.core"          # Shuffy OS. Its firmware may still name today's player in shuffy.service
+
+
+def has_choice(root: Path) -> bool:
+    """Shuffy OS is in this firmware, but shuffy.service starts something else."""
+    return (root / "shuffy" / "core" / "__main__.py").is_file() and read_service(root).module != OS
+
+
 def read_config(text: str) -> Pins:
     pins, applies = Pins(), True
     for line in text.splitlines():

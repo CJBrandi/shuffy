@@ -9,6 +9,7 @@ from . import client, paths, reader
 
 HELP = """emu                       open the window
 emu load <folder|zip|git:ref>   install firmware and start it   (no argument: the same source again)
+emu boot os|player        start Shuffy OS (as long as the firmware has it) or today's player
 emu use <version> | versions | remove <version>
 emu do <step>, <step>, ...      steps in one go, then the screen as text. Stops at the first failure (exit 1)
 emu <step>                      a single step
@@ -38,13 +39,22 @@ class Usage(Exception):
     pass
 
 
+def _words(text: str) -> list[str]:
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=",")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        return list(lexer)
+    except ValueError:
+        raise Usage(f"a quote is missing in {text!r}") from None
+
+
 def split(words: list[str]) -> list[list[str]]:
     """Steps are separated by commas at the end of a word."""
     if len(words) == 1:
-        lexer = shlex.shlex(words[0], posix=True, punctuation_chars=",")
-        lexer.whitespace_split = True
-        lexer.commenters = ""
-        words = list(lexer)
+        words = _words(words[0])
+    else:       # quotes the shell has left, as in: emu do on, 'wait "Wi-Fi"'
+        words = [w for word in words for w in (_words(word) if '"' in word else [word])]
     steps: list[list[str]] = [[]]
     for word in words:
         ends = word.endswith(",")
@@ -84,9 +94,12 @@ class Session:
             raise
 
     def do_on(self):
-        if self.c.ask("status")["state"] != "off":
+        if self.c.ask("status")["state"] == "running":
             return
         self.c.ask("on")
+        self.first_picture()
+
+    def first_picture(self):
         number, picture, _ = self.c.picture()
         end = time.monotonic() + 15
         while not any(picture):
@@ -211,7 +224,8 @@ def run(argv: list[str]) -> int:
         with client.Client() as c:
             _load(c, rest)
             s = Session(c)
-            s.do_on()
+            c.ask("on")
+            s.first_picture()
             s.do_see()
         return 0
     c, _ = ready()
@@ -221,6 +235,14 @@ def run(argv: list[str]) -> int:
         if word == "versions":
             v = c.ask("versions")
             print("\n".join(("* " if name == v["current"] else "  ") + name for name in v["versions"]))
+        elif word == "boot":
+            if rest not in (["os"], ["player"]):
+                raise Usage("emu boot os, or emu boot player")
+            c.ask("boot", player=rest == ["player"])
+            s = Session(c)
+            c.ask("on")
+            s.first_picture()
+            s.do_see()
         elif word in ("use", "remove"):
             if len(rest) != 1:
                 raise Usage(f"emu {word} <version>")

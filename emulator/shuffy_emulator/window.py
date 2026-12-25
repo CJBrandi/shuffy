@@ -289,6 +289,10 @@ class Window:
                              lambda: self.commands.send("battery", there=not battery))
         there = self._button("Load firmware…", there, y, self._choose)
         there = self._button("Load again", there, y, self._again) if st.get("firmware") else there
+        if st.get("choice"):
+            player = st.get("player")
+            there = self._button("Start Shuffy OS" if player else "Start old player", there, y,
+                                 lambda: self.slow.send("boot", player=not player))
         says = {"off": "Off. Hold the dial for 1 second to switch on" if battery else "Off, no battery",
                 "starting": "Starting", "running": "On", "stopped": "On, but the firmware has ended",
                 "halted": "Shut down. Let go of the dial"}.get(state, state)

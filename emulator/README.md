@@ -38,7 +38,7 @@ emu log 20
 - Two at once: give each its own `SHUFFY_EMU_HOME`. Without use for 30 minutes it ends itself.
 
 ## Firmware
-A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. The program that is started is the one its `shuffy.service` names. Each version is kept; data that apps save is shared by all of them, like on one SD card. Firmware can find that folder in `SHUFFY_EMU_CARD`.
+A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, also while `shuffy.service` still names the old player; `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; data that apps save is shared by all of them, like on one SD card. Firmware can find that folder in `SHUFFY_EMU_CARD`.
 
 ## Like the real one
 - The display gets the real bytes and is mounted upside down, as on board rev 0.6: the wrong driver or rotation shows.
