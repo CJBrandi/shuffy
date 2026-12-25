@@ -113,7 +113,7 @@ def test_crash_goes_home_with_a_notice(rig, tmp_path):
     r.core.launch("test.demo")
     r.until(lambda: r.core.front is None)
     assert r.core.menu.notice == "Demo stopped"
-    assert "RuntimeError: broken app" in r.runner.log()
+    r.until(r.said("RuntimeError: broken app"))
 
 
 def test_normal_end_has_no_notice(rig, tmp_path):

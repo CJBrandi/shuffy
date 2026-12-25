@@ -1,11 +1,14 @@
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from helpers import write_app
 
 from shuffy.sdk.screen import Screen
+
+SOFTWARE = Path(__file__).resolve().parents[2]
 
 COUNTER = """
 from shuffy import App
@@ -96,10 +99,11 @@ def test_tick_rate(rig, tmp_path):
 import time
 from shuffy import App
 app = App()
-n, passed, first = 0, 0, time.monotonic()
+n, passed, first = 0, 0, None
 @app.on_tick(fps=30)
 def tick(dt):
-    global n, passed
+    global n, passed, first
+    first = first or time.monotonic()
     n += 1; passed += dt
     if time.monotonic() - first >= 1.0:
         print("ticks", n, "passed", round(passed, 1)); app.quit()
@@ -107,7 +111,7 @@ def tick(dt):
 def draw(screen): screen.pixel(n, 0)
 app.run()
 """)
-    r.until(lambda: r.core.front is None)
+    r.until(lambda: any(l.startswith("ticks") for l in r.runner.log()))
     n, passed = re.search(r"ticks (\d+) passed ([\d.]+)", "\n".join(r.runner.log())).groups()
     assert 20 <= int(n) <= 35 and 0.8 <= float(passed) <= 1.2
 
@@ -166,8 +170,8 @@ app.run()
 """)
     r.until(lambda: r.core.front is None)
     assert r.core.menu.notice == "Demo stopped"
-    log = "\n".join(r.runner.log())
-    assert "ValueError: no such place" in log and "in slow" in log
+    r.until(r.said("ValueError: no such place"))
+    assert "in slow" in "\n".join(r.runner.log())
 
 
 def test_quit_runs_on_close(rig, tmp_path):
@@ -201,7 +205,7 @@ def test_permissions_are_known(rig, tmp_path):
 def test_started_without_shuffy_says_what_to_do(tmp_path):
     m = write_app(tmp_path / "app", COUNTER)
     p = subprocess.run([sys.executable, m.folder / "main.py"], capture_output=True, text=True,
-                       env={"PATH": "/usr/bin"})
+                       env={"PATH": "/usr/bin", "PYTHONPATH": str(SOFTWARE)})
     assert p.returncode == 1 and p.stderr.strip() == "Start this app with: shuffy sim <folder>"
 
 
