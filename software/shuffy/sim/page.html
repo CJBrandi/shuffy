@@ -10,9 +10,9 @@
   * { box-sizing: border-box; }
   body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
   main { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
-  #device { display: flex; align-items: center; gap: 4%; padding: 5% 5%; background: var(--box); border: 1px solid var(--edge); border-radius: 22px; touch-action: none; }
-  canvas { flex: 1; min-width: 0; aspect-ratio: 2; background: #05070a; border-radius: 6px; image-rendering: pixelated; cursor: pointer; }
-  #knob { flex: 0 0 24%; aspect-ratio: 1; border: 0; border-radius: 50%; background: var(--knob); cursor: ns-resize; position: relative; transition: transform .08s; }
+  #device { display: flex; align-items: center; gap: 4%; padding: 5% 5%; background: var(--box); border: 1px solid var(--edge); border-radius: 22px; }
+  canvas { flex: 1; min-width: 0; aspect-ratio: 2; background: #05070a; border-radius: 6px; image-rendering: pixelated; }
+  #knob { flex: 0 0 24%; aspect-ratio: 1; border: 0; border-radius: 50%; background: var(--knob); cursor: pointer; touch-action: none; position: relative; transition: transform .08s; }
   #knob.down { filter: brightness(.8); scale: .95; }
   #knob::after { content: ""; position: absolute; left: 47%; top: 8%; width: 6%; height: 26%; border-radius: 9px; background: #fff; }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -30,16 +30,14 @@
 <main>
   <div id="device">
     <canvas id="screen" width="128" height="64" aria-label="shuffy's screen"></canvas>
-    <button id="knob" aria-label="Knob: scroll or drag to turn, press or hold"></button>
+    <button id="knob" aria-label="Knob: scroll to turn, click or hold to press"></button>
   </div>
   <div class="buttons">
-    <button data-steps="-1" aria-label="Turn left">◀ Turn</button>
-    <button data-steps="1" aria-label="Turn right">Turn ▶</button>
     <button data-name="back">Back</button>
     <button data-name="home">Menu</button>
     <button data-name="power_off">Power off</button>
   </div>
-  <p>Turn: scroll over shuffy, drag the knob, or <kbd>←</kbd> <kbd>→</kbd>. Press: click the knob, or <kbd>Space</kbd>.</p>
+  <p>With the mouse over the knob: scroll to turn it, click to press it. <kbd>Space</kbd> presses it too.</p>
   <p>Hold the press as on a real shuffy: a moment for back, 3 seconds for the menu, 10 seconds to power off. <kbd>Esc</kbd> is back and <kbd>H</kbd> the menu without holding.</p>
   <p id="lost" hidden>The simulator has stopped. Start it again and this page will continue.</p>
   <h2>What the app prints</h2>
@@ -58,7 +56,7 @@
     }
     pen.putImageData(picture, 0, 0);
   }
-  const device = $("device"), knob = $("knob");
+  const knob = $("knob");
 
   // one request at a time, so that everything arrives in order and quick turns are added up
   const waiting = [];
@@ -91,47 +89,27 @@
     send("/knob", { pressed });
   }
 
-  device.addEventListener("wheel", e => {
+  knob.addEventListener("wheel", e => {
     e.preventDefault();
     const d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
     turn(e.deltaMode ? d * 30 : d, 30);
   }, { passive: false });
 
-  // on the knob a drag turns and anything else presses, so the press waits a moment to see which it is
-  let from = null, dragged = false, timer = 0;
-  knob.addEventListener("pointerdown", e => {
-    if (e.button) return;
-    from = e.clientY; dragged = false; steps = 0; knob.setPointerCapture(e.pointerId);
-    timer = setTimeout(() => push(true), 250);
-  });
-  knob.addEventListener("pointermove", e => {
-    if (from === null || down || (!dragged && Math.abs(from - e.clientY) < 6)) return;
-    clearTimeout(timer);
-    dragged = true; turn(from - e.clientY, 12); from = e.clientY;
-  });
-  knob.addEventListener("pointerup", () => {
-    if (from === null) return;
-    clearTimeout(timer);
-    if (!dragged) push(true);
-    push(false); from = null;
-  });
+  knob.addEventListener("pointerdown", e => { if (!e.button) { knob.setPointerCapture(e.pointerId); push(true); } });
+  knob.addEventListener("pointerup", () => push(false));
   knob.addEventListener("click", e => { if (!e.detail) { push(true); push(false); } });      // from a screen reader
-  $("screen").addEventListener("pointerdown", e => { if (!e.button) { e.target.setPointerCapture(e.pointerId); push(true); } });
-  $("screen").addEventListener("pointerup", () => push(false));
-  device.addEventListener("contextmenu", e => e.preventDefault());                          // a long touch is a hold
-  const letGo = () => { clearTimeout(timer); from = null; push(false); };
+  knob.addEventListener("contextmenu", e => e.preventDefault());                          // a long touch is a hold
+  const letGo = () => push(false);
   for (const lost of ["blur", "pagehide", "pointercancel"]) window.addEventListener(lost, letGo);
   document.addEventListener("visibilitychange", () => { if (document.hidden) letGo(); });
 
   for (const b of document.querySelectorAll("[data-name]")) b.addEventListener("click", () => press(b.dataset.name));
-  for (const b of document.querySelectorAll("[data-steps]")) b.addEventListener("click", () => turnBy(Number(b.dataset.steps)));
 
-  const turns = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }, names = { Escape: "back", h: "home", H: "home" };
+  const names = { Escape: "back", h: "home", H: "home" };
   const isPress = e => (e.key === " " || e.key === "Enter") && !e.target.closest(".buttons");
   document.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (isPress(e)) { e.preventDefault(); if (!e.repeat) push(true); }
-    else if (turns[e.key] && e.target !== log) { e.preventDefault(); turnBy(turns[e.key]); }      // in the log they scroll
     else if (names[e.key] && !e.repeat) { e.preventDefault(); press(names[e.key]); }
   });
   document.addEventListener("keyup", e => { if (e.key === " " || e.key === "Enter") { if (isPress(e)) e.preventDefault(); push(false); } });
