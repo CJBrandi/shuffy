@@ -12,7 +12,7 @@ import socket
 import struct
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from ..manifest import API, Manifest
@@ -20,6 +20,7 @@ from ..sdk.screen import Screen
 from .controls import HOME_S, SYSTEM, Controls, Input
 from .menu import Menu, countdown, menu_order, message, splash
 from .protocol import Decoder, ProtocolError, encode_json
+from .services import WRONG, Service, ServiceError, Services
 
 log = logging.getLogger("shuffy")
 
@@ -27,6 +28,7 @@ CLOSE_S = 2.0               # time an app has to end after "close"
 HELLO_S = 10.0              # time an app has to connect and say hello
 MAX_WAITING = 256 * 1024    # bytes an app may leave unread before it counts as frozen
 SPLASH_S = 1.5              # shortest time the splash is shown
+MAX_OPEN = 8                # requests of an app that are not answered yet
 LINE = 21                   # letters on one line of the screen
 
 
@@ -40,8 +42,11 @@ def peer_pid(connection: socket.socket) -> int:
 class Core:
     def __init__(self, *, show: Callable[[bytes], None], controls: Controls, runner, apps: list[Manifest],
                  socket_path: Path, poweroff: Callable[[], None], clock=time.monotonic,
-                 boot: str | None = None, splash_s: float = SPLASH_S):
-        """`boot`: id of the app to open after the splash. Without it, or if it is not installed: the menu."""
+                 boot: str | None = None, splash_s: float = SPLASH_S, services: Iterable[Service] = (),
+                 own: Callable[[Manifest], bool] = lambda app: False):
+        """`boot`: id of the app to open after the splash. Without it, or if it is not installed: the menu.
+        `own`: is this one of shuffy's own apps, which may do more? An app's id or shuffy.toml proves nothing.
+        """
         self._show_frame = show
         self.controls = controls
         self.runner = runner
@@ -66,6 +71,9 @@ class Core:
         self._decoder = Decoder()
         self._out = bytearray()
         self._move = 0                          # steps not sent yet, added up
+        self._open = 0                          # requests not answered yet
+        self._watching: set[str] = set()        # services whose changes the app wants to hear
+        self._own = own
 
         self._selector = selectors.DefaultSelector()
         self._wake_r, self._wake_w = os.pipe()
@@ -80,6 +88,7 @@ class Core:
         for source in (self._wake_r, self._listener, *controls.filenos()):
             self._selector.register(source, selectors.EVENT_READ)
         runner.on_exit = self.wake
+        self._services = Services(services, self.wake)
 
         self.menu = Menu(self.apps)
         if splash_s > 0:
@@ -114,6 +123,7 @@ class Core:
                 self._input(event)
         if not self.controls.held(self.clock()):
             self._power_armed = False
+        self._pass_answers()
         self._check_app()
         if self._splash_until is not None and self.clock() >= self._splash_until:
             self._end_splash()
@@ -139,6 +149,7 @@ class Core:
 
     def _release(self):
         self._forget_app()
+        self._services.close(CLOSE_S)
         for source in (self._listener, self._selector):
             source.close()
         os.close(self._wake_r)
@@ -248,6 +259,7 @@ class Core:
             self._start(app)
         if self._powering_off and not self._closing and not self.off:
             self.off = True
+            self._services.close(CLOSE_S)      # above all, the music stops before the power goes
             self.poweroff()
 
     # -- inputs ------------------------------------------------------------------
@@ -319,7 +331,8 @@ class Core:
             self._connection.close()
             self._connection = None
         self._out.clear()
-        self._move = 0
+        self._move = self._open = 0
+        self._watching = set()
 
     def _read(self):
         try:
@@ -369,8 +382,52 @@ class Core:
         elif item["type"] == "quit":
             if self.front is not None:
                 self.go_home()
+        elif item["type"] == "request":
+            self._request(item)
         else:
             raise ProtocolError(f"unknown message {item['type']!r}")
+
+    def _request(self, item: dict):
+        number, do, args = item.get("id"), item.get("do"), item.get("args", {})
+        if type(number) is not int or not isinstance(do, str) or not isinstance(args, dict):
+            raise ProtocolError("a request needs a whole number as id, a text as do, and an object as args")
+        app = self.front
+        if app is None:
+            return      # it is ending
+        try:
+            if self._open >= MAX_OPEN:
+                raise ServiceError("shuffy is busy")
+            self._services.request((self._connection, number), do, args, app.permissions, self._own(app))
+        except ServiceError as exc:
+            self._send({"type": "reply", "id": number, "ok": False, "error": str(exc)})
+            return
+        self._open += 1
+        if do.endswith(".watch"):
+            self._watching.add(do.removesuffix(".watch"))
+
+    def _pass_answers(self):
+        for answer in self._services.answers():
+            if answer.asked is None:
+                if answer.service in self._watching:
+                    self._send_result({"type": "event", "name": answer.service, "value": answer.value}, None)
+                continue
+            connection, number = answer.asked
+            if connection is not self._connection:
+                continue        # that app is gone
+            self._open -= 1
+            head = {"type": "reply", "id": number, "ok": answer.ok}
+            self._send_result({**head, "result" if answer.ok else "error": answer.value},
+                              {**head, "ok": False, "error": WRONG})
+
+    def _send_result(self, message: dict, instead: dict | None):
+        """A service may have answered with something that is no JSON or too long."""
+        try:
+            encode_json(message)
+        except (ValueError, TypeError, RecursionError) as exc:
+            log.warning("an answer cannot be sent: %s", type(exc).__name__)
+            message = instead
+        if message:
+            self._send(message)
 
     def _send(self, msg: dict):
         if self._connection is None:

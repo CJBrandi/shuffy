@@ -193,6 +193,22 @@ def draw(screen):
 app.run()
 ```
 
+## Music, volume and Wi-Fi
+
+shuffy does the work and the answer comes later, so your app never stands still. `done(result)` gets the answer. `failed(text)` is called if it did not work; without it the text is shown on the screen. The app needs the permission `music` or `wifi` in its `shuffy.toml`.
+
+| | |
+|---|---|
+| `app.music.toggle()`, `.next()`, `.previous()` | Pause or play, next song, previous song |
+| `app.music.play(what, id=None, at=0, shuffle=False)` | `what` is `"songs"`, `"artist"` or `"playlist"`, the last two with an `id` from `list` |
+| `app.music.list(what, id, first, done)` | `what` may also be `"artists"` and `"playlists"`. `done` gets the `total` and 50 `items` from `first` on |
+| `app.music.letters(what, done)` | First letters of all songs or artists, with how many there are and where they start |
+| `app.volume.change(steps)` | Louder or quieter, 2 % a step |
+| `app.wifi.scan(done)`, `app.wifi.join(id, password, done)` | Networks around you, and connecting to one |
+| `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"` |
+
+The fields of the answers are in [protocol.md](protocol.md#requests).
+
 ## Your tile in the menu
 
 Without a picture the menu shows the first letter of the name. For a picture, put a PNG of exactly 24x24 pixels in the app's folder and add this to `shuffy.toml`. Light pixels are lit, dark and see-through ones are not:
