@@ -210,7 +210,7 @@ def test_volume_is_ready_before_the_first_play(real):
     w.do("play", what="songs")
     assert w.card.controls == {CONTROLS["wired"]: level(30, "wired")}
     w.do("toggle")
-    w.card.broken = "aplay"
+    w.card.broken = "amixer"
     w.volume._ready.clear()
     for call, args in (("toggle", {}), ("next", {}), ("play", {"what": "songs"})):
         with pytest.raises(ServiceError, match="No sound"):
@@ -271,6 +271,25 @@ def test_a_song_that_mpd_plays_already(real):
     assert title(w) == "Song 4" and w.state()["loaded"] and not w.state()["playing"]
     w.do("previous")
     assert title(w) == "Song 3" and w.state()["playing"]
+
+
+def test_mpd_plays_already_and_the_dial_works(real):
+    """shuffy crashed and was started again. The volume is what the screen says, and it can be turned down."""
+    w = real()
+    w.mpd.queue = ["3.mp3", "4.mp3"]
+    w.mpd._go(0)
+    w.card.controls[CONTROLS["wired"]] = level(90, "wired")
+    assert w.state()["playing"]
+    assert w.card.controls == {CONTROLS["wired"]: level(30, "wired")}
+    w.volume.calls["change"].run({"steps": -5})
+    assert w.card.controls == {CONTROLS["wired"]: level(20, "wired")}
+
+
+def test_mpd_plays_already_but_the_volume_cannot_be_set(real):
+    w = real()
+    w.mpd.queue, w.card.broken = ["3.mp3"], "amixer"
+    w.mpd._go(0)
+    assert not w.state()["playing"] and w.mpd.state == "pause"
 
 
 def test_song_removed_while_the_list_is_open(real):
