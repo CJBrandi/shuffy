@@ -9,6 +9,9 @@ with fake parts and a simple model of the board. Expect to fix some things.
 the shuffy board. Later its own power port must never be used again, and without
 this software shuffy switches off as soon as you let go of the knob.
 
+**Want to write an app or a game?** You do not need a shuffy: [docs/apps/README.md](../docs/apps/README.md). The new core and
+its simulator run on a computer only so far; the steps below still install the music player.
+
 ## 1. Prepare the SD card
 
 Use Raspberry Pi Imager on your computer.
@@ -227,8 +230,16 @@ Changing it can cut the power at once.
 
 ## Running the tests
 
-On your computer, in this folder, with `pytest` installed:
+On your computer, in this folder:
 
 ```
-python3 -m pytest
+python3 -m venv .venv
+```
+
+```
+.venv/bin/pip install -e ".[dev]"
+```
+
+```
+.venv/bin/python -m pytest -n 6
 ```

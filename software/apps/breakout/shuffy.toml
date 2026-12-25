@@ -1,0 +1,6 @@
+id = "shuffy.breakout"
+name = "Breakout"
+version = "1.0.0"
+api = 1
+run = "main.py"
+permissions = []
