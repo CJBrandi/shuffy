@@ -26,7 +26,7 @@ Make an app and try it:
 .venv/bin/shuffy sim my-game
 ```
 
-A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the menu, as on the device. A bigger example is [Breakout](../../software/apps/breakout).
+A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the menu, as on the device, and `shuffy sim` alone opens shuffy's own apps. A bigger example is [Breakout](../../software/apps/breakout).
 
 ## The smallest app
 
@@ -208,6 +208,8 @@ shuffy does the work and the answer comes later, so your app never stands still.
 | `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"` |
 
 The fields of the answers are in [protocol.md](protocol.md#requests).
+
+**In the simulator all of this is pretend.** You hear nothing. There are 120 songs and three playlists. The networks are `Home` (password `shuffy123`), `Cafe` (open), `School` (a kind shuffy cannot join) and `Far Away` (never answers). Searching and connecting take a moment, as they would on the device.
 
 ## Your tile in the menu
 

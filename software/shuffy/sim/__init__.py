@@ -15,11 +15,19 @@ from pathlib import Path
 from ..core.controls import Input, KnobControls
 from ..core.core import Core
 from ..core.runner import ProcessRunner
+from ..core.settings import Settings
 from ..manifest import Manifest, ManifestError, load_manifest
+from .pretend import pretend_services
 from .server import SimServer
 
+APPS = Path(__file__).resolve().parents[2] / "apps"     # shuffy's own apps, in this repository
 LOOK_S = 1.0        # how often the app folders are looked at for changes
 WATCHED = {".py", ".toml", ".png", ".jpg", ".jpeg", ".gif", ".bmp"}     # and programs
+
+
+def is_own(app: Manifest) -> bool:
+    """Its place decides, not its id: anybody can write any id."""
+    return app.folder.resolve().parent == APPS
 
 
 class SimControls:
@@ -134,12 +142,15 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
         print(text, flush=True)
         server.log(text)
 
-    runner = ProcessRunner(Path.home() / ".cache" / "shuffy-sim", on_line=line)
+    saved = Path.home() / ".cache" / "shuffy-sim"
+    runner = ProcessRunner(saved, on_line=line)
+    settings = Settings(saved / "device")       # no app can have this folder: their ids have a dot
     short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))    # Mac allows only 104 bytes for a socket path
     core = None
     try:
         core = Core(show=server.show, controls=controls, runner=runner, apps=apps, socket_path=short / "app.sock",
-                    poweroff=lambda: line("shuffy is off"), boot=apps[0].id if len(apps) == 1 else "shuffy.music")
+                    poweroff=lambda: line("shuffy is off"), boot=apps[0].id if len(apps) == 1 else settings.start_app,
+                    services=pretend_services(settings, apps), own=is_own)
         controls.on_push = core.wake
         watcher = _Watcher([a.folder for a in apps], core.wake)
         watcher.start()

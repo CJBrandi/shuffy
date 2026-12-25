@@ -130,3 +130,13 @@ class Services:
         until = time.monotonic() + seconds
         for t in threads:
             t.join(max(0.0, until - time.monotonic()))
+
+
+def arg(args: dict, name: str, kind: type, default=...):
+    """One argument of a request, checked: an app may send anything."""
+    value = args.get(name, default)
+    if value is default and default is not ...:
+        return value
+    if type(value) is not kind:
+        raise ServiceError("shuffy cannot do that")
+    return value
