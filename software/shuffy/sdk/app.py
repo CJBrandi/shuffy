@@ -52,7 +52,7 @@ class App:
         self._number = 0
         self._asked: dict[int, tuple] = {}              # number -> (done, failed)
         self._to_ask: collections.deque[dict] = collections.deque()
-        self._watchers: dict[str, list[Callable[[dict], None]]] = {}
+        self._watchers: dict[str, list[tuple]] = {}     # service -> [(changed, failed)]
         self._multi = False         # what shuffy was told last
         self._ended = False
         self._quit = False
@@ -170,8 +170,9 @@ class App:
 
     def watch(self, service: str, changed: Callable[[dict], None], failed: Callable[[str], None] | None = None):
         """changed(state) is called soon, and again whenever something about this service changes.
-        failed(error): there is no answer now. changed() may still follow, once the service works again."""
-        self._watchers.setdefault(service, []).append(changed)
+        failed(error): it does not work now, or has stopped working. changed() follows once it works again.
+        Without failed, only the first answer is shown if it is an error."""
+        self._watchers.setdefault(service, []).append((changed, failed))
         self.request(f"{service}.watch", done=changed, failed=failed)
 
     def run(self):
@@ -267,8 +268,11 @@ class App:
                 failed(message["error"])
             self._dirty = True
         elif message["type"] == "event":
-            for changed in self._watchers.get(message["name"], ()):
-                changed(message["value"])
+            for changed, failed in self._watchers.get(message["name"], ()):
+                if "error" not in message:
+                    changed(message["value"])
+                elif failed:
+                    failed(message["error"])
             self._dirty = True
         elif message["type"] == "input":
             name, value = message["name"], message["value"]

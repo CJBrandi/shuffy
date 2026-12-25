@@ -146,6 +146,7 @@ app.run()
 | `app.ui.busy(text, left=None)` | For something that takes a while. Call `close()` on what it returns. `left()` is called if the user does not want to wait |
 | `app.ui.confirm(question, answered)` | `answered(True)` for yes. Starts on No |
 | `app.ui.message(text, done=None)` | Wraps long lines and scrolls |
+| `app.ui.clear()` | Takes all open screens away, for example when a service has stopped working |
 | `app.ui.ask_text(title, entered, start="", limit=63)` | Typing with the knob. `entered(text)`, or `entered(None)` if the user left |
 
 While one is open, your own functions get no `move`, `select` or `back`. Back closes it; for a question that means no, for a menu that nothing is chosen. While typing, back goes from the characters to the groups, then deletes, and leaves when the text is empty.
@@ -208,7 +209,7 @@ shuffy does the work and the answer comes later, so your app never stands still.
 | `app.music.letters(what, done)` | First letters of all songs or artists, with how many there are and where they start |
 | `app.volume.change(steps)` | Louder or quieter, 2 % a step |
 | `app.wifi.scan(done)`, `app.wifi.join(id, password, done)` | Networks around you, and connecting to one |
-| `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"`. With a third function, `failed(error)`, you decide what happens if there is no answer; otherwise the error is shown |
+| `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"`. A third function, `failed(error)`, is called if it does not work or stops working. Without it, an error is only shown if the first answer is one |
 
 `app.request(do, args, done, failed)` sends any request from [protocol.md](protocol.md#requests), and `app.ask(text, do, args, done, left)` also shows `text` until the answer comes. If the user does not want to wait, `left()` is called and `done` never is.
 
