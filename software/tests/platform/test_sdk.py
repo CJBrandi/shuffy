@@ -214,6 +214,33 @@ def test_import_shuffy_does_not_load_pillow():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
+def test_on_close_runs_when_shuffy_is_gone(rig, tmp_path):
+    r = start(rig, tmp_path, COUNTER.replace("app.run()", "@app.on_close\ndef bye(): print('bye')\napp.run()"))
+    r.until(lambda: r.shown[-1] == text_frame(0))
+    r.core._disconnect()
+    r.until(r.said("shuffy is gone"))
+    assert r.runner.log().count("bye") == 1 and "Traceback" not in "\n".join(r.runner.log())
+
+
+def test_on_close_runs_when_shuffy_goes_while_drawing(rig, tmp_path):
+    r = start(rig, tmp_path, """
+import time
+from shuffy import App
+app = App()
+@app.on_tick(fps=1000)
+def tick(dt): pass
+@app.on_draw
+def draw(screen): print("draw"); time.sleep(0.2)
+@app.on_close
+def bye(): print("bye")
+app.run()
+""")
+    r.until(lambda: r.runner.log().count("draw") >= 2)
+    r.core._disconnect()
+    r.until(r.said("shuffy is gone"))
+    assert r.runner.log().count("bye") == 1 and "Traceback" not in "\n".join(r.runner.log())
+
+
 # -- back, double and triple clicks ----------------------------------------------------------
 
 def test_back_ends_a_simple_app(rig, tmp_path):

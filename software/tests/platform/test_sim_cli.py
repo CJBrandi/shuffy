@@ -184,6 +184,8 @@ class Sim:
 
     def __init__(self, tmp_path, *folders):
         self.port = free_port()
+        if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:   # tests started with & ignore Ctrl+C, and so would this
+            signal.signal(signal.SIGINT, signal.default_int_handler)
         self.process = subprocess.Popen(
             [sys.executable, "-m", "shuffy.cli", "sim", *map(str, folders), "--no-browser", "--port", str(self.port)],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={**os.environ, "HOME": str(tmp_path / "home")})
@@ -204,7 +206,11 @@ class Sim:
 
     def stop(self):
         self.process.send_signal(signal.SIGINT)
-        return self.process.wait(5)
+        try:
+            return self.process.wait(5)
+        except subprocess.TimeoutExpired:
+            self.process.terminate()
+            raise
 
 
 APP = """
@@ -261,6 +267,31 @@ def test_power_ends_the_simulator(tmp_path):
     sim.wait_for("version one")
     sim.press("power_off")
     assert sim.process.wait(5) == 0
+
+
+def test_ctrl_c_lets_the_app_save(tmp_path):
+    main(["new", str(tmp_path / "x")])
+    sim = Sim(tmp_path, tmp_path / "x")
+    e = Events(sim.port)
+    loading = e.frame()
+    while (drawn := e.frame()) == loading:
+        pass
+    sim.press("move")
+    while e.frame() == drawn:
+        pass
+    e.close()
+    assert sim.stop() == 0
+    assert (tmp_path / "home" / ".cache" / "shuffy-sim" / "com.example.x" / "count.json").read_text() == "1"
+    assert "gone" not in "".join(sim.lines)
+
+
+def test_app_that_writes_into_its_own_folder_is_not_restarted(tmp_path):
+    write_app(tmp_path / "app", "import time\nopen('log.txt', 'a').write(str(time.time()))\nopen('out.json', 'a').write('1')\n" + APP)
+    sim = Sim(tmp_path, tmp_path / "app")
+    sim.wait_for("version one")
+    time.sleep(2.5)
+    assert sim.stop() == 0
+    assert "".join(sim.lines).count("version one") == 1
 
 
 # -- the knob ------------------------------------------------------------------------------------

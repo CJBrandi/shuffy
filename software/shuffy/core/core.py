@@ -60,6 +60,7 @@ class Core:
 
         self._deadline: float | None = None     # when the app process must have said hello, or ended
         self._closing = False                   # an app without the screen is still ending
+        self._next: Manifest | None = None      # starts as soon as that one has ended
         self._greeted = False
         self._connection: socket.socket | None = None
         self._decoder = Decoder()
@@ -126,12 +127,28 @@ class Core:
             pass    # full: it is awake already. Closed: nobody is asleep
 
     def close(self):
+        """Shut down without switching shuffy off. The app gets its moment to save."""
+        self._powering_off = self.off = True    # no more inputs or starts, and no poweroff()
+        self._next = None
+        self._leave()
+        try:
+            while self._closing:
+                self.step()
+        finally:
+            self._release()
+
+    def _release(self):
         self._forget_app()
         for source in (self._listener, self._selector):
             source.close()
         os.close(self._wake_r)
         os.close(self._wake_w)
         self._socket_path.unlink(missing_ok=True)
+
+    @property
+    def _in_menu(self) -> bool:
+        """Is the menu what the user sees and works with?"""
+        return self.front is None and self._next is None and self._splash_until is None and not self._powering_off
 
     def _end_splash(self):
         self._splash_until = None
@@ -149,21 +166,30 @@ class Core:
         chosen, notice = self.menu.chosen, self.menu.notice
         self.menu = Menu(self.apps)
         self.menu.chosen, self.menu.notice = chosen, notice
-        if self.front is None and self._splash_until is None and not self._powering_off:
-            self._draw(self.menu.draw())
+        self._show_menu()
 
     def launch(self, app_id: str, quiet: bool = False):
-        """`quiet`: leave the screen as it is until the app draws."""
+        """Start an app. One that still runs may end by itself first.
+
+        `quiet`: leave the screen as it is until the app draws.
+        """
         app = next(a for a in self.apps if a.id == app_id)
         if self._powering_off:
             return
         self._splash_until = None
         self._power_armed = False
+        if not quiet:
+            self._draw(message(f"{app.name}..."[:LINE]))
+        if self.runner.running():
+            self._leave()
+            self._next = app
+        else:
+            self._start(app)
+
+    def _start(self, app: Manifest):
         self._forget_app()
         self.front = app
         self._deadline = self.clock() + self.hello_s
-        if not quiet:
-            self._draw(message(f"{app.name}..."[:LINE]))
         log.info("starting %s", app.id)
         try:
             self.runner.start(app, self._socket_path)
@@ -217,6 +243,9 @@ class Core:
                     self._stop("stopped")
             elif late:
                 self._stop("stopped" if self._greeted else "did not start")
+        if self._next is not None and not self._closing:
+            app, self._next = self._next, None
+            self._start(app)
         if self._powering_off and not self._closing and not self.off:
             self.off = True
             self.poweroff()
@@ -226,17 +255,21 @@ class Core:
         if self._powering_off:
             return
         if event.name == "back":
-            self._power_armed = self.front is None and self._splash_until is None and self.menu.on_power
+            self._power_armed = self._in_menu and self.menu.on_power
         if event.name == "power_off" or (event.name == "home" and self._power_armed):
             log.info("powering off")
             self._powering_off = True
+            self._next = None
             self._leave()
             self._draw(message("Powering off"))
         elif self._splash_until is not None:
             pass
-        elif event.name == "home":
-            if self.front is not None:
+        elif event.name == "home" or (event.name == "back" and self._next is not None):
+            if self.front is not None or self._next is not None:
+                self._next = None
                 self.go_home()
+        elif self._next is not None:
+            pass                    # nobody to give it to yet
         elif self.front is None:
             chosen = self.menu.input(event)
             if chosen is not None:
@@ -252,7 +285,7 @@ class Core:
 
     def _show_menu(self):
         """Draw the menu if it looks different now. A hold adds the bar under Power, then the countdown."""
-        if self.front is not None or self._powering_off or self._splash_until is not None:
+        if not self._in_menu:
             return
         held = self.controls.held(self.clock())
         if held >= HOME_S:
@@ -331,6 +364,8 @@ class Core:
                 self._deadline = None
             self._send({"type": "welcome", "width": Screen.WIDTH, "height": Screen.HEIGHT,
                         "permissions": list(self.front.permissions) if self.front else []})
+            if self._closing:       # home was pressed before the app was ready
+                self._send({"type": "close"})
         elif item["type"] == "quit":
             if self.front is not None:
                 self.go_home()

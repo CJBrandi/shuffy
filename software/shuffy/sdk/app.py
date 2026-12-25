@@ -27,6 +27,10 @@ NOT_STARTED = "Start this app with: shuffy sim <folder>"
 LONGEST_STEP = 0.25     # seconds: after a pause a game goes on instead of jumping
 
 
+class _Gone(Exception):
+    """The core has closed the connection."""
+
+
 class App:
     def __init__(self):
         self.screen = Screen()
@@ -40,6 +44,7 @@ class App:
 
         self._ended = False
         self._quit = False
+        self._welcomed = False
         self._dirty = True          # there is something new to draw
         self._can_send = True       # the last frame has been shown
         self._decoder = Decoder()
@@ -133,21 +138,34 @@ class App:
         if not path:
             sys.exit(NOT_STARTED)
         with socket.socket(socket.AF_UNIX) as self._socket, selectors.DefaultSelector() as selector:
-            self._socket.connect(path)
-            multi = "double" in self._inputs or "triple" in self._inputs
-            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": multi}))
-            selector.register(self._socket, selectors.EVENT_READ)
-            selector.register(self._wake_r, selectors.EVENT_READ)
-            self._loop(selector)
-            if self._on_close:
+            gone = False
+            try:
+                self._connect(path)
+                selector.register(self._socket, selectors.EVENT_READ)
+                selector.register(self._wake_r, selectors.EVENT_READ)
+                self._loop(selector)
+            except _Gone:
+                gone = True
+            if self._on_close and self._welcomed:
                 self._on_close()
+            if gone:
+                sys.exit("shuffy is gone")
             if self._quit:
                 with contextlib.suppress(OSError):      # home was pressed at the same moment
                     self._socket.sendall(encode_json({"type": "quit"}))
 
     # -- inside ------------------------------------------------------------------------
+    def _connect(self, path: str):
+        try:
+            self._socket.connect(path)
+            multi = "double" in self._inputs or "triple" in self._inputs
+            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": multi}))
+        except OSError as exc:
+            raise _Gone from exc
+
     def _loop(self, selector):
         waiting = self._receive(wait=True)
+        self._welcomed = True
         self.permissions = tuple(waiting.pop(0)["permissions"])     # the first message is always the welcome
         last = next_tick = time.monotonic()
         while True:
@@ -178,8 +196,10 @@ class App:
                 data = self._socket.recv(65536, 0 if wait else socket.MSG_DONTWAIT)
             except BlockingIOError:
                 break
+            except OSError as exc:
+                raise _Gone from exc
             if not data:
-                sys.exit("shuffy is gone")
+                raise _Gone
             messages += self._decoder.feed(data)
         out: list[dict] = []
         for m in messages:
@@ -232,4 +252,8 @@ class App:
             if not self.ui.draw(self.screen):
                 self._draw(self.screen)
             self._can_send = False
-            self._socket.sendall(encode_frame(self.screen.frame()))
+            frame = encode_frame(self.screen.frame())
+            try:
+                self._socket.sendall(frame)
+            except OSError as exc:
+                raise _Gone from exc

@@ -289,3 +289,57 @@ def test_click_meant_for_a_crashed_app_does_not_start_it_again(knob_rig, tmp_pat
     r.until(lambda: r.core.front is None)
     wait(r, 0.5)
     assert r.core.front is None and r.core.menu.notice == "Demo stopped"
+
+
+# -- while one app is still ending and the next one waits ----------------------------------------------
+
+def waiting_rig(knob_rig, tmp_path):
+    r = knob_rig(write_app(tmp_path / "a", FROZEN), write_app(tmp_path / "b", SAYS, name="Second", app_id="test.second"))
+    start(r)
+    turn(r, 0)
+    r.core.launch("test.second")
+    r.core.step(0)
+    assert r.core.front is None and r.shown[-1] == message("Second...")
+    return r
+
+
+def test_menu_stays_away_while_the_next_app_waits(knob_rig, tmp_path):
+    r = waiting_rig(knob_rig, tmp_path)
+    count = len(r.shown)
+    turn(r, 1)
+    hold(r, 0.2), release(r)
+    r.core.replace("test.second", write_app(tmp_path / "b", SAYS, name="Renamed", app_id="test.second"))
+    wait(r, 0.5)
+    assert len(r.shown) == count and r.core.menu.chosen == 0
+    wait(r, 1.5)
+    r.until(lambda: r.core.front is not None)
+    assert r.core.front.id == "test.second"
+
+
+def test_back_calls_the_waiting_start_off(knob_rig, tmp_path):
+    r = waiting_rig(knob_rig, tmp_path)
+    hold(r, 0.7), release(r)
+    assert r.shown[-1] == r.core.menu.draw()
+    wait(r, 3.0)
+    assert r.core.front is None and not r.runner.running() and r.offs == []
+
+
+def test_long_hold_while_the_next_app_waits_does_not_switch_off_at_3_s(knob_rig, tmp_path):
+    r = waiting_rig(knob_rig, tmp_path)
+    r.core.menu.chosen = 2                      # Power was the last tile
+    hold(r, 4.2)
+    assert r.offs == [] and r.core.front is None and r.shown[-1] == countdown(4.2)
+
+
+def test_power_off_while_the_next_app_waits(knob_rig, tmp_path):
+    r = waiting_rig(knob_rig, tmp_path)
+    r.core._input(Input("power_off"))
+    wait(r, 2.2)
+    assert r.offs == [True] and r.core.front is None and not r.runner.running()
+
+
+def test_close_during_the_splash(knob_rig, tmp_path):
+    r = knob_rig(write_app(tmp_path / "a", SAYS), splash_s=SPLASH_S, boot="test.demo")
+    r.closed = True
+    r.core.close()
+    assert r.offs == [] and not r.runner.running()

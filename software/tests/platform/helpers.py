@@ -55,9 +55,14 @@ class Clock:
 
     def __init__(self):
         self.now = 100.0
+        self._runs_since = None
 
     def __call__(self):
-        return self.now
+        return self.now + (time.monotonic() - self._runs_since if self._runs_since else 0)
+
+    def run(self):
+        """From here on it is an ordinary clock. For the end of a test, where the core waits for its app."""
+        self._runs_since = time.monotonic()
 
 
 def write_app(folder: Path, code: str, name="Demo", app_id="test.demo"):
@@ -73,7 +78,7 @@ class Rig:
 
     def __init__(self, tmp_path, *apps, show=None, controls=None, splash_s=0.0, **options):
         self.short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))   # Mac: socket paths have at most 104 bytes
-        self.shown, self.offs, self.pids = [], [], set()
+        self.shown, self.offs, self.pids, self.closed = [], [], set(), False
         self.controls = controls or FakeControls()
         self.runner = ProcessRunner(data_root=tmp_path / "data")
         self.core = Core(show=show or self.shown.append, controls=self.controls, runner=self.runner,
@@ -97,8 +102,15 @@ class Rig:
     def said(self, line):
         return lambda: line in self.runner.log()
 
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            if isinstance(self.core.clock, Clock):
+                self.core.clock.run()
+            self.core.close()
+
     def finish(self):
-        self.core.close()
+        self.close()
         shutil.rmtree(self.short, ignore_errors=True)
         left = [p for p in self.pids if alive(p)]
         assert not left, f"app processes still running: {left}"
