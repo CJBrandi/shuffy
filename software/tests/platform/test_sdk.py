@@ -106,7 +106,7 @@ def tick(dt):
 def draw(screen): screen.pixel(n, 0)
 app.run()
 """)
-    r.until(lambda: r.core.front is None)
+    r.until(lambda: any(l.startswith("ticks") for l in r.runner.log()))
     n, passed = re.search(r"ticks (\d+) passed ([\d.]+)", "\n".join(r.runner.log())).groups()
     assert 20 <= int(n) <= 35 and 0.8 <= float(passed) <= 1.2
 
@@ -165,8 +165,8 @@ app.run()
 """)
     r.until(lambda: r.core.front is None)
     assert r.core.home.notice == "Demo stopped"
-    log = "\n".join(r.runner.log())
-    assert "ValueError: no such place" in log and "in slow" in log
+    r.until(r.said("ValueError: no such place"))
+    assert "in slow" in "\n".join(r.runner.log())
 
 
 def test_quit_runs_on_close(rig, tmp_path):
