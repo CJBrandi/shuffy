@@ -1,6 +1,7 @@
 """The `emu` command. Made to cost an AI agent little: one call does many steps, answers are a few words."""
 
 import shlex
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -13,6 +14,7 @@ emu boot os|player        start Shuffy OS (as long as the firmware has it) or to
 emu use <version> | versions | remove <version>
 emu do <step>, <step>, ...      steps in one go, then the screen as text. Stops at the first failure (exit 1)
 emu <step>                      a single step
+emu shuffy <words>              the shuffy command, as if typed on the device: install, remove, list, run, logs, status ...
 emu start | stop                the emulator itself, without a window
 
 steps
@@ -206,6 +208,20 @@ def ready() -> tuple[client.Client, bool]:
     return c, started
 
 
+def _shuffy(c: client.Client, words: list[str]) -> int:
+    """What a person types on the shuffy over SSH. So it must be on."""
+    from . import device
+    s = c.ask("status")
+    if s["state"] != "running":
+        raise client.EmulatorError(f"the shuffy is {s['state']}: nobody can type on it. First: emu do on")
+    root = paths.FIRMWARE / s["firmware"]
+    if not (root / "shuffy" / "cli.py").is_file():
+        raise client.EmulatorError("this firmware has no shuffy command")
+    ports, token = c.ask("guest_ports"), client.token()
+    program, env = device.guest(root, ports["port"], token, ports["mpd"])
+    return subprocess.run([program, "-m", "shuffy.cli", *words], env=env).returncode
+
+
 def run(argv: list[str]) -> int:
     if not argv:
         from .window import main as window
@@ -218,6 +234,9 @@ def run(argv: list[str]) -> int:
         if client.running():
             with client.Client() as c:
                 c.ask("stop")
+            end = time.monotonic() + 10
+            while paths.DEVICE.exists() and time.monotonic() < end:     # the next command must not meet the old one
+                time.sleep(0.02)
         return 0
     client.start()
     if word == "load":
@@ -232,6 +251,8 @@ def run(argv: list[str]) -> int:
     with c:
         if word == "start":
             return 0
+        if word == "shuffy":
+            return _shuffy(c, rest)
         if word == "versions":
             v = c.ask("versions")
             print("\n".join(("* " if name == v["current"] else "  ") + name for name in v["versions"]))

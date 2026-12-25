@@ -35,6 +35,7 @@ class Service:
     watchdog_s: float = 0.0
     stop_s: float = 15.0
     environment: dict[str, str] = field(default_factory=dict)
+    state: str = ""             # StateDirectory=, a folder in /var/lib
 
 
 @dataclass
@@ -50,6 +51,12 @@ def _seconds(text: str) -> float:
     if not m:
         raise FirmwareError(f"{UNIT}: cannot read the time {text!r}")
     return float(m[1]) * {"ms": 0.001, "min": 60}.get(m[2], 1)
+
+
+def _state(text: str) -> str:
+    if text and not re.fullmatch(r"[\w-][\w.-]*", text):
+        raise FirmwareError(f"{UNIT}: StateDirectory={text} is more than the emulator can do")
+    return text
 
 
 def read_service(root: Path) -> Service:
@@ -74,7 +81,7 @@ def read_service(root: Path) -> Service:
     environment.pop("PYTHONPATH", None)         # says /opt/shuffy, which is somewhere else here
     return Service(program[1], values.get("Restart", "no") in ("on-failure", "always"),
                    _seconds(values.get("RestartSec", "0.1")), _seconds(values.get("WatchdogSec", "0")),
-                   _seconds(values.get("TimeoutStopSec", "15")), environment)
+                   _seconds(values.get("TimeoutStopSec", "15")), environment, _state(values.get("StateDirectory", "")))
 
 
 OS = "shuffy.core"          # Shuffy OS. Its firmware may still name today's player in shuffy.service
