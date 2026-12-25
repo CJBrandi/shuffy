@@ -93,7 +93,8 @@ class PretendMpd:
         self.port = 0
         self._timer: asyncio.TimerHandle | None = None
         self._looking: asyncio.Task | None = None
-        self._update = 0
+        self._update = 0            # number of the last search for songs
+        self._scanning = 0          # searches that are going on
         self.reset()
 
     def reset(self):
@@ -179,7 +180,11 @@ class PretendMpd:
                 await self._rescan()
 
     async def _rescan(self):
-        old, self.songs = self.songs, await asyncio.to_thread(self._library.scan)
+        self._scanning += 1
+        try:
+            old, self.songs = self.songs, await asyncio.to_thread(self._library.scan)
+        finally:
+            self._scanning -= 1
         self._queued = {f: s for f in self.queue if (s := old.get(f) or self._queued.get(f))}      # a deleted song plays on
         self._tell("update", *(["database"] if old != self.songs else []))
 
@@ -303,7 +308,14 @@ class PretendMpd:
     def _do_update(self, *_):
         self._update += 1
         if self._library:
-            asyncio.get_running_loop().create_task(self._rescan())
+            self._scanning += 1         # from now on, not from when it really starts
+
+            async def look():
+                try:
+                    await self._rescan()
+                finally:
+                    self._scanning -= 1
+            self._searching = asyncio.get_running_loop().create_task(look())
         return [f"updating_db: {self._update}"]
 
     # -- outputs and volume
@@ -399,6 +411,7 @@ class PretendMpd:
         if self.queue and self.state != "stop":
             out += [f"song: {self.position}", f"songid: {self.position + 1}", f"elapsed: {self.elapsed():.3f}"]
             out += [f"duration: {self._length():.3f}"] if self._length() else []
+        out += [f"updating_db: {max(1, self._update)}"] if self._scanning else []
         return out + ([f"error: {self.error}"] if self.error else [])
 
     # -- playlists
