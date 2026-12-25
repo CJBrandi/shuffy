@@ -131,11 +131,12 @@ class Window:
         if sys.platform != "darwin":        # a Mac takes the app's own
             pygame.display.set_icon(_icon())
         desktop = pygame.display.get_desktop_sizes()[0]
-        self.surface = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
         fit = min(1.0, desktop[0] * 0.95 / SIZE[0], desktop[1] * 0.84 / SIZE[1])       # room for title and task bar
+        # not pygame.SCALED: on Windows the picture turned black when the window changed size
+        pygame.display.set_mode((round(SIZE[0] * fit), round(SIZE[1] * fit)), pygame.RESIZABLE)
+        self.surface = pygame.Surface(SIZE, depth=32)       # everything is drawn here, then scaled to the window
         window = pygame.Window.from_display_module()
-        window.minimum_size = (SIZE[0] // 3, SIZE[1] // 3)      # pygame does not let it get smaller than SIZE
-        window.size = (round(SIZE[0] * fit), round(SIZE[1] * fit))
+        window.minimum_size = (SIZE[0] // 3, SIZE[1] // 3)
         window.position = pygame.WINDOWPOS_CENTERED
         self.font = pygame.font.SysFont("helveticaneue,segoeui,dejavusans,arial", 15)
         self.small = pygame.font.SysFont("menlo,consolas,dejavusansmono,couriernew", 12)
@@ -224,6 +225,18 @@ class Window:
             self.pressed = down
             self.commands.send("knob", pressed=down)
 
+    # -- the canvas in the window ------------------------------------------------------------
+    @staticmethod
+    def shown() -> pygame.Rect:
+        """The part of the window that the canvas fills."""
+        whole = pygame.display.get_surface().get_rect()
+        return pygame.Rect((0, 0), SIZE).fit(whole)
+
+    def place(self, pos) -> pygame.Vector2:
+        """A place in the window as a place on the canvas."""
+        shown = self.shown()
+        return (pygame.Vector2(pos) - shown.topleft) * (SIZE[0] / shown.width)
+
     # -- drawing ---------------------------------------------------------------------------
     def draw(self):
         s = self.surface
@@ -235,12 +248,15 @@ class Window:
         pygame.draw.rect(s, EDGE, case, 2, border_radius=round(6 * MM))
         pygame.draw.rect(s, GLASS, SCREEN.inflate(22, 22), border_radius=8)
         s.blit(pygame.transform.scale(self.pixels.convert(s), SCREEN.size), SCREEN)
-        near = KNOB.distance_to(pygame.mouse.get_pos()) <= KNOB_R
+        near = KNOB.distance_to(self.place(pygame.mouse.get_pos())) <= KNOB_R
         color = tuple(round(c * 0.86) for c in KNOB_C) if self.pressed else KNOB_C
         pygame.draw.aacircle(s, EDGE, KNOB, KNOB_R + (9 if near else 5))
         pygame.draw.aacircle(s, color, KNOB, KNOB_R - (3 if self.pressed else 0))
         pygame.draw.aacircle(s, CASE_C, KNOB + pygame.Vector2(0, -8.5 * MM).rotate(self.angle), 1.5 * MM)
         self._panel()
+        window, shown = pygame.display.get_surface(), self.shown()
+        window.fill(BACK)
+        window.blit(s if shown.size == SIZE else pygame.transform.smoothscale(s, shown.size), shown)
         pygame.display.flip()
 
     def _text(self, text: str, x: int, y: int, color=INK, font=None, width: int = 0) -> pygame.Rect:
@@ -320,7 +336,7 @@ class Window:
         if e.type == NEWS:
             self._take_news()
         elif e.type == pygame.MOUSEWHEEL:
-            place = pygame.mouse.get_pos()
+            place = self.place(pygame.mouse.get_pos())
             if KNOB.distance_to(place) <= KNOB_R:
                 # down or right turns clockwise, and nothing but scrolling turns
                 self.scroll(e.precise_x if abs(e.precise_x) > abs(e.precise_y) else -e.precise_y)
@@ -329,11 +345,11 @@ class Window:
             else:
                 return False
         elif e.type == pygame.MOUSEBUTTONDOWN and e.button == 1:
-            if KNOB.distance_to(e.pos) <= KNOB_R:
+            if KNOB.distance_to(self.place(e.pos)) <= KNOB_R:
                 self.press(True)
             else:
                 for rect, action in self.buttons:
-                    if rect.collidepoint(e.pos):
+                    if rect.collidepoint(self.place(e.pos)):
                         self.notice = ""
                         action()
                         break
@@ -345,7 +361,7 @@ class Window:
         elif e.type == pygame.DROPFILE:
             self._load(e.file)
         elif e.type == pygame.MOUSEMOTION:
-            near = KNOB.distance_to(e.pos) <= KNOB_R
+            near = KNOB.distance_to(self.place(e.pos)) <= KNOB_R
             changed, self._near = near != getattr(self, "_near", None), near
             return changed
         elif e.type not in (pygame.WINDOWEXPOSED, pygame.WINDOWSIZECHANGED, pygame.WINDOWLEAVE):

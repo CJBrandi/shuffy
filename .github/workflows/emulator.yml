@@ -25,30 +25,14 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then emu="./shuffy emulator/emu.cmd"; else emu="./shuffy emulator.app/Contents/MacOS/emu"; fi
           "$emu" do on, turn 5, click, wait, status
           "$emu" stop
-      - name: Open the window on Windows
+      - name: Use the window on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          cd "emulator/dist/shuffy emulator"
-          Start-Process "./shuffy emulator.exe"
-          Start-Sleep 12
-          ./emu.cmd status
-          $ok = $LASTEXITCODE
-          Get-Process python* | Format-Table Id, ProcessName, MainWindowTitle, CPU, @{n="MB"; e={[int]($_.PrivateMemorySize64 / 1MB)}}
-          Start-Sleep 20
-          Get-Process python* | Format-Table Id, ProcessName, CPU
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
-          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-          $picture.Save("$PWD/../window.png")
-          Get-Content "$HOME/.shuffy-emulator/window-errors.txt", "$HOME/.shuffy-emulator/device-errors.txt"
-          $open = (Get-Process pythonw | Where-Object MainWindowTitle -eq "shuffy emulator").Count
-          ./emu.cmd stop
-          if ($ok -or -not $open) { throw "the window did not open" }
+        run: ./emulator/tests/try_window.ps1 "$PWD/emulator/dist/shuffy emulator"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shuffy-emulator-${{ matrix.os }}
           path: |
             emulator/dist/*.zip
-            emulator/dist/window.png
+            emulator/dist/*.png
