@@ -80,7 +80,8 @@ class Encoder:
     device whose name contains "rotary", or the path in SHUFFY_ENCODER_DEV.
     """
 
-    def __init__(self, path: str | None = None):
+    def __init__(self, path: str | None = None, on_turn=None):
+        """`on_turn(steps)` is called from the thread. Without it, the steps wait for drain()."""
         import os
         import evdev
         from evdev import ecodes
@@ -95,6 +96,7 @@ class Encoder:
             raise RuntimeError("rotary encoder input device not found (see README)")
         self._dev = evdev.InputDevice(path)
         self._q: queue.Queue = queue.Queue()
+        self._put = on_turn or self._q.put
         self._rel_x = ecodes.REL_X
         self._ev_rel = ecodes.EV_REL
         threading.Thread(target=self._run, daemon=True).start()
@@ -102,7 +104,7 @@ class Encoder:
     def _run(self):
         for ev in self._dev.read_loop():
             if ev.type == self._ev_rel and ev.code == self._rel_x:
-                self._q.put(ev.value)
+                self._put(ev.value)
 
     def drain(self) -> int:
         total = 0
@@ -146,6 +148,15 @@ class OledSurface:
     def show(self):
         self._device.display(self._image)
 
+    def show_frame(self, frame: bytes):
+        """A finished picture from the core: 128x64, one bit per pixel, row by row, highest bit left."""
+        from PIL import Image
+        self._device.display(Image.frombytes("1", (128, 64), frame))
+
+    def keep_picture(self):
+        """Leave the last picture on when the program ends. luma would switch the display off."""
+        self._device.persist = True
+
 
 class NullSurface:
     """Used when the display is missing. Drawing does nothing; the logic still runs."""
@@ -160,6 +171,12 @@ class NullSurface:
         pass
 
     def show(self):
+        pass
+
+    def show_frame(self, frame):
+        pass
+
+    def keep_picture(self):
         pass
 
 

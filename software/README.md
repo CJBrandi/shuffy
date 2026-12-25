@@ -9,8 +9,16 @@ with fake parts and a simple model of the board. Expect to fix some things.
 the shuffy board. Later its own power port must never be used again, and without
 this software shuffy switches off as soon as you let go of the knob.
 
-**Want to write an app or a game?** You do not need a shuffy: [docs/apps/README.md](../docs/apps/README.md). The new core and
-its simulator run on a computer only so far; the steps below still install the music player.
+**Want to write an app or a game?** You do not need a shuffy: [docs/apps/README.md](../docs/apps/README.md). The steps below
+still install the music player. The new core has a start program for the real screen, knob and button, `python -m shuffy.core`,
+but no service starts it yet, and it was only run in the emulator, never on a board. To try it on an installed shuffy:
+
+```
+sudo systemctl stop shuffy
+cd /opt/shuffy && sudo venv/bin/python -m shuffy.core --apps ~/software/apps
+```
+
+Apps then run as root, without a sandbox: only start apps you trust. `sudo systemctl start shuffy` brings the player back.
 
 ## 1. Prepare the SD card
 

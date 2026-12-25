@@ -83,6 +83,16 @@ def test_display_with_the_real_luma_library(driver):
     assert outs == {config.GPIO_OLED_DC, config.GPIO_OLED_RES} == {25, 22}
 
 
+def test_a_finished_picture_goes_to_the_display_as_it_is():
+    pytest.importorskip("luma.oled")
+    surface = hw.OledSurface(hw.Pins(FakeLgpio()).oled_pins(), spi=FakeSpi())
+    got = []
+    surface._device.display = got.append
+    surface.show_frame(bytes([0b10000001]) + bytes(1022) + bytes([1]))
+    lit = [(x, y) for y in range(64) for x in range(128) if got[0].getpixel((x, y))]
+    assert got[0].size == (128, 64) and lit == [(0, 0), (7, 0), (127, 63)]
+
+
 def test_only_gpio23_is_claimed_as_input_and_with_no_pull():
     lg = FakeLgpio()
     hw.Pins(lg)
