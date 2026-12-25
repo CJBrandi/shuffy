@@ -1,10 +1,13 @@
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 from helpers import write_app
 
 from shuffy.sdk.screen import Screen
+
+SOFTWARE = Path(__file__).resolve().parents[2]
 
 COUNTER = """
 from shuffy import App
@@ -95,10 +98,11 @@ def test_tick_rate(rig, tmp_path):
 import time
 from shuffy import App
 app = App()
-n, passed, first = 0, 0, time.monotonic()
+n, passed, first = 0, 0, None
 @app.on_tick(fps=30)
 def tick(dt):
-    global n, passed
+    global n, passed, first
+    first = first or time.monotonic()
     n += 1; passed += dt
     if time.monotonic() - first >= 1.0:
         print("ticks", n, "passed", round(passed, 1)); app.quit()
@@ -200,7 +204,7 @@ def test_permissions_are_known(rig, tmp_path):
 def test_started_without_shuffy_says_what_to_do(tmp_path):
     m = write_app(tmp_path / "app", COUNTER)
     p = subprocess.run([sys.executable, m.folder / "main.py"], capture_output=True, text=True,
-                       env={"PATH": "/usr/bin"})
+                       env={"PATH": "/usr/bin", "PYTHONPATH": str(SOFTWARE)})
     assert p.returncode == 1 and p.stderr.strip() == "Start this app with: shuffy sim <folder>"
 
 
