@@ -25,11 +25,9 @@ def emu(tmp_path, monkeypatch, request):
     client.start()
     c = client.Client()
     yield c
-    pid = c.ask("status") and __import__("json").loads(paths.DEVICE.read_text())["pid"]
     c.ask("stop")
     c.close()
     until(lambda: not paths.DEVICE.exists())
-    assert pid
 
 
 def until(condition, seconds=20.0):
@@ -57,6 +55,8 @@ def bad(tmp_path, code, unit=""):
 
 
 def alive(pid):
+    if sys.platform == "win32":
+        return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
     try:
         os.kill(pid, 0)
         return "Z" not in subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout

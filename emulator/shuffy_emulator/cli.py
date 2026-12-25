@@ -20,7 +20,7 @@ steps
   click [n]           click n times
   hold <seconds>      hold the knob
   press | release     the knob, within one `do`
-  wait [seconds]      until the screen stays still for 0.3 s (at most 5 s)
+  wait [seconds]      until the screen stays still for 0.5 s (at most 5 s)
   wait "text" [s]     until this text is on the screen (at most 10 s, or it fails)
   sleep <seconds>
   see                 the screen as text; [x] is highlighted
@@ -31,7 +31,7 @@ steps
 
 example:  emu do on, turn 2, click, wait "Wi-Fi", see"""
 
-STILL_S = 0.3
+STILL_S = 0.5             # longer than the firmware waits for a second click
 
 
 class Usage(Exception):

@@ -166,7 +166,7 @@ def _fetch(source: str, folder: Path) -> str:
     path = Path(source).expanduser().resolve()
     if path.is_dir():
         shutil.copytree(find_root(path), folder / "software", ignore=_SKIP)
-        return _slug(path.parent.name if path.name == "software" else path.name)
+        return _slug("shuffy" if path == paths.BUNDLED.resolve() else path.parent.name if path.name == "software" else path.name)
     if path.is_file():
         _unzip(path, folder)
         return _slug(path.stem)

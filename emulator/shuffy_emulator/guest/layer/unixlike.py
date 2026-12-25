@@ -85,11 +85,13 @@ if _WINDOWS:
 
 # -- pipes: select() on Windows only knows sockets -------------------------------------
 _pipes: dict[int, _Base] = {}
-_real = {name: getattr(os, name) for name in ("read", "write", "close")}
+_real = {name: getattr(os, name) for name in ("pipe", "read", "write", "close")}
 _set_blocking = getattr(os, "set_blocking", None)
 
 
 def _pipe():
+    if sys._getframe(1).f_globals.get("__name__") == "subprocess":      # hands its pipes to C. Not on Windows
+        return _real["pipe"]()
     a, b = socket.socketpair()
     for s in (a, b):
         s.setblocking(True)

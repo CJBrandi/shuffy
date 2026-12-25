@@ -5,11 +5,13 @@ so clicks, double clicks and holds are timed by the firmware. Drawn only when so
 """
 
 import base64
+import ctypes
 import json
 import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -35,6 +37,20 @@ def at(x: float, y: float) -> pygame.Vector2:
 
 KNOB, KNOB_R = at(80.5, 18.5), 13 * MM
 SCREEN = pygame.Rect(at(3.3, 23.5), (256, 128))
+
+
+def _sleeper():
+    """A function that sleeps until there is an event. pygame.event.wait() looks 1000 times a second instead."""
+    folder = Path(pygame.__file__).parent
+    for pattern in (".dylibs/libSDL2-2*.dylib", "SDL2.dll", "../pygame_ce.libs/libSDL2-2*.so*"):
+        for file in folder.glob(pattern):
+            try:
+                wait = ctypes.CDLL(str(file)).SDL_WaitEvent
+                wait.argtypes = [ctypes.c_void_p]
+                return lambda: wait(None)
+            except (OSError, AttributeError):
+                pass
+    return lambda: time.sleep(0.015)
 
 
 class Commands:
@@ -111,6 +127,7 @@ class Window:
         self.pixels.set_palette([UNLIT, LIT])
         self.angle = 0.0
         self.part = 0.0             # part of a detent that has been scrolled
+        self.trackpad_until = 0.0
         self.pressed = False
         self.status: dict = {}
         self.versions: list[str] = []
@@ -173,11 +190,18 @@ class Window:
     # -- the dial ----------------------------------------------------------------------
     def turn(self, detents: float):
         self.part += detents
-        whole = int(self.part)
+        whole = int(self.part + (1e-6 if self.part > 0 else -1e-6))      # thirds do not add up to exactly 1
         if whole:
             self.part -= whole
             self.angle = (self.angle + whole * DEGREES) % 360
             self.commands.send("turn", steps=whole)
+
+    def scroll(self, amount: float):
+        """A wheel sends whole notches: one detent each. A trackpad sends many small parts: three make a detent."""
+        now = time.monotonic()
+        if amount != int(amount):
+            self.trackpad_until = now + 0.5
+        self.turn(amount / 3 if now < self.trackpad_until else amount)
 
     def press(self, down: bool):
         if down != self.pressed:
@@ -282,8 +306,8 @@ class Window:
         elif e.type == pygame.MOUSEWHEEL:
             place = pygame.mouse.get_pos()
             if KNOB.distance_to(place) <= KNOB_R:
-                # down or right turns clockwise. A trackpad sends small parts, a wheel whole notches
-                self.turn(e.precise_x if abs(e.precise_x) > abs(e.precise_y) else -e.precise_y)
+                # down or right turns clockwise, and nothing but scrolling turns
+                self.scroll(e.precise_x if abs(e.precise_x) > abs(e.precise_y) else -e.precise_y)
             elif self.list_area.collidepoint(place):
                 self.first -= round(e.precise_y) or (1 if e.precise_y > 0 else -1)
             else:
@@ -300,12 +324,8 @@ class Window:
         elif (e.type == pygame.MOUSEBUTTONUP and e.button == 1) or e.type == pygame.WINDOWFOCUSLOST:
             self.press(False)
         elif e.type in (pygame.KEYDOWN, pygame.KEYUP):
-            if e.key in (pygame.K_SPACE, pygame.K_RETURN):
+            if e.key in (pygame.K_SPACE,):
                 self.press(e.type == pygame.KEYDOWN)
-            elif e.type == pygame.KEYDOWN and e.key in (pygame.K_LEFT, pygame.K_UP):
-                self.turn(-1)
-            elif e.type == pygame.KEYDOWN and e.key in (pygame.K_RIGHT, pygame.K_DOWN):
-                self.turn(1)
         elif e.type == pygame.DROPFILE:
             self._load(e.file)
         elif e.type == pygame.MOUSEMOTION:
@@ -317,11 +337,12 @@ class Window:
         return True
 
     def run(self):
-        pygame.key.set_repeat(350, 60)
         self.list_area = pygame.Rect(0, 0, 0, 0)
         self.draw()
+        sleep = _sleeper()
         while True:
-            events = [pygame.event.wait(), *pygame.event.get()]
+            sleep()
+            events = pygame.event.get()
             if any(e.type == pygame.QUIT for e in events):
                 return
             if any([self.handle(e) for e in events]):

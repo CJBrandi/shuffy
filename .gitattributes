@@ -1,0 +1,4 @@
+# shell scripts must keep Linux line ends, also when checked out on Windows
+software/etc/** text eol=lf
+*.sh text eol=lf
+emulator/emu text eol=lf

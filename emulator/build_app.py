@@ -1,0 +1,160 @@
+"""Builds the standalone app for the computer it runs on: nothing has to be installed to use it.
+
+    uv run --no-project --python 3.13 emulator/build_app.py
+
+It must run in a Python that can be moved, such as uv's. That Python goes into the app, because
+firmware and its apps need a whole one. Result: emulator/dist/
+"""
+
+import plistlib
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO, DIST = HERE.parent, HERE / "dist"
+WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
+VERSION = "0.1.0"
+NOT_NEEDED = ["test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data", "config-*", "site-packages",
+              "__pycache__", "_tkinter*", "turtle.py"]
+SKIP = shutil.ignore_patterns("__pycache__", ".*", "*.egg-info", "tests", "dist", "make_font.py")
+
+LAUNCHER = r"""
+/* Makes the app its own program, with its own name and icon, and runs the Python inside it. */
+#include <dlfcn.h>
+#include <libgen.h>
+#include <mach-o/dyld.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/param.h>
+int main(int argc, char **argv) {
+    char raw[MAXPATHLEN], path[MAXPATHLEN], a[MAXPATHLEN + 64];
+    uint32_t size = sizeof raw;
+    if (_NSGetExecutablePath(raw, &size) || !realpath(raw, path)) return 1;
+    const char *res = dirname(dirname(path));
+    snprintf(a, sizeof a, "%s/Resources/python", res); setenv("PYTHONHOME", a, 1);
+    snprintf(a, sizeof a, "%s/Resources/emulator", res); setenv("PYTHONPATH", a, 1);
+    snprintf(a, sizeof a, "%s/Resources/python/bin/python3", res); setenv("PYTHONEXECUTABLE", a, 1);
+    setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
+    snprintf(a, sizeof a, "%s/Resources/python/lib/libpython@V@.dylib", res);
+    void *lib = dlopen(a, RTLD_NOW | RTLD_GLOBAL);
+    int (*run)(int, char **) = lib ? dlsym(lib, "Py_BytesMain") : 0;
+    if (!run) { fprintf(stderr, "%s\n", dlerror()); return 1; }
+    char *args[] = {argv[0], "-P", "-m", "shuffy_emulator", 0};
+    return run(4, args);
+}
+"""
+
+
+def run(*command, **options):
+    subprocess.run([str(c) for c in command], check=True, **options)
+
+
+def python_into(target: Path) -> Path:
+    """Copy this Python, without what nobody needs here, and add the packages. Returns its program."""
+    base = Path(sys.base_prefix)
+    if not (base / "BUILD").exists() and "uv" not in base.parts and "python-build" not in str(base):
+        sys.exit("This Python cannot be moved. Use uv's: uv run --no-project --python 3.13 emulator/build_app.py")
+    if WINDOWS:
+        ignore = shutil.ignore_patterns(*NOT_NEEDED, "tcl", "include", "libs", "tcl*.dll", "tk*.dll", "*.pdb", "Scripts")
+        shutil.copytree(base, target, ignore=ignore)
+        python, packages = target / "python.exe", target / "Lib" / "site-packages"
+    else:
+        v = f"{sys.version_info.major}.{sys.version_info.minor}"
+        (target / "bin").mkdir(parents=True)
+        shutil.copy2(base / "bin" / f"python{v}", target / "bin" / "python3")
+        shutil.copytree(base / "lib" / f"python{v}", target / "lib" / f"python{v}", ignore=shutil.ignore_patterns(*NOT_NEEDED))
+        for library in (base / "lib").glob(f"libpython{v}.*"):
+            if library.suffix != ".a":
+                shutil.copy2(library, target / "lib")
+        python, packages = target / "bin" / "python3", target / "lib" / f"python{v}" / "site-packages"
+    run(sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-compile", "--only-binary=:all:",
+        "--target", packages, "-r", HERE / "requirements.txt")
+    for extra in ("pygame/examples", "pygame/tests", "pygame/docs", "bin"):
+        shutil.rmtree(packages / extra, ignore_errors=True)
+    return python
+
+
+def content_into(folder: Path) -> Path:
+    """Python, emulator and today's firmware."""
+    python = python_into(folder / "python")
+    shutil.copytree(HERE / "shuffy_emulator", folder / "emulator" / "shuffy_emulator", ignore=SKIP)
+    shutil.copytree(REPO / "software", folder / "software", ignore=SKIP)
+    shutil.copy2(REPO / "LICENSE", folder / "LICENSE.txt")
+    # ready-made and never checked against dates: the app must not change itself, and zipping changes dates
+    run(python, "-m", "compileall", "-q", "--invalidation-mode", "unchecked-hash", folder / "python", folder / "emulator",
+        stdout=subprocess.DEVNULL)
+    return python
+
+
+def icon(python: Path, file: Path):
+    run(python, "-c", """
+import sys
+from PIL import Image, ImageDraw
+i = Image.new("RGBA", (1024, 1024)); d = ImageDraw.Draw(i)
+d.rounded_rectangle((80, 230, 944, 794), 90, (251, 250, 247), (205, 201, 190), 10)
+d.rounded_rectangle((150, 400, 500, 620), 24, (12, 13, 15))
+for n, h in enumerate((60, 120, 90, 150, 70)): d.rectangle((200 + n * 54, 585 - h, 234 + n * 54, 585), (225, 240, 255))
+d.ellipse((580, 370, 860, 650), (239, 106, 31)); d.ellipse((700, 400, 740, 440), (251, 250, 247))
+i.save(sys.argv[1])
+""", file)
+
+
+def mac() -> Path:
+    app = DIST / "shuffy emulator.app"
+    resources, programs = app / "Contents" / "Resources", app / "Contents" / "MacOS"
+    programs.mkdir(parents=True)
+    python = content_into(resources)
+    icon(python, resources / "icon.icns")
+    code = LAUNCHER.replace("@V@", f"{sys.version_info.major}.{sys.version_info.minor}")
+    run("clang", "-O2", "-mmacosx-version-min=11.0", "-x", "c", "-", "-o", programs / "shuffy-emulator", input=code.encode())
+    (programs / "emu").write_text(
+        '#!/bin/sh\nhere=$(cd "$(dirname "$0")/../Resources" && pwd)\n'
+        'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$here/emulator" exec "$here/python/bin/python3" -P -m shuffy_emulator "$@"\n')
+    (programs / "emu").chmod(0o755)
+    (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundleName": "shuffy emulator", "CFBundleIdentifier": "io.github.cjbrandi.shuffy-emulator", "CFBundlePackageType": "APPL",
+        "CFBundleExecutable": "shuffy-emulator", "CFBundleIconFile": "icon", "CFBundleShortVersionString": VERSION,
+        "CFBundleVersion": VERSION, "LSMinimumSystemVersion": "11.0", "NSHighResolutionCapable": True}))
+    run("codesign", "--force", "--deep", "--sign", "-", app, stderr=subprocess.DEVNULL)
+    run("codesign", "--verify", "--strict", app)
+    return app
+
+
+def windows() -> Path:
+    folder = DIST / "shuffy emulator"
+    python = content_into(folder)
+    icon(python, folder / "icon.ico")
+    # the small launcher that pip makes programs with: launcher + which Python + a zip with what to run
+    import pip._vendor.distlib as distlib
+    launcher = (Path(distlib.__path__[0]) / "w64.exe").read_bytes()
+    program = folder / "shuffy emulator.exe"
+    program.write_bytes(launcher + b'#!"<launcher_dir>\\python\\pythonw.exe"\r\n')
+    with zipfile.ZipFile(program, "a") as z:
+        z.writestr("__main__.py", "import os, sys\nsys.dont_write_bytecode = True\n"
+                   "here = os.path.join(os.path.dirname(os.path.dirname(sys.executable)), 'emulator')\n"
+                   "sys.path.insert(0, here)\nfrom shuffy_emulator.cli import main\nsys.exit(main())\n")
+    (folder / "emu.cmd").write_text('@echo off\r\nsetlocal\r\nset "PYTHONPATH=%~dp0emulator"\r\nset PYTHONDONTWRITEBYTECODE=1\r\n'
+                                    '"%~dp0python\\python.exe" -P -m shuffy_emulator %*\r\nexit /b %errorlevel%\r\n', newline="")
+    return folder
+
+
+def main():
+    if not (MAC or WINDOWS):
+        sys.exit("Apps are made for Mac and Windows. On Linux use ./emu")
+    shutil.rmtree(DIST, ignore_errors=True)
+    result = mac() if MAC else windows()
+    machine = subprocess.run(["uname", "-m"], capture_output=True, text=True).stdout.strip() if MAC else "x64"
+    package = DIST / f"shuffy-emulator-{'mac' if MAC else 'windows'}-{machine}.zip"
+    if MAC:
+        run("ditto", "-c", "-k", "--keepParent", result, package)
+    else:
+        shutil.make_archive(str(package.with_suffix("")), "zip", DIST, result.name)
+    size = sum(f.stat().st_size for f in result.rglob("*") if f.is_file())
+    print(f"{result}: {size / 1e6:.0f} MB, zipped {package.stat().st_size / 1e6:.0f} MB")
+
+
+if __name__ == "__main__":
+    main()
