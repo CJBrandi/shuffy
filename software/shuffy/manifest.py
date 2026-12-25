@@ -27,6 +27,7 @@ class Manifest:
     permissions: tuple[str, ...]
     requires: tuple[str, ...]
     folder: Path
+    icon: str | None = None     # a picture, 24x24
 
 
 def _text(data: dict, field: str) -> str:
@@ -44,13 +45,14 @@ def _texts(data: dict, field: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _run(folder: Path, run: str) -> str:
-    target = (folder / run).resolve()
-    if Path(run).is_absolute() or not target.is_relative_to(folder.resolve()):
-        raise ManifestError(f"{FILE}: run must be a file inside the app folder, not {run!r}")
+def _file(folder: Path, data: dict, field: str) -> str:
+    name = _text(data, field)
+    target = (folder / name).resolve()
+    if Path(name).is_absolute() or not target.is_relative_to(folder.resolve()):
+        raise ManifestError(f"{FILE}: {field} must be a file inside the app folder, not {name!r}")
     if not target.is_file():
-        raise ManifestError(f"{FILE}: run: there is no file {run!r} in the app folder")
-    return run
+        raise ManifestError(f"{FILE}: {field}: there is no file {name!r} in the app folder")
+    return name
 
 
 def load_manifest(folder: Path) -> Manifest:
@@ -78,5 +80,6 @@ def load_manifest(folder: Path) -> Manifest:
     for p in permissions:
         if p not in PERMISSIONS:
             raise ManifestError(f"{FILE}: permissions: unknown {p!r}, choose from {', '.join(PERMISSIONS)}")
-    return Manifest(id=app_id, name=name, version=version, api=api, run=_run(folder, _text(data, "run")),
-                    permissions=permissions, requires=_texts(data, "requires"), folder=folder)
+    return Manifest(id=app_id, name=name, version=version, api=api, run=_file(folder, data, "run"),
+                    permissions=permissions, requires=_texts(data, "requires"), folder=folder,
+                    icon=_file(folder, data, "icon") if "icon" in data else None)

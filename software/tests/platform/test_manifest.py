@@ -73,3 +73,15 @@ def test_missing_file_and_broken_toml(tmp_path):
         (tmp_path / "shuffy.toml").write_bytes(text)
         with pytest.raises(ManifestError, match="shuffy.toml"):
             load_manifest(tmp_path)
+
+
+def test_icon_is_optional(tmp_path):
+    assert load_manifest(make(tmp_path)).icon is None
+    (tmp_path / "icon.png").write_bytes(b"")
+    assert load_manifest(make(tmp_path, icon="icon.png")).icon == "icon.png"
+
+
+@pytest.mark.parametrize("icon", ["../icon.png", "/etc/hosts", "missing.png", 5])
+def test_bad_icon_setting(tmp_path, icon):
+    with pytest.raises(ManifestError, match="icon"):
+        load_manifest(make(tmp_path, icon=icon))
