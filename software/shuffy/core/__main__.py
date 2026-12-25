@@ -9,6 +9,9 @@ Failure rules, the same as in shuffy.app:
     systemd starts it again.
   - GPIO24 (LATCH) is not touched here at all. The systemd shutdown hook drives it low.
 
+There are no real services for music, volume and radios yet, so Music and Settings open
+but cannot do anything here.
+
 Apps run as ordinary processes of the same user, which is root in shuffy.service. There is
 no sandbox yet: only start apps you trust.
 """
@@ -30,12 +33,12 @@ from ..manifest import Manifest, ManifestError, load_manifest
 from .controls import Input, KnobControls
 from .core import Core
 from .runner import ProcessRunner
+from .settings import Settings
 
 log = logging.getLogger("shuffy")
 
 LOOK_S = 0.015      # how often the button is read. Longer than its contacts chatter, so chatter is never seen as clicks
 WATCHDOG_S = 5.0    # between two signs of life, and at most twice that; shuffy.service allows 20 s
-BOOT = "shuffy.music"       # opens after the splash. As long as it is not installed: the menu
 APPS = Path(__file__).resolve().parents[2] / "apps"
 DATA = Path("/var/lib/shuffy")      # what apps save goes into data/ there; apps/ belongs to the installer
 
@@ -140,7 +143,8 @@ def main(argv: list[str] | None = None):
     with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps), poweroff=poweroff,
                     runner=ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line)),
-                    socket_path=Path(folder) / "app.sock", boot=BOOT)
+                    socket_path=Path(folder) / "app.sock",
+                    boot=Settings(args.data / "device").start_app)
         try:
             # systemd stops us with SIGTERM: the app in front then gets its moment to save
             signal.signal(signal.SIGTERM, lambda signum, frame: (stop.set(), core.wake()))
