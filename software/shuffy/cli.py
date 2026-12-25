@@ -36,6 +36,7 @@ def new(folder: Path) -> int:
 
 def sim(folders: list[Path], port: int, browser: bool) -> int:
     from . import sim as simulator
+    installed = not folders
     folders = folders or sorted(f.parent for f in simulator.APPS.glob("*/shuffy.toml"))
     if not folders:
         return _fail("name the folder of an app, like: shuffy sim my-game")
@@ -49,7 +50,7 @@ def sim(folders: list[Path], port: int, browser: bool) -> int:
             return _fail(f"two of these apps have the id {app.id}")
         apps.append(app)
     try:
-        return simulator.simulate(apps, port, browser)
+        return simulator.simulate(apps, port, browser, installed)
     except OSError as exc:
         return _fail(f"the simulator cannot start: {exc}")
 
@@ -60,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("new", help="make a new app from a small example")
     p.add_argument("folder", type=Path)
     p = commands.add_parser("sim", help="run apps in the simulator, on this computer")
-    p.add_argument("folder", type=Path, nargs="*", help="without one: shuffy's own apps")
+    p.add_argument("folder", type=Path, nargs="*", help="without one: shuffy's own and the installed apps")
     p.add_argument("--port", type=int, default=8128)
     p.add_argument("--no-browser", action="store_true", help="only print the address")
     p = commands.add_parser("install", help="install an app")
@@ -80,6 +81,11 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("pack", help="make one file of an app, to give it to others")
     p.add_argument("folder", type=Path)
     p.add_argument("-o", "--output", type=Path, help="name of the file")
+    p = commands.add_parser("run", help="open an app on the shuffy or simulator that is running")
+    p.add_argument("app")
+    p = commands.add_parser("logs", help="show what the last app printed, also why it stopped")
+    p.add_argument("app", nargs="?", help="only if it was this one")
+    commands.add_parser("status", help="say if shuffy is running, and which app is open")
     args = parser.parse_args(argv)
     try:
         code = _run(args)
@@ -103,6 +109,12 @@ def _run(args) -> int:
         return apps_commands.update(args.app, args.yes)
     if args.command == "pack":
         return apps_commands.pack(args.folder, args.output)
+    if args.command == "run":
+        return apps_commands.run(args.app)
+    if args.command == "logs":
+        return apps_commands.logs(args.app)
+    if args.command == "status":
+        return apps_commands.status()
     return sim(args.folder, args.port, not args.no_browser)
 
 

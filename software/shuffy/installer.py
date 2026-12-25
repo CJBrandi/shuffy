@@ -5,7 +5,6 @@ without changing anything, install() puts it in.
 """
 
 import errno
-import logging
 import shutil
 import tempfile
 import weakref
@@ -14,11 +13,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .fetch import Entry, FetchError, download, get_packages, github_zip, load_catalog
-from .manifest import Manifest, ManifestError, load_manifest
+from .manifest import Manifest, choose, load_manifest
 from .package import MAX_DOWNLOAD, PackageError, pack, unpack
-from .store import Busy, Installed, Store
-
-log = logging.getLogger("shuffy")
+from .store import Busy, Installed, Store, own_apps
 
 WORK = Path("/var/tmp")     # not /tmp, which is in the memory on a Pi
 
@@ -77,15 +74,10 @@ def number(version: str) -> tuple[int, ...]:
 
 
 def _choose(name: str, apps: list, nothing: str):
-    """The one with this id, last part of the id, or name. `apps` have an id and a name."""
-    word = name.casefold()
-    fits = [a for a in apps if a.id == word] or [
-        a for a in apps if word in (a.id.rsplit(".", 1)[-1], a.name.casefold())]
-    if len(fits) > 1:
-        raise InstallError(f"There are several, name one of these: {', '.join(a.id for a in fits)}")
-    if not fits:
-        raise InstallError(nothing)
-    return fits[0]
+    try:
+        return choose(name, apps, nothing)
+    except ValueError as exc:
+        raise InstallError(str(exc)) from None
 
 
 class Installer:
@@ -96,13 +88,7 @@ class Installer:
 
     # -- what there is ------------------------------------------------------------------------
     def _own(self) -> list[Installed]:
-        apps = []
-        for toml in sorted(self.system.glob("*/shuffy.toml")):
-            try:
-                apps.append(Installed(load_manifest(toml.parent), "system"))
-            except ManifestError as exc:
-                log.warning("own app left out: %s", exc)
-        return apps
+        return [Installed(m, "system") for m in own_apps(self.system)]
 
     def installed(self) -> list[Installed]:
         """All apps, also shuffy's own, which have the source "system"."""

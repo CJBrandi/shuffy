@@ -21,7 +21,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from .manifest import Manifest, load_manifest
+from .manifest import Manifest, ManifestError, load_manifest
 
 log = logging.getLogger("shuffy")
 
@@ -42,6 +42,29 @@ def default_root() -> Path:
     if root := os.environ.get("SHUFFY_ROOT"):
         return Path(root)
     return Path("/var/lib/shuffy") if DEVICE.exists() else Path.home() / ".cache" / "shuffy-sim" / "installed"
+
+
+def own_apps(folder: Path) -> list[Manifest]:
+    """The apps in this folder. A broken one is logged and left out."""
+    apps: dict[str, Manifest] = {}
+    for toml in sorted(Path(folder).glob("*/shuffy.toml")):
+        try:
+            app = load_manifest(toml.parent)
+        except ManifestError as exc:
+            log.warning("app %s left out: %s", toml.parent.name, exc)
+            continue
+        if app.id in apps:
+            log.warning("app %s left out: %s has the same id", toml.parent.name, apps[app.id].folder.name)
+        else:
+            apps[app.id] = app
+    return list(apps.values())
+
+
+def find_apps(system: Path, store: "Store") -> list[Manifest]:
+    """shuffy's own apps, then the installed ones. Those cannot replace one of shuffy's own."""
+    own = own_apps(system)
+    ids = {a.id for a in own}
+    return own + [a.manifest for a in store.apps() if a.manifest.id not in ids]
 
 
 class Store:

@@ -361,10 +361,14 @@ class PretendSystem(Service):
     def __init__(self, settings: Settings, apps: list[Manifest], wait):
         super().__init__()
         self._settings, self._wait = settings, wait
-        self._names = {a.id: a.name for a in sorted(apps, key=lambda a: a.name.casefold()) if a.id != "shuffy.settings"}
+        self._apps = apps       # the simulator changes this list when apps are installed or removed
         self.calls = {"apps": Call(lambda args: [{"id": i, "name": n} for i, n in self._names.items()], own=True),
                       "start_app": Call(self._start_app, own=True), "rename": Call(self._rename, own=True),
                       "about": Call(self._about, own=True), "check_update": Call(self._check_update, own=True)}
+
+    @property
+    def _names(self) -> dict[str, str]:
+        return {a.id: a.name for a in sorted(self._apps, key=lambda a: a.name.casefold()) if a.id != "shuffy.settings"}
 
     def _start_app(self, args: dict):
         app_id = arg(args, "id", str, None)

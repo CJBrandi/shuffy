@@ -26,7 +26,7 @@ Make an app and try it:
 .venv/bin/shuffy sim my-game
 ```
 
-A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the menu, as on the device, and `shuffy sim` alone opens shuffy's own apps. A bigger example is [Breakout](../../software/apps/breakout).
+A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the menu, as on the device, and `shuffy sim` alone opens shuffy's own and the installed apps. A bigger example is [Breakout](../../software/apps/breakout).
 
 ## The smallest app
 
@@ -270,7 +270,12 @@ Permissions are `sound`, `music`, `network`, `wifi`, `bluetooth`, `files` and `f
 | `shuffy list` | What is installed, and where it came from |
 | `shuffy update [app]` | Newer versions, from where each app came from |
 | `shuffy remove <app>` | Asks whether to delete what it saved as well |
+| `shuffy run <app>` | Opens an app on the shuffy or simulator that is running |
+| `shuffy logs [app]` | What the last app printed, also why it stopped |
+| `shuffy status` | Whether shuffy is running, and which app is open |
 | `shuffy pack <folder>` | Makes one file of your app, to give it to others: [publishing.md](publishing.md) |
+
+You can install, update and remove apps while shuffy or `shuffy sim` is running: the menu changes at once, and an app that is open saves and closes first. With two simulators open, the commands reach the first one.
 
 `--yes` answers the questions with yes. On a computer the installed apps are in `~/.cache/shuffy-sim/installed`. Installed apps are not kept apart from your computer: install only what you trust.
 

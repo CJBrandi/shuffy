@@ -2,6 +2,7 @@ import socket
 import threading
 import time
 
+import pytest
 from helpers import HELLO, RAW, alive, write_app
 
 from shuffy.core.menu import Menu
@@ -350,3 +351,118 @@ def test_presses_while_waiting_do_nothing(rig, tmp_path):
     r.controls.push("select")                   # the first app is chosen in the menu
     r.until(lambda: r.core.front is not None)
     assert r.core.front.id == "test.second"
+
+
+# -- apps that come, change and go while shuffy runs -----------------------------------
+WAITS = """
+from shuffy import App
+app = App()
+@app.on_close
+def close(): app.data.save("done", 1)
+@app.on_draw
+def draw(screen): screen.text(0, 0, "app")
+app.run()
+"""
+
+
+def app_in(tmp_path, name, version="1", code=WAITS):
+    return write_app(tmp_path / name / version, code, name=name, app_id=f"test.{name.lower()}")
+
+
+def test_post_runs_on_the_core(rig):
+    r = rig()
+    seen = []
+    t = threading.Thread(target=lambda: r.core.post(lambda: seen.append(threading.current_thread())))
+    begin = time.monotonic()
+    t.start()
+    r.core.step(5)
+    t.join()
+    r.core.step(0)
+    assert seen == [threading.main_thread()] and time.monotonic() - begin < 2
+
+
+def test_mistake_in_a_posted_function_does_not_stop_the_core(rig, caplog):
+    r = rig()
+    seen = []
+    r.core.post(lambda: 1 / 0)
+    r.core.post(lambda: seen.append(1))
+    r.core.step(0)
+    assert seen == [1] and "ZeroDivisionError" in caplog.text
+
+
+def test_set_apps_keeps_the_place_in_the_menu(rig, tmp_path):
+    a, b, c, d = (app_in(tmp_path, n) for n in "ABCD")
+    r = rig(a, c)
+    r.core.menu.chosen = 1
+    r.core.set_apps([a, b, c, d])
+    assert r.core.menu.chosen == 2 and [x.name for x in r.core.apps] == ["A", "B", "C", "D"]
+    r.core.set_apps([a, b, d])
+    assert r.core.menu.chosen == 2
+    r.core.set_apps([a])
+    assert r.core.menu.chosen == 0
+    r.core.menu.chosen = 1                  # Power
+    r.core.set_apps([a, b, c])
+    assert r.core.menu.on_power
+    r.core.step(0)
+    assert r.shown[-1] == r.core.menu.draw()
+
+
+def test_set_apps_during_the_splash_shows_nothing(rig, tmp_path):
+    r = rig(app_in(tmp_path, "A"), splash_s=0.3)
+    before = r.shown[-1]
+    r.core.set_apps([app_in(tmp_path, "B")])
+    r.core.step(0)
+    assert r.shown[-1] == before
+    r.run_for(0.4)
+    assert r.shown[-1] == r.core.menu.draw() != before
+
+
+def test_set_apps_while_an_app_is_starting(rig, tmp_path):
+    a, done = app_in(tmp_path, "A"), []
+    r = rig(a)
+    r.core.launch("test.a")
+    r.core.set_apps([app_in(tmp_path, "A", "2")], lambda: done.append(r.runner.running()))
+    assert not done and r.core.front is None
+    r.until(lambda: done)
+    assert done == [False] and r.core.menu.notice == "A was updated"
+
+
+def test_set_apps_while_an_app_is_ending(rig, tmp_path):
+    a, done = app_in(tmp_path, "A"), []
+    r = rig(a)
+    r.core.launch("test.a")
+    r.until(lambda: r.core._greeted)
+    r.core.go_home()
+    r.core.set_apps([], lambda: done.append(r.runner.running()))
+    assert not done
+    r.until(lambda: done)
+    assert done == [False] and (tmp_path / "data" / "test.a").exists()
+
+
+@pytest.mark.parametrize("version", [None, "2"])
+def test_set_apps_while_another_app_waits_for_its_turn(rig, tmp_path, version):
+    a, b = app_in(tmp_path, "A"), app_in(tmp_path, "B")
+    r = rig(a, b)
+    r.core.launch("test.a")
+    r.until(lambda: r.core._greeted)
+    r.core.launch("test.b")
+    new = [app_in(tmp_path, "B", version)] if version else []
+    done = []
+    r.core.set_apps([a, *new], lambda: done.append(True))
+    assert done                                         # nothing of B was running
+    r.until(lambda: not r.core._closing)
+    if version:
+        r.until(lambda: r.core._greeted)
+        assert r.core.front.folder == new[0].folder
+    else:
+        assert r.core.front is None and r.core.menu.notice == "B was removed" and r.shown[-1] == r.core.menu.draw()
+
+
+def test_set_apps_tells_even_if_shuffy_ends(rig, tmp_path):
+    a, done = app_in(tmp_path, "A"), []
+    r = rig(a)
+    r.core.launch("test.a")
+    r.until(lambda: r.core._greeted)
+    r.core.set_apps([], lambda: done.append(True))
+    r.close()
+    assert done

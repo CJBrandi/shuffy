@@ -3,10 +3,12 @@ import http.client
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -414,7 +416,111 @@ def test_start_app_opens_after_boot(tmp_path):
 def test_sim_without_a_folder_opens_our_apps(tmp_path, monkeypatch):
     import shuffy.sim
     seen = []
-    monkeypatch.setattr(shuffy.sim, "simulate", lambda apps, port, browser: seen.append([a.id for a in apps]) or 0)
+    monkeypatch.setattr(shuffy.sim, "simulate", lambda apps, port, browser, installed: seen.append([a.id for a in apps]) or 0)
     assert main(["sim"]) == 0 and "shuffy.breakout" in seen[0]
     monkeypatch.setattr(shuffy.sim, "APPS", tmp_path / "nothing")
     assert main(["sim"]) == 1 and len(seen) == 1
+
+
+# -- installing while the simulator runs ---------------------------------------------------
+@pytest.fixture
+def root(monkeypatch):
+    folder = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))       # short, because of the socket
+    monkeypatch.setenv("SHUFFY_ROOT", str(folder))
+    yield folder
+    shutil.rmtree(folder)
+
+
+def shuffy(tmp_path, *line):
+    return subprocess.run([sys.executable, "-m", "shuffy.cli", *map(str, line)], capture_output=True, text=True, timeout=30,
+                          stdin=subprocess.DEVNULL, env={**os.environ, "HOME": str(tmp_path / "home")})
+
+
+SNAKE = """
+from shuffy import App
+app = App()
+print("snake {version} is open", flush=True)
+@app.on_close
+def close(): app.data.save("score", 7)
+@app.on_draw
+def draw(screen): screen.text(0, 0, "snake")
+app.run()
+"""
+
+
+def snake(tmp_path, version):
+    folder = tmp_path / f"snake-{version}"
+    write_app(folder, SNAKE.replace("{version}", version), name="Snake", app_id="test.snake")
+    toml = folder / "shuffy.toml"
+    toml.write_text(toml.read_text().replace("1.0.0", version))
+    return folder
+
+
+def test_install_while_the_simulator_runs(tmp_path, root):
+    save = tmp_path / "home" / ".cache" / "shuffy-sim" / "test.snake"
+    sim = Sim(tmp_path)                     # shuffy's own apps, and the installed ones
+    try:
+        assert "3 apps" in shuffy(tmp_path, "status").stdout
+        assert shuffy(tmp_path, "run", "snake").returncode == 1
+        r = shuffy(tmp_path, "install", snake(tmp_path, "1.0.0"), "--yes")
+        assert r.returncode == 0 and r.stderr == ""
+        assert "4 apps" in shuffy(tmp_path, "status").stdout
+        assert shuffy(tmp_path, "run", "snake").returncode == 0
+        sim.wait_for("snake 1.0.0 is open")
+        assert "Snake is open" in shuffy(tmp_path, "status").stdout
+        assert "snake 1.0.0 is open" in shuffy(tmp_path, "logs").stdout
+        shuffy(tmp_path, "install", snake(tmp_path, "2.0.0"), "--yes")
+        assert any(save.iterdir())          # it was open, and could save before the new version came
+        shuffy(tmp_path, "run", "snake")
+        sim.wait_for("snake 2.0.0 is open")
+        assert shuffy(tmp_path, "remove", "snake", "--yes", "--delete-data").returncode == 0
+        assert not save.exists() and "3 apps" in shuffy(tmp_path, "status").stdout
+    finally:
+        assert sim.stop() == 0
+    assert not (root / "command.sock").exists() and "Traceback" not in "".join(sim.lines)
+    assert len(list((root / "store").iterdir())) <= 1
+
+
+def test_named_apps_only(tmp_path, root):
+    shuffy(tmp_path, "install", snake(tmp_path, "1.0.0"), "--yes")
+    sim = Sim(tmp_path, snake(tmp_path, "3.0.0"))
+    try:
+        sim.wait_for("snake 3.0.0 is open")
+        assert "1 app" in shuffy(tmp_path, "status").stdout
+        shuffy(tmp_path, "install", snake(tmp_path, "2.0.0"), "--yes")
+        assert "Snake is open" in shuffy(tmp_path, "status").stdout
+    finally:
+        assert sim.stop() == 0
+
+
+def test_no_shuffy_running(tmp_path, root):
+    assert shuffy(tmp_path, "install", snake(tmp_path, "1.0.0"), "--yes").returncode == 0
+    for line in (["status"], ["logs"], ["run", "snake"]):
+        r = shuffy(tmp_path, *line)
+        assert r.returncode == 1 and "not running" in r.stdout + r.stderr
+
+
+def test_two_simulators(tmp_path, root):
+    write_app(tmp_path / "app", APP)
+    first = Sim(tmp_path)
+    try:
+        second = Sim(tmp_path, tmp_path / "app")
+        try:
+            second.wait_for("already")
+            second.wait_for("version one")
+        finally:
+            assert second.stop() == 0
+        assert "3 apps" in shuffy(tmp_path, "status").stdout
+    finally:
+        assert first.stop() == 0
+
+
+def test_path_that_is_too_long_for_a_socket(tmp_path, monkeypatch):
+    monkeypatch.setenv("SHUFFY_ROOT", str(tmp_path / ("x" * 100)))
+    write_app(tmp_path / "app", APP)
+    sim = Sim(tmp_path, tmp_path / "app")
+    try:
+        sim.wait_for("cannot reach")
+        sim.wait_for("version one")
+    finally:
+        assert sim.stop() == 0

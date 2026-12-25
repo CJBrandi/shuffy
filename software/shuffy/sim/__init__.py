@@ -12,11 +12,13 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
+from ..core.command import CommandServer, command_path
 from ..core.controls import Input, KnobControls
 from ..core.core import Core
 from ..core.runner import ProcessRunner
 from ..core.settings import Settings
 from ..manifest import Manifest, ManifestError, load_manifest
+from ..store import Store, default_root
 from .pretend import pretend_services
 from .server import SimServer
 
@@ -131,8 +133,8 @@ class _Watcher(threading.Thread):
         return out
 
 
-def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
-    """Run until Ctrl+C or power off."""
+def simulate(edited: list[Manifest], port: int, browser: bool, installed: bool = False) -> int:
+    """Run until Ctrl+C or power off. `edited`: apps in folders where they may change. `installed`: also those."""
     logging.basicConfig(level=logging.INFO, format="shuffy: %(message)s", stream=sys.stderr)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # so that the app is stopped too
     controls = SimControls()
@@ -145,14 +147,32 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
     saved = Path.home() / ".cache" / "shuffy-sim"
     runner = ProcessRunner(saved, on_line=line)
     settings = Settings(saved / "device")       # no app can have this folder: their ids have a dot
+    store = Store(default_root())
+
+    def with_installed(apps: list[Manifest]) -> list[Manifest]:
+        ids = {a.id for a in apps}
+        return apps + [a.manifest for a in store.apps() if installed and a.manifest.id not in ids]
+
+    folders = {a.folder for a in edited}
+    apps = with_installed(edited)
     short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))    # Mac allows only 104 bytes for a socket path
-    core = None
+    core = commands = None
     try:
         core = Core(show=server.show, controls=controls, runner=runner, apps=apps, socket_path=short / "app.sock",
                     poweroff=lambda: line("shuffy is off"), boot=apps[0].id if len(apps) == 1 else settings.start_app,
                     services=pretend_services(settings, apps), own=is_own)
         controls.on_push = core.wake
-        watcher = _Watcher([a.folder for a in apps], core.wake)
+
+        def reload() -> list[Manifest]:
+            apps[:] = with_installed([a for a in core.apps if a.folder in folders])
+            return apps
+
+        commands = CommandServer(command_path(store.root), core, runner, reload)
+        try:
+            commands.start()
+        except OSError as exc:
+            line(f"shuffy install, run and logs cannot reach this simulator: {exc}")
+        watcher = _Watcher(list(folders), core.wake)
         watcher.start()
         server.start()
         print(f"shuffy is running at {server.url}   (Ctrl+C to stop)", flush=True)
@@ -166,6 +186,8 @@ def simulate(apps: list[Manifest], port: int, browser: bool) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if commands:
+            commands.stop()
         if core:
             try:
                 core.close()

@@ -7,6 +7,7 @@ an app that breaks a rule is stopped.
 
 import logging
 import os
+import queue
 import selectors
 import socket
 import struct
@@ -75,6 +76,9 @@ class Core:
         self._open = 0                          # requests not answered yet
         self._watching: set[str] = set()        # services whose changes the app wants to hear
         self._own = own
+        self.last: Manifest | None = None       # the app that was started last
+        self._ended: list[Callable[[], None]] = []      # to call when the running app has ended
+        self._posted: queue.SimpleQueue[Callable[[], None]] = queue.SimpleQueue()
 
         self._selector = selectors.DefaultSelector()
         self._wake_r, self._wake_w = os.pipe()
@@ -117,6 +121,8 @@ class Core:
                     self._write()
                 if mask & selectors.EVENT_READ and self._connection is not None:
                     self._read()
+        while not self._posted.empty():
+            self._call(self._posted.get())
         front = self.front
         for event in self.controls.poll(self.clock()):
             # presses meant for an app that just went away must not start something at home
@@ -136,6 +142,17 @@ class Core:
             os.write(self._wake_w, b"x")
         except OSError:
             pass    # full: it is awake already. Closed: nobody is asleep
+
+    def post(self, fn: Callable[[], None]):
+        """Have fn() called on the core's thread. May be called from another thread."""
+        self._posted.put(fn)
+        self.wake()
+
+    def _call(self, fn: Callable[[], None]):
+        try:
+            fn()
+        except Exception:
+            log.exception("going on after a mistake")
 
     def close(self):
         """Shut down without switching shuffy off. The app gets its moment to save."""
@@ -180,6 +197,46 @@ class Core:
         self.menu.chosen, self.menu.notice = chosen, notice
         self._show_menu()
 
+    def set_apps(self, apps: list[Manifest], done: Callable[[], None] = lambda: None):
+        """Apps were installed, updated or removed.
+
+        If that is the app that runs, it is closed, and done() is called when it has ended.
+        Otherwise done() is called right away.
+        """
+        new = {a.id: a for a in apps}
+
+        def changed(app: Manifest) -> str:
+            """What happened to it, or nothing."""
+            if app.id not in new:
+                return "removed"
+            return "updated" if new[app.id].folder != app.folder else ""
+
+        def notice(app: Manifest, what: str) -> str:
+            return f"{app.name[:LINE - len(what) - 5]} was {what}"
+
+        place, on_power, chosen = self.menu.chosen, self.menu.on_power, None if self.menu.on_power else (
+            self.apps[self.menu.chosen].id)
+        said = self.menu.notice
+        self.apps = menu_order(apps)
+        self.menu = Menu(self.apps)
+        ids = [a.id for a in self.apps]
+        self.menu.notice = said
+        self.menu.chosen = len(ids) if on_power else (
+            ids.index(chosen) if chosen in ids else min(place, max(0, len(ids) - 1)))
+
+        if self.last is not None and (self.front or self._closing) and changed(self.last):
+            self._ended.append(done)
+        else:
+            self._call(done)
+        if self.front is not None and (what := changed(self.front)):
+            self.go_home(notice(self.front, what))
+        elif self._next is not None and (what := changed(self._next)):
+            if what == "removed":
+                self.menu.notice, self._next = notice(self._next, what), None
+            else:
+                self._next = new[self._next.id]
+        self._show_menu()
+
     def launch(self, app_id: str, quiet: bool = False):
         """Start an app. One that still runs may end by itself first.
 
@@ -200,7 +257,7 @@ class Core:
 
     def _start(self, app: Manifest):
         self._forget_app()
-        self.front = app
+        self.front = self.last = app
         self._deadline = self.clock() + self.hello_s
         log.info("starting %s", app.id)
         try:
@@ -240,6 +297,9 @@ class Core:
         self.controls.multi = False
         self._closing = self._greeted = self._connected = False
         self._deadline = None
+        ended, self._ended = self._ended, []
+        for fn in ended:
+            self._call(fn)
 
     def _check_app(self):
         late = self._deadline is not None and self.clock() >= self._deadline

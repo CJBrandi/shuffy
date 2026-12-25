@@ -5,18 +5,28 @@ import json
 import sys
 from pathlib import Path
 
+from .core.command import ask, command_path
 from .installer import EXPECTED, Installer, InstallError, Offer, problem
 from .manifest import PERMISSION_WORDS, load_manifest
 from .package import PackageError, pack as pack_app
-from .store import Installed, Store, default_root
+from .store import DEVICE, Installed, Store, default_root
 
 SYSTEM = Path(__file__).resolve().parents[1] / "apps"       # shuffy's own apps
 
 
 def make_installer() -> Installer:
     root = default_root()
-    simulator = Path.home() / ".cache" / "shuffy-sim"       # it keeps what apps save right there
-    return Installer(Store(root), SYSTEM, simulator if root == simulator / "installed" else root / "data")
+    data = root / "data" if DEVICE.exists() else Path.home() / ".cache" / "shuffy-sim"
+    installer = Installer(Store(root), SYSTEM, data)
+    installer.changed = _tell
+    return installer
+
+
+def _tell():
+    """Let a running shuffy know. Returns when a removed or replaced app has ended."""
+    answer = ask(command_path(default_root()), "apps_changed")
+    if answer and not answer["ok"]:
+        _fail(f"{answer['error']}. It shows the change after its next start.")
 
 
 def is_terminal() -> bool:
@@ -191,3 +201,38 @@ def pack(folder: Path, output: Path | None) -> int:
     print(f"Made {output}\nTry it:  shuffy install \"{output}\"\n\nIts entry for the app list, with summary, author "
           f"and url still to fill in:\n{json.dumps(entry, indent=2, ensure_ascii=False)}")
     return 0
+
+
+# -- talking to a running shuffy ------------------------------------------------------------------------
+def _ask_shuffy(do: str, app: str | None = None) -> dict | None:
+    """None: it did not work, and the user knows why."""
+    answer = ask(command_path(default_root()), do, app)
+    if answer is None:
+        _fail("shuffy is not running")
+    elif not answer["ok"]:
+        _fail(answer["error"])
+    else:
+        return answer
+    return None
+
+
+def run(app: str) -> int:
+    answer = _ask_shuffy("run", app)
+    if answer:
+        print(f"{answer['name']} opens.")
+    return 0 if answer else 1
+
+
+def logs(app: str | None) -> int:
+    answer = _ask_shuffy("logs", app)
+    if answer:
+        print("\n".join(answer["lines"]) if answer["name"] else "No app has run yet.")
+    return 0 if answer else 1
+
+
+def status() -> int:
+    answer = _ask_shuffy("status")
+    if answer:
+        count = f"{answer['apps']} app{'' if answer['apps'] == 1 else 's'}"
+        print(f"shuffy is running with {count}. {answer['open'] or 'The menu'} is open.")
+    return 0 if answer else 1

@@ -51,6 +51,18 @@ def is_version(text: str) -> bool:
     return _VERSION.fullmatch(text) is not None
 
 
+def choose(name: str, apps: list, nothing: str):
+    """The app with this id, last part of the id, or name. ValueError, for the user, if it is not exactly one."""
+    word = name.casefold()
+    fits = [a for a in apps if a.id == word] or [
+        a for a in apps if word in (a.id.rsplit(".", 1)[-1], a.name.casefold())]
+    if len(fits) > 1:
+        raise ValueError(f"There are several, name one of these: {', '.join(a.id for a in fits)}")
+    if not fits:
+        raise ValueError(nothing)
+    return fits[0]
+
+
 def _text(data: dict, field: str) -> str:
     if field not in data:
         raise ManifestError(f"{FILE}: {field} is missing")

@@ -29,7 +29,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .. import hw, sdnotify
-from ..manifest import Manifest, ManifestError, load_manifest
+from ..store import Store, find_apps
+from .command import CommandServer, command_path
 from .controls import Input, KnobControls
 from .core import Core
 from .runner import ProcessRunner
@@ -101,24 +102,6 @@ class RealKnob(KnobControls):
                 self.turned(event)
 
 
-def find_apps(folder: Path) -> list[Manifest]:
-    """Every app in the folder. A broken one is logged and left out."""
-    apps: dict[str, Manifest] = {}
-    for place in sorted(folder.iterdir()) if folder.is_dir() else []:
-        if not (place / "shuffy.toml").is_file():
-            continue
-        try:
-            app = load_manifest(place)
-        except ManifestError as exc:
-            log.warning("app %s left out: %s", place.name, exc)
-            continue
-        if app.id in apps:
-            log.warning("app %s left out: %s has the same id", place.name, apps[app.id].folder.name)
-        else:
-            apps[app.id] = app
-    return list(apps.values())
-
-
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(prog="python -m shuffy.core", description="Shuffy OS on the real hardware.")
     parser.add_argument("--apps", type=Path, default=APPS, help="folder with the app folders (default: %(default)s)")
@@ -140,12 +123,18 @@ def main(argv: list[str] | None = None):
         hw.systemd_poweroff()
 
     stop = threading.Event()
+    store = Store(args.data)
+    runner = ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line))
     with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
-        core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps), poweroff=poweroff,
-                    runner=ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line)),
-                    socket_path=Path(folder) / "app.sock",
+        core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps, store), poweroff=poweroff,
+                    runner=runner, socket_path=Path(folder) / "app.sock",
                     boot=Settings(args.data / "device").start_app)
+        commands = CommandServer(command_path(args.data), core, runner, lambda: find_apps(args.apps, store))
         try:
+            try:
+                commands.start()
+            except OSError as exc:
+                log.warning("the shuffy command cannot reach this shuffy: %s", exc)
             # systemd stops us with SIGTERM: the app in front then gets its moment to save
             signal.signal(signal.SIGTERM, lambda signum, frame: (stop.set(), core.wake()))
             knob.on_change = core.wake
@@ -162,6 +151,7 @@ def main(argv: list[str] | None = None):
                     told = time.monotonic()
                     sdnotify.notify("WATCHDOG=1")
         finally:
+            commands.stop()
             core.close()
 
 

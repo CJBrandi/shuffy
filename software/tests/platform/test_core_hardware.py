@@ -1,16 +1,21 @@
 """The core on real parts. The parts are pretend, everything between them and the apps is not."""
 
 import os
+import shutil
 import signal
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
 from helpers import HELLO, Clock, write_app
 from shuffy import hw
 from shuffy.core import __main__ as start
+from shuffy.core.command import ask
 from shuffy.core.controls import Input
+from shuffy.store import Store, own_apps
 
 
 class Pins:
@@ -94,9 +99,9 @@ def test_broken_and_double_apps_are_left_out(tmp_path, caplog):
     write_app(tmp_path / "c", "")
     (tmp_path / "c" / "shuffy.toml").write_text("name = ")
     (tmp_path / "notes").mkdir()
-    assert [a.name for a in start.find_apps(tmp_path)] == ["A"]
+    assert [a.name for a in own_apps(tmp_path)] == ["A"]
     assert "app b left out" in caplog.text and "app c left out" in caplog.text
-    assert start.find_apps(tmp_path / "nothing") == []
+    assert own_apps(tmp_path / "nothing") == []
 
 
 # -- the whole program -------------------------------------------------------------
@@ -227,3 +232,26 @@ def test_music_opens_after_the_splash(machine, tmp_path):
     write_app(tmp_path / "apps" / "music", SAVES, name="Music", app_id="shuffy.music")
     machine.run(lambda: until(lambda: machine.surface.frames[-1] == b"\x55" * 1024),
                 "--apps", tmp_path / "apps", "--data", tmp_path / "data")
+
+
+def test_installed_apps_and_commands(machine, tmp_path):
+    """Installed on the running shuffy, opened, and its data is not inside the installed version."""
+    root = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))       # short, because of the socket
+    store = Store(root)
+
+    def user():
+        machine.new_picture(2)
+        with store.changing():
+            place = store.new_place()
+            write_app(place / "app", SAVES, app_id="test.new")
+            store.switch(place, "file")
+        assert ask(root / "command.sock", "apps_changed")["ok"]
+        assert ask(root / "command.sock", "run", "test.new")["ok"]
+        until(lambda: bytes([0x55]) * 1024 in machine.surface.frames)
+
+    try:
+        machine.run(user, "--apps", tmp_path / "own", "--data", root)
+        assert (root / "data" / "test.new" / "saved").read_text() == "yes"
+        assert not list((root / "store").rglob("saved")) and not (root / "command.sock").exists()
+    finally:
+        shutil.rmtree(root)
