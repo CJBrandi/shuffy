@@ -1,0 +1,6 @@
+id = "ID"               # must be different for every app, like io.github.yourname.app
+name = "NAME"
+version = "0.1.0"
+api = 1
+run = "main.py"
+permissions = []
