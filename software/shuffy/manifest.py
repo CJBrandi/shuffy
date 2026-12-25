@@ -6,11 +6,19 @@ from dataclasses import dataclass
 from pathlib import Path
 
 API = 1
-PERMISSIONS = ("sound", "music", "network", "wifi", "bluetooth", "files", "files-write")
+PERMISSION_WORDS = {      # "It may: ..."
+    "sound": "play sounds", "music": "control the music", "network": "use the internet",
+    "wifi": "change the Wi-Fi", "bluetooth": "use Bluetooth", "files": "read your files",
+    "files-write": "change your files",
+}
+PERMISSIONS = tuple(PERMISSION_WORDS)
 FILE = "shuffy.toml"
 NAME_LENGTH = 20
 _ID = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 _VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+# a Python package and its versions, and nothing else that pip would understand: no options, links or paths
+_LIMIT = r" *(==|!=|<=|>=|~=|<|>) *[A-Za-z0-9.*+!_-]+"
+_PACKAGE = re.compile(rf"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?({_LIMIT}( *,{_LIMIT})*)?")
 
 
 class ManifestError(ValueError):
@@ -74,12 +82,18 @@ def load_manifest(folder: Path) -> Manifest:
     if not _VERSION.fullmatch(version):
         raise ManifestError(f"{FILE}: version must look like 1.0.0")
     api = data.get("api")
+    if type(api) is int and api > API:
+        raise ManifestError(f"{FILE}: this app needs a newer shuffy (api {api})")
     if type(api) is not int or api != API:
         raise ManifestError(f"{FILE}: api must be {API}")
     permissions = _texts(data, "permissions")
     for p in permissions:
         if p not in PERMISSIONS:
             raise ManifestError(f"{FILE}: permissions: unknown {p!r}, choose from {', '.join(PERMISSIONS)}")
+    requires = _texts(data, "requires")
+    for r in requires:
+        if not _PACKAGE.fullmatch(r):
+            raise ManifestError(f"{FILE}: requires: {r!r} is not a package name like \"requests\" or \"requests>=2.31\"")
     return Manifest(id=app_id, name=name, version=version, api=api, run=_file(folder, data, "run"),
-                    permissions=permissions, requires=_texts(data, "requires"), folder=folder,
+                    permissions=permissions, requires=requires, folder=folder,
                     icon=_file(folder, data, "icon") if "icon" in data else None)

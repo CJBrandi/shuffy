@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from shuffy.manifest import ManifestError, load_manifest
+from shuffy.manifest import PERMISSION_WORDS, PERMISSIONS, ManifestError, load_manifest
 
 GOOD = {"id": "io.github.someone.demo", "name": "Demo", "version": "1.0.0", "api": 1, "run": "main.py"}
 
@@ -85,3 +85,26 @@ def test_icon_is_optional(tmp_path):
 def test_bad_icon_setting(tmp_path, icon):
     with pytest.raises(ManifestError, match="icon"):
         load_manifest(make(tmp_path, icon=icon))
+
+
+def test_newer_api_says_so(tmp_path):
+    with pytest.raises(ManifestError, match="needs a newer shuffy"):
+        load_manifest(make(tmp_path, api=2))
+    with pytest.raises(ManifestError, match="must be 1"):
+        load_manifest(make(tmp_path, api=0))
+
+
+@pytest.mark.parametrize("bad", ["--index-url=http://x", "-e .", "x @ https://y", "git+https://y", "./x", "", "x y",
+                                 "x>=1 --pre", "x\n", "x>=", "/x", "x;python_version>'3'"])
+def test_requires_takes_only_names_and_versions(tmp_path, bad):
+    with pytest.raises(ManifestError, match="requires"):
+        load_manifest(make(tmp_path, requires=[bad]))
+
+
+@pytest.mark.parametrize("good", ["requests", "requests>=2.31,<3", "ruamel.yaml == 0.18.*", "bleak~=0.22", "a[b,c]>1"])
+def test_requires_with_versions(tmp_path, good):
+    assert load_manifest(make(tmp_path, requires=[good])).requires == (good,)
+
+
+def test_every_permission_has_words():
+    assert set(PERMISSION_WORDS) == set(PERMISSIONS)
