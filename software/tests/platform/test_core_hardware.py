@@ -139,11 +139,13 @@ def machine(monkeypatch):
             if failed:
                 raise failed[0]
 
-        def press(self, seconds):
+        def new_picture(self, count):
+            """Wait until there were this many. 1 is the splash, 2 the menu."""
+            until(lambda: len(self.surface.frames) >= count)
+
+        def hold_until_off(self):
             self.pins.pressed = True
-            time.sleep(seconds)
-            self.pins.pressed = False
-            time.sleep(0.1)
+            until(lambda: self.offs)
 
     m = Machine()
 
@@ -181,24 +183,25 @@ def test_open_an_app_and_stop_the_service(machine, tmp_path):
     write_app(tmp_path / "apps" / "demo", SAVES)
 
     def user():
-        time.sleep(1.7)         # the splash
-        machine.press(0.1)
+        machine.new_picture(2)
+        machine.pins.pressed = True
+        time.sleep(0.1)
+        machine.pins.pressed = False
         until(lambda: machine.surface.frames[-1] == b"\x55" * 1024)
 
     machine.run(user, "--apps", tmp_path / "apps", "--data", tmp_path / "data")
-    assert (tmp_path / "data" / "apps" / "test.demo" / "saved").read_text() == "yes"
-    assert "WATCHDOG=1" in machine.told and not machine.offs and not machine.surface.kept
+    assert (tmp_path / "data" / "data" / "test.demo" / "saved").read_text() == "yes"
+    assert not machine.offs and not machine.surface.kept
 
 
 def test_switch_off_with_the_power_tile(machine, tmp_path):
     write_app(tmp_path / "apps" / "demo", SAVES)
 
     def user():
-        time.sleep(1.7)
+        machine.new_picture(2)
         machine.turn(1)
-        time.sleep(0.1)
-        machine.press(3.3)
-        until(lambda: machine.offs)
+        machine.new_picture(3)
+        machine.hold_until_off()
 
     machine.run(user, "--apps", tmp_path / "apps", "--data", tmp_path / "data")
     assert machine.offs == [True] and machine.surface.kept
@@ -212,9 +215,15 @@ def test_without_screen_dial_and_apps_it_still_switches_off(machine, monkeypatch
     monkeypatch.setattr(hw, "Encoder", missing)
 
     def user():
-        time.sleep(1.7)
-        machine.press(3.3)      # Power is the only tile
-        until(lambda: machine.offs)
+        time.sleep(start.WATCHDOG_S + 1)    # nothing shows when the splash has gone
+        machine.hold_until_off()            # Power is the only tile
 
     machine.run(user, "--apps", tmp_path / "none", "--data", tmp_path / "data")
     assert machine.offs == [True]
+    assert 1 <= machine.told.count("WATCHDOG=1") <= 3       # about 9 s
+
+
+def test_music_opens_after_the_splash(machine, tmp_path):
+    write_app(tmp_path / "apps" / "music", SAVES, name="Music", app_id="shuffy.music")
+    machine.run(lambda: until(lambda: machine.surface.frames[-1] == b"\x55" * 1024),
+                "--apps", tmp_path / "apps", "--data", tmp_path / "data")

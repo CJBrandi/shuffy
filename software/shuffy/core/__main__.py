@@ -34,9 +34,10 @@ from .runner import ProcessRunner
 log = logging.getLogger("shuffy")
 
 LOOK_S = 0.015      # how often the button is read. Longer than its contacts chatter, so chatter is never seen as clicks
-WATCHDOG_S = 5.0    # longest time between two signs of life; shuffy.service allows 20 s
+WATCHDOG_S = 5.0    # between two signs of life, and at most twice that; shuffy.service allows 20 s
+BOOT = "shuffy.music"       # opens after the splash. As long as it is not installed: the menu
 APPS = Path(__file__).resolve().parents[2] / "apps"
-DATA = Path("/var/lib/shuffy")
+DATA = Path("/var/lib/shuffy")      # what apps save goes into data/ there; apps/ belongs to the installer
 
 
 class RealKnob(KnobControls):
@@ -45,6 +46,8 @@ class RealKnob(KnobControls):
     A thread reads the button all the time. lgpio could report changes instead, but its own
     thread then wakes 2000 times a second, and a change that got lost would leave the
     button "held" until shuffy switches off. The core stays asleep until something changed.
+    What the reading costs was not measured on a Pi. The kernel's gpio-key overlay may do
+    without it; that needs a change to config.txt and was not tried.
     """
 
     def __init__(self, pins, clock=time.monotonic):
@@ -136,8 +139,8 @@ def main(argv: list[str] | None = None):
     stop = threading.Event()
     with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps), poweroff=poweroff,
-                    runner=ProcessRunner(args.data / "apps", on_line=lambda line: log.info("app: %s", line)),
-                    socket_path=Path(folder) / "app.sock")
+                    runner=ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line)),
+                    socket_path=Path(folder) / "app.sock", boot=BOOT)
         try:
             # systemd stops us with SIGTERM: the app in front then gets its moment to save
             signal.signal(signal.SIGTERM, lambda signum, frame: (stop.set(), core.wake()))
@@ -148,9 +151,12 @@ def main(argv: list[str] | None = None):
             except Exception:
                 log.exception("encoder not found: running without the dial")
             sdnotify.notify("READY=1")
+            told = time.monotonic()
             while not (stop.is_set() or core.off):
                 core.step(WATCHDOG_S)
-                sdnotify.notify("WATCHDOG=1")
+                if time.monotonic() >= told + WATCHDOG_S:       # not at every picture of an app
+                    told = time.monotonic()
+                    sdnotify.notify("WATCHDOG=1")
         finally:
             core.close()
 
