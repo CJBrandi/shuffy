@@ -1,0 +1,257 @@
+"""The `emu` command. Made to cost an AI agent little: one call does many steps, answers are a few words."""
+
+import shlex
+import sys
+import time
+from pathlib import Path
+
+from . import client, paths, reader
+
+HELP = """emu                       open the window
+emu load <folder|zip|git:ref>   install firmware and start it   (no argument: the same source again)
+emu use <version> | versions | remove <version>
+emu do <step>, <step>, ...      steps in one go, then the screen as text. Stops at the first failure (exit 1)
+emu <step>                      a single step
+emu start | stop                the emulator itself, without a window
+
+steps
+  on                  switch on, as with the knob, and wait for a picture
+  turn <n>            detents, + is clockwise
+  click [n]           click n times
+  hold <seconds>      hold the knob
+  press | release     the knob, within one `do`
+  wait [seconds]      until the screen stays still for 0.3 s (at most 5 s)
+  wait "text" [s]     until this text is on the screen (at most 10 s, or it fails)
+  sleep <seconds>
+  see                 the screen as text; [x] is highlighted
+  shot [file.png]     the screen as a small picture
+  battery out|in      pull the battery out, put it back
+  status              power, firmware, music
+  log [n]             last n lines (10) of the firmware and the emulator
+
+example:  emu do on, turn 2, click, wait "Wi-Fi", see"""
+
+STILL_S = 0.3
+
+
+class Usage(Exception):
+    pass
+
+
+def split(words: list[str]) -> list[list[str]]:
+    """Steps are separated by commas at the end of a word."""
+    if len(words) == 1:
+        lexer = shlex.shlex(words[0], posix=True, punctuation_chars=",")
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        words = list(lexer)
+    steps: list[list[str]] = [[]]
+    for word in words:
+        ends = word.endswith(",")
+        word = word[:-1] if ends else word
+        if word:
+            steps[-1].append(word)
+        if ends:
+            steps.append([])
+    return [s for s in steps if s]
+
+
+def _number(text: str, low: float, high: float) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise Usage(f"{text!r} is not a number") from None
+    if not low <= value <= high:
+        raise Usage(f"{text} must be from {low:g} to {high:g}")
+    return value
+
+
+class Session:
+    def __init__(self, c: client.Client):
+        self.c = c
+        self.told = False       # has the last step already said what the screen shows?
+
+    def run(self, step: list[str]):
+        method = getattr(self, f"do_{step[0].lower()}", None)
+        if method is None:
+            raise Usage(f"unknown step {step[0]!r}. See: emu help")
+        self.told = False
+        try:
+            method(*step[1:])
+        except TypeError as exc:
+            if "positional argument" in str(exc):
+                raise Usage(f"wrong number of words for {step[0]!r}. See: emu help") from None
+            raise
+
+    def do_on(self):
+        if self.c.ask("status")["state"] != "off":
+            return
+        self.c.ask("on")
+        number, picture, _ = self.c.picture()
+        end = time.monotonic() + 15
+        while not any(picture):
+            if time.monotonic() > end:
+                raise client.EmulatorError("it is on, but the screen stays dark. See: emu log")
+            number, picture, state = self.c.picture(number, 1)
+            if state in ("off", "stopped"):
+                raise client.EmulatorError(f"it is {state}. See: emu log")
+        self.do_wait()
+
+    def do_turn(self, steps):
+        self.c.ask("turn", steps=int(_number(steps, -1000, 1000)))
+
+    def do_click(self, times="1"):
+        for i in range(int(_number(times, 1, 100))):
+            if i:
+                time.sleep(0.08)
+            self.do_hold("0.08")
+
+    def do_hold(self, seconds):
+        seconds = _number(seconds, 0, 60)
+        self.do_press()
+        time.sleep(seconds)
+        self.do_release()
+
+    def do_press(self):
+        self.c.ask("knob", pressed=True)
+
+    def do_release(self):
+        self.c.ask("knob", pressed=False)
+
+    def do_sleep(self, seconds):
+        time.sleep(_number(seconds, 0, 600))
+
+    def do_wait(self, text=None, limit=None):
+        if text is None or (limit is None and text.replace(".", "", 1).isdigit()):
+            end = time.monotonic() + (_number(text, 0, 600) if text else 5)
+            number, _, _ = self.c.picture()
+            while (left := end - time.monotonic()) > 0:
+                new, _, _ = self.c.picture(number, min(STILL_S, left))
+                if new == number:
+                    return
+                number = new
+            return
+        end = time.monotonic() + (_number(limit, 0, 600) if limit else 10)
+        number, picture, _ = self.c.picture()
+        while text.lower() not in "\n".join(lines := reader.read(picture)).lower():
+            if (left := end - time.monotonic()) <= 0:
+                raise client.EmulatorError(f"{text!r} did not appear. On the screen: {' | '.join(lines) or '(no text)'}")
+            number, picture, _ = self.c.picture(number, left)
+
+    def do_see(self):
+        self.told = True
+        _, picture, state = self.c.picture()
+        lines = reader.read(picture)
+        if lines:
+            print("\n".join(lines))
+        else:
+            print(f"(dark; {state})" if not any(picture) else "(a picture without readable text: emu shot)")
+
+    def do_blocks(self):
+        self.told = True
+        print(reader.blocks(self.c.picture()[1]))
+
+    def do_shot(self, file=None):
+        self.told = True
+        path = Path(file).absolute() if file else paths.HOME / "shot.png"
+        path.write_bytes(reader.png(self.c.picture()[1]))
+        print(path)
+
+    def do_battery(self, where):
+        if where not in ("in", "out"):
+            raise Usage("battery in, or battery out")
+        self.c.ask("battery", there=where == "in")
+
+    def do_status(self):
+        self.told = True
+        s = self.c.ask("status")
+        extra = [x for x, on in (("battery out", not s["battery"]), ("knob pressed", s["knob"]), (f"started {s['starts']} times", s["starts"] > 1)) if on]
+        music = f"music {s['music']}" + (f" '{s['song']}'" if s["song"] else "") + f" at {s['volume']}"
+        print(", ".join([s["state"], f"firmware {s['firmware'] or 'none'}", *([music] if s["state"] == "running" else []), *extra]))
+
+    def do_log(self, lines="10"):
+        self.told = True
+        print("\n".join(self.c.ask("log", lines=int(_number(lines, 1, 1000)))["lines"]) or "(empty)")
+
+
+def _load(c: client.Client, words: list[str]):
+    from . import firmware
+    if words:
+        source = words[0] if words[0].startswith("git:") else str(Path(words[0]).expanduser().resolve())
+    else:
+        current = c.ask("versions")["current"]
+        source = firmware.source(current) if current else str(paths.BUNDLED)
+    print("firmware", c.ask("load", source=source)["firmware"])
+
+
+def ready() -> tuple[client.Client, bool]:
+    """A client of a running device that has some firmware. Also: was the device started now?"""
+    started = client.start()
+    c = client.Client()
+    if not c.ask("versions")["current"]:
+        c.ask("load", source=str(paths.BUNDLED))
+    return c, started
+
+
+def run(argv: list[str]) -> int:
+    if not argv:
+        from .window import main as window
+        return window()
+    word, rest = argv[0], argv[1:]
+    if word in ("help", "-h", "--help"):
+        print(HELP)
+        return 0
+    if word == "stop":
+        if client.running():
+            with client.Client() as c:
+                c.ask("stop")
+        return 0
+    client.start()
+    if word == "load":
+        with client.Client() as c:
+            _load(c, rest)
+            s = Session(c)
+            s.do_on()
+            s.do_see()
+        return 0
+    c, _ = ready()
+    with c:
+        if word == "start":
+            return 0
+        if word == "versions":
+            v = c.ask("versions")
+            print("\n".join(("* " if name == v["current"] else "  ") + name for name in v["versions"]))
+        elif word in ("use", "remove"):
+            if len(rest) != 1:
+                raise Usage(f"emu {word} <version>")
+            print("firmware", c.ask(word, name=rest[0])["firmware"], "removed" if word == "remove" else "")
+        else:
+            session = Session(c)
+            steps = split(rest) if word == "do" else [argv]
+            if not steps:
+                raise Usage("emu do <step>, <step>, ...")
+            for step in steps:
+                session.run(step)
+            if word == "do" and not session.told:
+                session.do_see()
+    return 0
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        return run(sys.argv[1:])
+    except Usage as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    except client.EmulatorError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
