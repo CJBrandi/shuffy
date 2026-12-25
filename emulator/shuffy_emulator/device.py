@@ -26,6 +26,7 @@ from .oled import SH1106
 
 LATCH_S = 1.0           # from power to config.txt being applied ("a second or three" on the real one)
 BOOT_S = 0.5            # Linux. About 20 s on the real one
+BOUNCE_S = 0.0015       # the switch's contact opens and closes once more after this long, and is quiet after twice that
 DETENT_S = 0.004        # between two detents of a fast turn
 FRAME_S = 0.02          # pictures are sent to windows at most this often
 LONELY_S = 30 * 60      # without any window or command for this long, the device ends itself
@@ -77,6 +78,7 @@ class Device:
         self.pictures = 0           # counts changes
         self._stale = False
         self.changed = asyncio.Condition()
+        self._presses = 0
         self._knob_by = None        # the connection that holds the knob
         self._turning = asyncio.Lock()
         self._clients = 0
@@ -350,7 +352,15 @@ class Device:
         self._knob_by = by if pressed else None
         self.board.set_knob(pressed)
         self._tell_guest(level=[BUTTON, int(pressed)])
+        self._presses += 1
+        for i, level in ((1, not pressed), (2, pressed)):
+            asyncio.get_running_loop().call_later(i * BOUNCE_S, self._bounce, self._presses, int(level))
         self._notify()
+
+    def _bounce(self, press: int, level: int):
+        """There is no capacitor on the switch: the firmware has to filter this."""
+        if press == self._presses:
+            self._tell_guest(level=[BUTTON, level])
 
     async def _turn(self, steps: int):
         async with self._turning:

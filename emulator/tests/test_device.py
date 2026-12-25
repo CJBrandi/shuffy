@@ -157,3 +157,27 @@ def test_nonsense_gets_an_answer(emu):
         with pytest.raises(client.EmulatorError):
             emu.ask(op, **more)
     assert emu.ask("status")
+
+
+def test_switch_chatters_and_debounce_helps(emu, tmp_path):
+    code = """
+import lgpio, sys, time
+h = lgpio.gpiochip_open(0)
+lgpio.gpio_claim_alert(h, 23, lgpio.BOTH_EDGES, lgpio.SET_PULL_NONE)
+if DEBOUNCE: lgpio.gpio_set_debounce_micros(h, 23, 20000)
+c = lgpio.callback(h, 23, lgpio.BOTH_EDGES, lambda chip, gpio, level, tick: print("edge", level, flush=True))
+print("ready", flush=True)
+time.sleep(600)
+"""
+    for debounce, edges in ((False, "101010"), (True, "10")):       # pressed: 1 0 1, released: 0 1 0
+        folder = tmp_path / str(debounce)
+        emu.ask("load", source=bad(folder, code.replace("DEBOUNCE", str(debounce))))
+        emu.ask("on")
+        until(lambda: "ready" in log(emu).split("--- power on")[-1])
+        time.sleep(0.2)
+        emu.ask("knob", pressed=True)
+        time.sleep(0.15)
+        emu.ask("knob", pressed=False)
+        time.sleep(0.3)
+        told = log(emu).split("--- power on")[-1]
+        assert "".join(line[-1] for line in told.splitlines() if line.startswith("edge")) == edges

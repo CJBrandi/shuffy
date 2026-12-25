@@ -1,5 +1,6 @@
 """Pretend lgpio: the calls a program for shuffy needs, on the emulated board's pins."""
 
+import threading
 import time
 
 import link as _link
@@ -21,6 +22,7 @@ def _fail(text):
 _open: set[int] = set()
 _claimed: dict[int, str] = {}
 _alerts: dict[int, int] = {}
+_debounce: dict[int, float] = {}         # seconds a level must last before it is reported
 
 
 def _check(handle, gpio, mode=None):
@@ -95,16 +97,33 @@ def gpio_write(handle, gpio, level):
 
 def gpio_set_debounce_micros(handle, gpio, debounce_micros):
     _check(handle, gpio)
+    _debounce[gpio] = debounce_micros / 1e6
     return 0
 
 
 class callback:
     def __init__(self, handle, gpio, edge=RISING_EDGE, func=None):
         self._gpio, self._edge, self._func, self._count = gpio, edge, func, 0
+        self._level, self._timer = _link.link.levels.get(gpio, 0), None
         _link.link.on_level.append(self._changed)
 
     def _changed(self, gpio, level):
-        if gpio == self._gpio and gpio in _alerts and self._edge & _alerts[gpio] & (RISING_EDGE if level else FALLING_EDGE):
+        if gpio != self._gpio:
+            return
+        if self._timer:
+            self._timer.cancel()
+        if _debounce.get(gpio):
+            self._timer = threading.Timer(_debounce[gpio], self._report, (gpio, level))
+            self._timer.daemon = True
+            self._timer.start()
+        else:
+            self._report(gpio, level)
+
+    def _report(self, gpio, level):
+        if level == self._level:
+            return
+        self._level = level
+        if gpio in _alerts and self._edge & _alerts[gpio] & (RISING_EDGE if level else FALLING_EDGE):
             self._count += 1
             if self._func:
                 self._func(0, gpio, level, time.monotonic_ns())
