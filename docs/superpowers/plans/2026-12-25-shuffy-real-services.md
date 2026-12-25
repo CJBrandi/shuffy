@@ -15,7 +15,7 @@ Status: **waiting for the owner's review. Nothing built.**
 **This is the first of two parts.** The second gets its own plan: sounds of apps, shared files and `pick_file`, Bluetooth for apps, Nearby, Drop, keyboards and gamepads.
 
 ## Decided here, for the owner to correct
-1. **Volume limit for Bluetooth:** the same as on the jack, 9 dB below full, starting at 20 %. Headphones have an amplifier and volume buttons of their own, so shuffy cannot promise a safe loudness there. The docs say so and do not call it protection.
+1. **Volume limit for Bluetooth:** the same as on the jack, 9 dB below full, as a named constant of its own. Every new connection starts at 20 %, or lower if it was lower before, never louder. Headphones have an amplifier and volume buttons of their own, so shuffy cannot promise a safe loudness there. The docs say so and do not call it protection.
 2. **Over Bluetooth only one program plays at a time.** While music plays there, sounds of other apps are not heard. Mixing them needs a full sound server, which costs memory and computing time all the time.
 3. **MPD starts when music is first needed and then stays.** The design said it also stops again. When paused it only waits, and starting it again would make the first click slow.
 4. **Playlists** are `.m3u` files in `/srv/music/playlists`, with paths relative to `/srv/music`.
@@ -26,7 +26,8 @@ Status: **waiting for the owner's review. Nothing built.**
 - Python 3.11 is the oldest version. No Docker. No code may open GPIO24.
 - **Never louder than the limit, at no moment.** ALSA creates a volume control at its maximum. So: create it by playing one silent sample, set the start value, read it back, and only then let MPD play. If any of this fails, there is no sound and a message.
 - A Wi-Fi password is never printed, logged, put into an error text or into the arguments of a program.
-- `state()` never waits. Slow calls run in the service's own thread, as today.
+- `state()` never waits. While MPD, NetworkManager or BlueZ is not there, it raises `ServiceError` with a short text (5 lines of 21 letters at most), and `changed()` is called once it works again. The screens then show "unavailable" (controls-ui 8210371).
+- Slow calls run in the service's own thread, as today.
 - Exact texts the screens rely on: `Wrong password`, `No answer`, `Wi-Fi is off`, `It needs a password`, `shuffy cannot join this kind of network`, `That song is gone`, `That playlist is gone`, `This playlist is empty`, `No music yet\nCopy songs to the music folder.`
 - `shuffy.app`, `install.sh`, `shuffy.service`, `etc/asound.conf` and `etc/mpd.conf.shuffy` stay unchanged.
 - Nothing is called working on hardware before it ran on a real Pi.
@@ -99,6 +100,7 @@ def test_curve()                            # 0 -> 0; 2 -> at least 1; 30 -> -31
 def test_silent_sample_before_volume_before_music()     # order of the commands
 def test_failed_or_wrong_read_back_means_no_sound()
 def test_outputs_keep_their_own_percent()   # 30 / 20, as in the pretend service
+def test_new_connection_is_never_louder()   # was 60 -> 20; was 10 -> 10
 def test_real_alsa_is_never_above_the_limit()           # Linux: record from snd-aloop: 100 % is -9.0 dB +-0.3, 0 % is zero
 def test_two_programs_at_once_stay_below_the_limit()    # Linux, on the jack
 ```
@@ -117,6 +119,7 @@ def test_two_programs_at_once_stay_below_the_limit()    # Linux, on the jack
 ```python
 def test_volume_is_ready_before_the_first_play()
 def test_mpd_dies_while_playing()           # sentence, then the next play works
+def test_mpd_comes_back_with_an_empty_queue()           # loaded is False
 def test_song_removed_while_the_list_is_open()          # "That song is gone"
 def test_10000_songs_in_time()              # list and letters from memory under 50 ms on the Mac
 def test_odd_names()                        # quotes, backslash, line break in a tag, other scripts
@@ -149,7 +152,7 @@ def test_real_wifi()                        # Linux: hostapd on a second pretend
 
 - [ ] **Step 1:** Behaviour tests for both services, plus:
 ```python
-def test_lost_headphones_pause_the_music()  # pause is sent before the output changes
+def test_lost_headphones_pause_the_music()  # pause is sent before the output changes; then playing False, output "wired"
 def test_volume_is_ready_before_the_switch()
 def test_headphones_connect_by_themselves()
 def test_connected_but_no_sound_connection()            # "No answer", and disconnected again
@@ -160,6 +163,7 @@ def test_real_bluez()                       # Linux: search, pair, connect and f
 
 ### Task 6: Device, wiring, documents
 **Interfaces, produces:** `SystemService(settings, apps, bus)`, same calls and state as `PretendSystem`; `rename` also sets the name on the network (`hostname1`); `about` gives the real system and free space. `services.real_services(settings, apps) -> list[Service]`, used in `core/__main__.py`. Installed apps appear in "Start app" without a restart.
+- `core/services.py`: when a state that was fine fails, apps that watch it are told. Today that news is dropped, so an open Settings would not notice a service dying. The message is agreed with the controls chat first, because its library has to read it.
 
 - [ ] **Step 1:** Write the failing tests.
 ```python
@@ -167,6 +171,7 @@ def test_real_and_pretend_have_the_same_calls_and_states()      # names, permiss
 def test_core_starts_with_every_part_missing()                  # screen, menu and power still work
 def test_switching_off_takes_two_seconds_at_most()              # with hanging services
 def test_rename()
+def test_watching_app_hears_that_a_service_died_and_came_back()
 ```
 - [ ] **Step 2 to 4:** Fail, implement, pass everywhere.
 - [ ] **Step 5:** `docs/apps/README.md`, `docs/apps/protocol.md`, `docs/hardware-test.md`.
