@@ -2,7 +2,7 @@
 
 An app is a folder with a small Python program. You write and try it on your own computer (Mac or Linux), without a shuffy.
 
-**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Sound, Wi-Fi, Bluetooth, shared files, extra Python packages and installing apps on the device come later.
+**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Sound, Wi-Fi, Bluetooth and shared files come later. `shuffy install` works on a computer; on the device it comes with the installer for the device.
 
 ## Start
 
@@ -253,9 +253,26 @@ version = "1.0.0"
 api = 1
 run = "main.py"                     # or a program for 64-bit ARM Linux
 permissions = []                    # what it needs, see below
+requires = []                       # Python packages, like ["requests>=2.31"]
 ```
 
 Permissions are `sound`, `music`, `network`, `wifi`, `bluetooth`, `files` and `files-write`. They are checked for spelling, but **the simulator does not enforce them**: there an app can do whatever you can.
+
+## Installing apps
+
+```
+.venv/bin/shuffy install my-game
+```
+
+| | |
+|---|---|
+| `shuffy install <what>` | A folder, a file, a link, `github.com/someone/app`, or a name from the app list. Shows what the app wants to do and asks |
+| `shuffy list` | What is installed, and where it came from |
+| `shuffy update [app]` | Newer versions, from where each app came from |
+| `shuffy remove <app>` | Asks whether to delete what it saved as well |
+| `shuffy pack <folder>` | Makes one file of your app, to give it to others: [publishing.md](publishing.md) |
+
+`--yes` answers the questions with yes. On a computer the installed apps are in `~/.cache/shuffy-sim/installed`. Installed apps are not kept apart from your computer: install only what you trust.
 
 ## Other languages
 

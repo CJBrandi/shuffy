@@ -2,11 +2,13 @@
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
 from pathlib import Path
 
+from . import commands as apps_commands
 from .manifest import NAME_LENGTH, ManifestError, load_manifest
 
 TEMPLATE = Path(__file__).with_name("template")
@@ -53,7 +55,7 @@ def sim(folders: list[Path], port: int, browser: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="shuffy", description="Make and try apps for shuffy.")
+    parser = argparse.ArgumentParser(prog="shuffy", description="Make, try and install apps for shuffy.")
     commands = parser.add_subparsers(dest="command", required=True)
     p = commands.add_parser("new", help="make a new app from a small example")
     p.add_argument("folder", type=Path)
@@ -61,9 +63,46 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("folder", type=Path, nargs="*", help="without one: shuffy's own apps")
     p.add_argument("--port", type=int, default=8128)
     p.add_argument("--no-browser", action="store_true", help="only print the address")
+    p = commands.add_parser("install", help="install an app")
+    p.add_argument("what", help="a name from the app list, a link, github.com/someone/app, or a file or folder")
+    p.add_argument("--yes", action="store_true", help="do not ask")
+    p = commands.add_parser("remove", help="remove an app")
+    p.add_argument("app")
+    p.add_argument("--yes", action="store_true", help="do not ask, and keep what the app saved")
+    saved = p.add_mutually_exclusive_group()
+    saved.add_argument("--delete-data", dest="delete_data", action="store_true", default=None,
+                       help="also delete what the app saved")
+    saved.add_argument("--keep-data", dest="delete_data", action="store_false", help="keep what the app saved")
+    commands.add_parser("list", help="show the installed apps")
+    p = commands.add_parser("update", help="get newer versions of the installed apps")
+    p.add_argument("app", nargs="?", help="only this one")
+    p.add_argument("--yes", action="store_true", help="do not ask, even if an app wants to do more than before")
+    p = commands.add_parser("pack", help="make one file of an app, to give it to others")
+    p.add_argument("folder", type=Path)
+    p.add_argument("-o", "--output", type=Path, help="name of the file")
     args = parser.parse_args(argv)
+    try:
+        code = _run(args)
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:         # shuffy list | head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
+
+
+def _run(args) -> int:
     if args.command == "new":
         return new(args.folder)
+    if args.command == "install":
+        return apps_commands.install(args.what, args.yes)
+    if args.command == "remove":
+        return apps_commands.remove(args.app, args.yes, args.delete_data)
+    if args.command == "list":
+        return apps_commands.show_list()
+    if args.command == "update":
+        return apps_commands.update(args.app, args.yes)
+    if args.command == "pack":
+        return apps_commands.pack(args.folder, args.output)
     return sim(args.folder, args.port, not args.no_browser)
 
 

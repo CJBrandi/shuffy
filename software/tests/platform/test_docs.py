@@ -15,6 +15,21 @@ def test_examples_were_found():
     assert len(EXAMPLES) == 7
 
 
+def test_every_command_is_in_the_guide(capsys):
+    from shuffy.cli import main
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    commands = re.search(r"\{(.*?)\}", capsys.readouterr().out)[1].split(",")
+    guide = (DOCS / "README.md").read_text()
+    assert len(commands) >= 7 and [c for c in commands if f"shuffy {c}" not in guide] == []
+
+
+def test_the_app_list_of_this_repository_is_right(caplog):
+    from shuffy.fetch import load_catalog
+    load_catalog(str(DOCS.parents[1] / "catalog" / "index.json"))
+    assert caplog.text == ""
+
+
 @pytest.mark.parametrize("code", [c for _, c in EXAMPLES], ids=[n for n, _ in EXAMPLES])
 def test_example_runs(rig, tmp_path, code):
     r = rig(write_app(tmp_path / "app", code))

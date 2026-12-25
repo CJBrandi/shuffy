@@ -39,6 +39,10 @@ class FetchError(Exception):
     """The text is one line, for the user."""
 
 
+class NotThere(FetchError):
+    pass
+
+
 # -- files -------------------------------------------------------------------------------
 def _allowed(url: str, local=True) -> bool:
     """https, or a server on this computer for trying things out."""
@@ -69,7 +73,7 @@ def _open(url: str):
     except urllib.error.HTTPError as exc:
         exc.close()
         if exc.code in (404, 410):
-            raise FetchError("There is nothing at this address") from None
+            raise NotThere("There is nothing at this address") from None
         raise FetchError(f"{host} answered with error {exc.code}") from None
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, ssl.SSLCertVerificationError):
@@ -181,7 +185,10 @@ def load_catalog(where: str | None = None) -> list[Entry]:
     where = where or os.environ.get("SHUFFY_CATALOG") or CATALOG
     if "://" in where:
         with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
-            download(where, Path(folder) / "index.json", MAX_CATALOG)
+            try:
+                download(where, Path(folder) / "index.json", MAX_CATALOG)
+            except NotThere:
+                raise FetchError(f"There is no app list at {_line(where)}") from None
             data = (Path(folder) / "index.json").read_bytes()
     else:
         try:

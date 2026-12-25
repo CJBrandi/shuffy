@@ -55,6 +55,10 @@ class Store:
         links = sorted(self._apps.iterdir()) if self._apps.is_dir() else []
         return [app for link in links if not link.name.startswith(".") and (app := self._load(link))]
 
+    def ids(self) -> list[str]:
+        """Also of those that cannot be read."""
+        return sorted(link.name for link in self._apps.glob("[!.]*") if link.is_symlink()) if self._apps.is_dir() else []
+
     def get(self, app_id: str) -> Installed | None:
         link = self._link(app_id)
         return self._load(link) if link else None
