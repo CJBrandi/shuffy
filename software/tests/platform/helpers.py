@@ -172,6 +172,12 @@ class Person:
     def _no_answer(self):
         raise ServiceError("No answer from inside")
 
+    def breaks(self, name):
+        """This service stops working while the app is open."""
+        self._whole.setdefault(name, self.services[name].state)
+        self.services[name].state = self._no_answer
+        self.r.core._send({"type": "event", "name": name, "error": "No answer from inside"})   # what the core tells then
+
     def mend(self):
         for name, state in self._whole.items():
             self.services[name].state = state

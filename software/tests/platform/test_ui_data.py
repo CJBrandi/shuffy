@@ -372,3 +372,10 @@ def test_long_menu_asks_again_after_a_failure(d):
     assert d.shows("...", invert=True)
     d.move(1)
     assert d.shows("Song 61", invert=True)
+
+
+def test_clear_takes_everything_away(d):
+    d.ui.menu("List", ["Uno"], d.answers.append)
+    busy = d.ui.busy("Wait", lambda: d.answers.append("left"))
+    d.ui.clear()
+    assert not d.ui.open and not busy.close() and d.answers == []

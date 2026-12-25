@@ -331,3 +331,32 @@ def test_losing_the_songs_does_not_disturb_somebody_in_a_list(music):
     player.changed()
     p.r.run_for(0.2)
     p.sees(chosen="Mix")
+
+
+@pytest.mark.parametrize("where", ["playing", "list"])
+def test_a_player_that_stops_working(music, where):
+    p = music(**few(3))
+    p.click()
+    p.sees("playing")
+    if where == "list":
+        p.back()
+        p.sees(chosen="Shuffle all")
+    p.breaks("music")
+    p.sees("No answer from inside")
+    p.mend()
+    p.sees("Playlists", chosen="Now playing")
+    p.breaks("music")
+    p.sees("No answer from inside")
+    p.click()
+    p.r.until(lambda: p.r.core.front is None)
+
+
+def test_a_volume_that_stops_working(music):
+    p = music(**few(3))
+    p.click()
+    p.sees("playing", "30%")
+    p.breaks("volume")
+    p.past("30%")
+    p.sees("playing")
+    p.mend()
+    p.sees("30%")

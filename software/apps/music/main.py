@@ -26,6 +26,7 @@ def music_changed(state):
     music, heard = state, time.monotonic()
     if first or lost:       # lost: the player was started again, for example
         back = None
+        app.ui.clear()
         library.home()
 
 
@@ -34,8 +35,15 @@ def volume_changed(state):
     volume = state
 
 
-app.watch("music", music_changed, lambda error: app.ui.message(error, app.quit))
-app.watch("volume", volume_changed, lambda error: None)
+def music_failed(error):
+    global music, back
+    music, back = {}, None      # if it works again, everything starts over
+    app.ui.clear()
+    app.ui.message(error, app.quit)
+
+
+app.watch("music", music_changed, music_failed)
+app.watch("volume", volume_changed, lambda error: volume_changed(None))
 
 
 @app.on_select
