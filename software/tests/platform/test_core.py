@@ -169,7 +169,7 @@ def test_rubbish_stops_the_app_not_the_core(rig, tmp_path):
 def test_app_that_never_reads_is_stopped(rig, tmp_path):
     r = rig(write_app(tmp_path / "a", HELLO + "say('up')\ntime.sleep(60)\n"))
     r.core.launch("test.demo")
-    r.until(r.said("up"))
+    r.until(lambda: r.core._greeted and "up" in r.runner.log())
     r.controls.push("select", times=100_000)
     started = time.monotonic()
     r.until(lambda: r.core.front is None)
@@ -181,7 +181,7 @@ def test_moves_are_added_up_for_an_app_that_reads_late(rig, tmp_path):
                       "for m in messages():\n    if m['type'] == 'input': total += m['value']\n"
                       "    if total == 50000: say('all there')\n"))
     r.core.launch("test.demo")
-    r.until(r.said("up"))
+    r.until(lambda: r.core._greeted and "up" in r.runner.log())
     r.controls.push("move", times=50_000)
     r.until(r.said("all there"))
 

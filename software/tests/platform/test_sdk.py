@@ -382,3 +382,51 @@ app.run()
     r.until(r.said("up"))
     r.controls.push("double")
     r.until(r.said("picked 0"))
+
+
+def test_clicks_are_instant_in_a_list_and_wait_on_the_app(rig, tmp_path):
+    from shuffy.core.controls import KnobControls
+    import time
+    r = rig(write_app(tmp_path / "a", """
+from shuffy import App
+app = App()
+@app.on_double
+def two(): print("two")
+@app.on_select
+def one(): print("one")
+@app.on_draw
+def draw(screen): print("up")
+app.ui.menu("Pick", ["One"], print)
+app.run()
+"""), controls=KnobControls(False, time.monotonic()))
+    def click():
+        r.controls.button(True), r.run_for(0.03), r.controls.button(False), r.run_for(0.05)
+    r.core.launch("test.demo")
+    r.until(lambda: r.core._greeted)
+    r.run_for(0.1)
+    assert not r.controls.multi
+    click()
+    r.until(r.said("up"), 0.25)
+    r.until(lambda: r.controls.multi)
+    click(), click()
+    r.until(r.said("two"))
+    assert "one" not in r.runner.log()
+
+
+def test_clicks_message_must_be_right(rig, tmp_path):
+    from helpers import HELLO
+    r = rig(write_app(tmp_path / "a", HELLO + "send(type='clicks', multi=1)\ntime.sleep(9)\n"))
+    r.core.launch("test.demo")
+    r.until(lambda: r.core.front is None)
+    assert r.core.menu.notice == "Demo stopped" and not r.controls.multi
+
+
+def test_multi_stays_off_for_an_app_that_is_ending(rig, tmp_path):
+    from helpers import HELLO
+    r = rig(write_app(tmp_path / "a", HELLO + "say('up')\nfor m in messages():\n    if m['type'] == 'close':\n"
+                                              "        send(type='clicks', multi=True); time.sleep(0.5); break\n"))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push("home")
+    r.run_for(0.4)
+    assert r.core.front is None and not r.controls.multi

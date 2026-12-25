@@ -33,6 +33,10 @@ def new(folder: Path) -> int:
 
 
 def sim(folders: list[Path], port: int, browser: bool) -> int:
+    from . import sim as simulator
+    folders = folders or sorted(f.parent for f in simulator.APPS.glob("*/shuffy.toml"))
+    if not folders:
+        return _fail("name the folder of an app, like: shuffy sim my-game")
     apps = []
     for folder in folders:
         try:
@@ -42,9 +46,8 @@ def sim(folders: list[Path], port: int, browser: bool) -> int:
         if any(a.id == app.id for a in apps):
             return _fail(f"two of these apps have the id {app.id}")
         apps.append(app)
-    from .sim import simulate
     try:
-        return simulate(apps, port, browser)
+        return simulator.simulate(apps, port, browser)
     except OSError as exc:
         return _fail(f"the simulator cannot start: {exc}")
 
@@ -55,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("new", help="make a new app from a small example")
     p.add_argument("folder", type=Path)
     p = commands.add_parser("sim", help="run apps in the simulator, on this computer")
-    p.add_argument("folder", type=Path, nargs="+")
+    p.add_argument("folder", type=Path, nargs="*", help="without one: shuffy's own apps")
     p.add_argument("--port", type=int, default=8128)
     p.add_argument("--no-browser", action="store_true", help="only print the address")
     args = parser.parse_args(argv)

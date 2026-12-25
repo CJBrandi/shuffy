@@ -362,3 +362,59 @@ def test_the_real_knob_works_in_the_simulator(tmp_path):
         assert sum("selected" in l for l in sim.lines) == 1
     finally:
         assert sim.stop() == 0
+
+
+# -- shuffy's own apps ---------------------------------------------------------------------------
+
+ASKS = """
+from shuffy import App
+app = App()
+print("%s is here")
+app.request("system.about", done=lambda a: print("allowed"), failed=lambda e: print("refused:", e))
+@app.on_draw
+def draw(screen): screen.text(0, 0, "hi")
+app.run()
+"""
+
+
+def test_an_id_does_not_make_an_app_our_own(tmp_path):
+    write_app(tmp_path / "app", ASKS % "fake", app_id="shuffy.settings")
+    sim = Sim(tmp_path, tmp_path / "app")
+    try:
+        sim.wait_for("refused:")
+    finally:
+        assert sim.stop() == 0
+    assert not any("allowed" in l for l in sim.lines)
+
+
+def test_the_folder_does(tmp_path, monkeypatch):
+    import shuffy.sim as sim
+    monkeypatch.setattr(sim, "APPS", tmp_path / "apps")
+    ours, other = write_app(tmp_path / "apps" / "a", ""), write_app(tmp_path / "b", "")
+    assert sim.is_own(ours) and not sim.is_own(other)
+
+
+def test_start_app_opens_after_boot(tmp_path):
+    from shuffy.core.settings import Settings
+    for name in ("one", "two"):
+        write_app(tmp_path / name, ASKS % name, name=name, app_id=f"test.{name}")
+    settings = Settings(tmp_path / "home" / ".cache" / "shuffy-sim" / "device")
+    settings.start_app = "test.two"
+    sim = Sim(tmp_path, tmp_path / "one", tmp_path / "two")
+    try:
+        sim.wait_for("two is here")
+    finally:
+        assert sim.stop() == 0
+    settings.start_app = None
+    sim = Sim(tmp_path, tmp_path / "one", tmp_path / "two")
+    time.sleep(2.2)
+    assert sim.stop() == 0 and not any("is here" in l for l in sim.lines)
+
+
+def test_sim_without_a_folder_opens_our_apps(tmp_path, monkeypatch):
+    import shuffy.sim
+    seen = []
+    monkeypatch.setattr(shuffy.sim, "simulate", lambda apps, port, browser: seen.append([a.id for a in apps]) or 0)
+    assert main(["sim"]) == 0 and "shuffy.breakout" in seen[0]
+    monkeypatch.setattr(shuffy.sim, "APPS", tmp_path / "nothing")
+    assert main(["sim"]) == 1 and len(seen) == 1

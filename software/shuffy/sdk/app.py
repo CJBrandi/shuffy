@@ -5,6 +5,7 @@ after them, and only when the last picture has reached the screen, so an app can
 be more than one picture ahead.
 """
 
+import collections
 import contextlib
 import functools
 import os
@@ -21,9 +22,11 @@ from ..core.protocol import Decoder, encode_frame, encode_json
 from ..manifest import API
 from .data import Data
 from .screen import Screen
+from .services import Music, Volume, Wifi
 from .ui import Ui
 
 NOT_STARTED = "Start this app with: shuffy sim <folder>"
+MAX_OPEN = 8            # requests sent and not answered; the core refuses more
 LONGEST_STEP = 0.25     # seconds: after a pause a game goes on instead of jumping
 
 
@@ -42,6 +45,15 @@ class App:
         self._draw: Callable[[Screen], None] | None = None
         self._on_close: Callable[[], None] | None = None
 
+        self.music = Music(self.request)
+        self.volume = Volume(self.request)
+        self.wifi = Wifi(self.request)
+
+        self._number = 0
+        self._asked: dict[int, tuple] = {}              # number -> (done, failed)
+        self._to_ask: collections.deque[dict] = collections.deque()
+        self._watchers: dict[str, list[Callable[[dict], None]]] = {}
+        self._multi = False         # what shuffy was told last
         self._ended = False
         self._quit = False
         self._welcomed = False
@@ -132,6 +144,35 @@ class App:
                 pass        # full: awake already
         threading.Thread(target=work, daemon=True).start()
 
+    def request(self, do: str, args: dict | None = None, done: Callable[[object], None] | None = None,
+                failed: Callable[[str], None] | None = None):
+        """Ask shuffy to do something, like "wifi.scan". done(result) or failed(text) follows later."""
+        self._number += 1
+        self._asked[self._number] = (done, failed or self.ui.message)
+        self._to_ask.append({"type": "request", "id": self._number, "do": do, "args": args or {}})
+
+    def ask(self, text: str, do: str, args: dict | None = None, done: Callable[[object], None] | None = None,
+            left: Callable[[], None] | None = None, failed: Callable[[str], None] | None = None):
+        """Like request, with `text` on the screen until the answer comes. If the user goes back, left()
+        is called and done() never is. The same after they have read why it did not work, unless you
+        give failed(error)."""
+        busy = self.ui.busy(text, left)
+
+        def answered(result):
+            if busy.close() and done:
+                done(result)
+
+        def refused(error: str):
+            if busy.close():
+                failed(error) if failed else self.ui.message(error, left)
+
+        self.request(do, args, answered, refused)
+
+    def watch(self, service: str, changed: Callable[[dict], None]):
+        """changed(state) is called soon, and again whenever something about this service changes."""
+        self._watchers.setdefault(service, []).append(changed)
+        self.request(f"{service}.watch", done=changed)
+
     def run(self):
         """Start. Returns when the app has ended."""
         path = os.environ.get("SHUFFY_SOCKET")
@@ -158,8 +199,8 @@ class App:
     def _connect(self, path: str):
         try:
             self._socket.connect(path)
-            multi = "double" in self._inputs or "triple" in self._inputs
-            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": multi}))
+            self._multi = self._wants_multi()
+            self._socket.sendall(encode_json({"type": "hello", "api": API, "multi": self._multi}))
         except OSError as exc:
             raise _Gone from exc
 
@@ -181,6 +222,8 @@ class App:
                 self._dirty = True
             if self._ended:
                 return
+            self._tell_clicks()
+            self._ask()
             self._show()
             pause = max(0.0, next_tick - time.monotonic()) if self._tick else None
             for key, _ in selector.select(pause):
@@ -214,6 +257,18 @@ class App:
     def _handle(self, message: dict):
         if message["type"] == "close":
             self._ended = True
+        elif message["type"] == "reply":
+            done, failed = self._asked.pop(message["id"])
+            if message["ok"]:
+                if done:
+                    done(message["result"])
+            else:
+                failed(message["error"])
+            self._dirty = True
+        elif message["type"] == "event":
+            for changed in self._watchers.get(message["name"], ()):
+                changed(message["value"])
+            self._dirty = True
         elif message["type"] == "input":
             name, value = message["name"], message["value"]
             clicks = {"double": 2, "triple": 3}.get(name, 0)
@@ -232,6 +287,25 @@ class App:
         stay = handler(value) if handler else None
         if name == "back" and stay is not True:
             self.quit()
+
+    def _wants_multi(self) -> bool:
+        """Waiting to see if a click becomes a double click is only worth it where one means something."""
+        return ("double" in self._inputs or "triple" in self._inputs) and not self.ui.open
+
+    def _tell_clicks(self):
+        if self._multi != self._wants_multi():
+            self._multi = not self._multi
+            try:
+                self._socket.sendall(encode_json({"type": "clicks", "multi": self._multi}))
+            except OSError as exc:
+                raise _Gone from exc
+
+    def _ask(self):
+        while self._to_ask and len(self._asked) - len(self._to_ask) < MAX_OPEN:
+            try:
+                self._socket.sendall(encode_json(self._to_ask.popleft()))
+            except OSError as exc:
+                raise _Gone from exc
 
     def _take_results(self):
         while not self._ended:

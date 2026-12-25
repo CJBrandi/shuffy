@@ -1,0 +1,6 @@
+id = "shuffy.music"
+name = "Music"
+version = "1.0.0"
+api = 1
+run = "main.py"
+permissions = ["music"]

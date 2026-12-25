@@ -26,7 +26,7 @@ Make an app and try it:
 .venv/bin/shuffy sim my-game
 ```
 
-A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the menu, as on the device. A bigger example is [Breakout](../../software/apps/breakout).
+A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself (after changes to Python files, `shuffy.toml`, pictures and programs; for anything else stop with Ctrl+C and start again). Several folders after `sim` give you the menu, as on the device, and `shuffy sim` alone opens shuffy's own apps. A bigger example is [Breakout](../../software/apps/breakout).
 
 ## The smallest app
 
@@ -55,7 +55,7 @@ app.run()
 | `@app.on_move` | `fn(steps)`: +1 is next, -1 is previous. Quick turns arrive added up |
 | `@app.on_select` | `fn()`: click |
 | `@app.on_back` | `fn()`: the knob was held for a moment. Return `True` to stay, for example after leaving a sub-page. Otherwise, and without this function, the app ends |
-| `@app.on_double`, `@app.on_triple` | `fn()`: double and triple click. An app that uses either gets every click 0.3 seconds later, because shuffy waits for the next one. If you use only one of them, the other counts as 2 or 3 clicks |
+| `@app.on_double`, `@app.on_triple` | `fn()`: double and triple click. An app that uses either gets every click 0.3 seconds later, because shuffy waits for the next one; not while a ready-made screen is open. If you use only one of them, the other counts as 2 or 3 clicks |
 | `@app.on("name")` | `fn(value)`: any other input, by its name |
 | `@app.on_tick(fps=30)` | `fn(dt)`: called again and again, for games. `dt` is the time since the last call in seconds, at most 0.25 |
 | `@app.on_draw` | `fn(screen)`: draw everything. The screen is empty each time. Called when something may have changed |
@@ -140,7 +140,10 @@ app.run()
 
 | | |
 |---|---|
-| `app.ui.menu(title, items, chosen)` | `chosen(number)`, the first item is 0 |
+| `app.ui.menu(title, items, chosen, at=0, left=None)` | `chosen(number)`, the first item is 0. `at` is the row to start on, `left()` is called on back. `update(items)` on the result changes the rows while it is open |
+| `app.ui.long_menu(title, total, fetch, chosen, at=0, left=None, first_rows=())` | For hundreds of rows. `fetch(first, done)` must call `done(texts)`, now or later, with the 50 texts from number `first` on, or `done([])` if that failed. `first_rows` stand before them and count too |
+| `app.ui.row(left, right)` | One line for a menu, with `right` at the right edge |
+| `app.ui.busy(text, left=None)` | For something that takes a while. Call `close()` on what it returns. `left()` is called if the user does not want to wait |
 | `app.ui.confirm(question, answered)` | `answered(True)` for yes. Starts on No |
 | `app.ui.message(text, done=None)` | Wraps long lines and scrolls |
 | `app.ui.ask_text(title, entered, start="", limit=63)` | Typing with the knob. `entered(text)`, or `entered(None)` if the user left |
@@ -192,6 +195,26 @@ def draw(screen):
 
 app.run()
 ```
+
+## Music, volume and Wi-Fi
+
+shuffy does the work and the answer comes later, so your app never stands still. `done(result)` gets the answer. `failed(text)` is called if it did not work; without it the text is shown on the screen. The app needs the permission `music` or `wifi` in its `shuffy.toml`.
+
+| | |
+|---|---|
+| `app.music.toggle()`, `.next()`, `.previous()` | Pause or play, next song, previous song |
+| `app.music.play(what, id=None, at=0, shuffle=False)` | `what` is `"songs"`, `"artist"` or `"playlist"`, the last two with an `id` from `list` |
+| `app.music.list(what, id, first, done)` | `what` may also be `"artists"` and `"playlists"`. `done` gets the `total` and 50 `items` from `first` on |
+| `app.music.letters(what, done)` | First letters of all songs or artists, with how many there are and where they start |
+| `app.volume.change(steps)` | Louder or quieter, 2 % a step |
+| `app.wifi.scan(done)`, `app.wifi.join(id, password, done)` | Networks around you, and connecting to one |
+| `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"` |
+
+`app.request(do, args, done, failed)` sends any request from [protocol.md](protocol.md#requests), and `app.ask(text, do, args, done, left)` also shows `text` until the answer comes. If the user does not want to wait, `left()` is called and `done` never is.
+
+The fields of the answers are in [protocol.md](protocol.md#requests).
+
+**In the simulator all of this is pretend.** You hear nothing. There are 120 songs and three playlists. The networks are `Home` (password `shuffy123`), `Cafe` (open), `School` (a kind shuffy cannot join) and `Far Away` (never answers). Searching and connecting take a moment, as they would on the device.
 
 ## Your tile in the menu
 

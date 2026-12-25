@@ -1,0 +1,320 @@
+"""The Settings app as somebody uses it: a real app and core, pretend radios."""
+
+import threading
+
+import pytest
+from helpers import APPS, Person, write_app
+
+from shuffy.core.settings import Settings
+from shuffy.manifest import load_manifest
+
+PASSWORD = "shuffy123"
+
+
+@pytest.fixture
+def p(rig, tmp_path):
+    p = Person(rig, tmp_path, "settings", load_manifest(APPS / "music"), write_app(tmp_path / "pong", "", name="Pong", app_id="test.pong"))
+    p.sees("Settings", chosen="Bluetooth")
+    yield p
+    for event in p.waits:
+        event.set()
+
+
+def slow(p):
+    """The next search or connection takes until this event is set."""
+    event = threading.Event()
+    p.waits.append(event)
+    return event
+
+
+# -- Wi-Fi ---------------------------------------------------------------------------------------
+
+def join_home(p, password=PASSWORD):
+    p.choose("Wi-Fi"), p.choose(" Home")
+    p.sees("Password for Home")
+    p.type(password)
+
+
+def test_join_with_password(p):
+    p.sees("not connected")
+    join_home(p)
+    p.sees("Connected to Home.")
+    p.click()
+    p.sees("Cafe (open)", chosen="*Home")
+    p.back()
+    p.sees(chosen="Wi-Fi")
+    p.turn(1)
+    p.sees("Home")
+    assert p.state("wifi")["name"] == "Home" and PASSWORD not in "".join(p.r.runner.log())
+
+
+def test_wrong_password_types_again(p, caplog):
+    join_home(p, "shuffy12")
+    p.sees("Wrong password")
+    p.click()
+    p.sees("Password for Home", "shuffy12")
+    p.type("3")
+    p.sees("Connected to Home.")
+    assert "shuffy12" not in "".join(p.r.runner.log()) + caplog.text
+
+
+def test_short_password_is_not_sent(p):
+    join_home(p, "abc")
+    p.sees("8 to 63")
+    p.click()
+    p.sees("Password for Home", "abc")
+    for _ in range(4):
+        p.back()
+    p.sees("Cafe (open)", chosen=" Home")
+
+
+def test_leaving_a_search_stays_left(p):
+    search = slow(p)
+    p.choose("Wi-Fi")
+    p.sees("Searching...")
+    p.click(), p.turn(1)
+    p.sees("Searching...")
+    p.back()
+    p.sees(chosen="Wi-Fi")
+    search.set()
+    p.r.run_for(0.4)
+    p.sees("Settings", chosen="Wi-Fi")
+
+
+def test_leaving_a_connection_shows_how_it_ended(p):
+    p.choose("Wi-Fi")
+    p.sees(chosen=" Home")
+    connection = slow(p)
+    p.choose(" Cafe")
+    p.sees("Connecting to Cafe...")
+    p.back()
+    p.sees(chosen=" Cafe (open)")
+    connection.set()
+    p.sees(chosen="*Cafe (open)")
+
+
+def test_joining_another_network_asks_first(p):
+    join_home(p)
+    p.click()
+    p.choose(" Cafe")
+    p.sees("SSH", chosen="No")
+    p.click()
+    p.sees("*Home", chosen=" Cafe (open)")
+    p.click(), p.turn(1), p.click()
+    p.sees("Connected to Cafe.")
+    p.click()
+    p.sees(" Home", chosen="*Cafe (open)")
+
+
+def test_known_network_needs_no_password_until_forgotten(p):
+    join_home(p)
+    p.click()
+    p.choose(" Cafe"), p.turn(1), p.click(), p.click()
+    p.turn(-1), p.click()
+    p.sees("Home", "Forget", chosen="Connect")
+    p.click(), p.turn(1), p.click()
+    p.sees("Connected to Home.")
+    p.click(), p.click()
+    p.choose("Forget")
+    p.sees("Forget Home?", chosen="No")
+    p.turn(1), p.click()
+    p.sees(chosen=" Home")
+    p.click()
+    p.sees("Password for Home")
+    assert p.state("wifi")["name"] is None
+
+
+def test_wifi_off_asks_first_and_on_again(p):
+    p.choose("Wi-Fi"), p.choose("Turn Wi-Fi off")
+    p.sees("SSH", chosen="No")
+    p.click()
+    p.sees(chosen="Turn Wi-Fi off")
+    p.click(), p.turn(1), p.click()
+    p.sees(chosen="Turn Wi-Fi on")
+    assert not p.state("wifi")["on"]
+    p.back()
+    p.sees(chosen="Wi-Fi")
+    p.turn(1)
+    p.sees("off")
+    p.turn(-1), p.click(), p.click()
+    p.sees("Cafe (open)", chosen=" Home")
+    assert p.state("wifi")["on"]
+
+
+def test_unsupported_and_failing_networks(p):
+    p.choose("Wi-Fi"), p.choose(" School")
+    p.sees("cannot join")
+    p.click()
+    p.choose(" Far Away")
+    p.type(PASSWORD)
+    p.sees("No answer")
+    p.click()
+    p.sees(chosen=" Far Away")
+    p.choose("Search again")
+    p.sees(chosen=" Home")
+
+
+# -- Bluetooth -------------------------------------------------------------------------------------
+
+def test_pair_connect_disconnect_forget(p):
+    p.choose("Bluetooth"), p.choose("Find headphones")
+    p.sees("Pocket Buds", "Lost Buds", chosen="Big Cans")
+    p.choose("Pocket Buds")
+    p.sees("Sound now comes from", "Pocket Buds")
+    assert p.state("volume") == {"percent": 20, "output": "bluetooth"}
+    p.click()
+    p.sees("Find headphones", chosen="*Pocket Buds")
+    p.back()
+    p.turn(1)
+    p.sees("Pocket Buds", "20%")
+    p.turn(-1), p.click(), p.click()
+    p.sees("Forget", chosen="Disconnect")
+    p.click()
+    p.sees(chosen=" Pocket Buds")
+    assert p.state("volume")["output"] == "wired"
+    p.click()
+    p.sees(chosen="Connect")
+    p.click()
+    p.sees("Sound now comes from")
+    p.click(), p.click(), p.choose("Forget"), p.turn(1), p.click()
+    p.sees(chosen="Find headphones")
+    assert p.state("bluetooth")["name"] is None
+
+
+def test_lost_headphones_give_a_message(p):
+    p.choose("Bluetooth"), p.choose("Find headphones"), p.choose("Lost Buds")
+    p.sees("No answer", "pairing mode")
+    p.click()
+    p.sees(chosen="Lost Buds")
+
+
+def test_leaving_a_pairing_shows_how_it_ended(p):
+    p.choose("Bluetooth"), p.choose("Find headphones")
+    p.sees(chosen="Big Cans")
+    pairing = slow(p)
+    p.click()
+    p.sees("Connecting to Big")
+    p.back()
+    p.sees(chosen="Find headphones")
+    pairing.set()
+    p.sees("*Big Cans")
+
+
+def test_nothing_found(p):
+    p.services["bluetooth"].DEVICES = {}
+    p.choose("Bluetooth"), p.choose("Find headphones")
+    p.sees("Nothing found", "pairing mode")
+
+
+# -- the rest ----------------------------------------------------------------------------------------
+
+def test_volume_page(p):
+    p.choose("Volume")
+    p.sees("Wired headphones")
+    before = p.r.shown[-1]
+    p.turn(5)
+    p.r.until(lambda: p.state("volume")["percent"] == 40)
+    assert p.r.shown[-1] != before
+    p.back()
+    p.sees(chosen="Volume")
+    p.turn(1)
+    p.sees("40%")
+    p.turn(-1), p.click(), p.click()
+    p.sees(chosen="Volume")
+
+
+def test_start_app(p, tmp_path):
+    p.choose("Start app")
+    p.sees("Menu", "Pong", chosen="Music")
+    assert not p.now("Settings")
+    p.choose("Pong")
+    p.sees(chosen="Start app")
+    p.turn(1)
+    p.sees("Pong")
+    assert Settings(tmp_path / "device").start_app == "test.pong"
+    p.turn(-1), p.click()
+    p.sees(chosen="Pong")
+    p.turn(-9), p.click()
+    p.r.run_for(0.2)
+    assert Settings(tmp_path / "device").start_app is None
+
+
+def test_rename_shows_the_address_first(p, tmp_path):
+    p.choose("Device name")
+    p.sees("Device name", "shuffy")
+    p.type("2go")
+    p.sees("shuffy2go.local", chosen="No")
+    p.click()
+    p.sees("Device name", "shuffy2go")
+    p.type("")
+    p.turn(1), p.click()
+    p.sees(chosen="Device name")
+    p.turn(1)
+    p.sees("shuffy2go")
+    assert Settings(tmp_path / "device").device_name == "shuffy2go"
+
+
+def test_name_without_anything_in_it_is_refused(p, tmp_path):
+    p.choose("Device name")
+    for _ in "shuffy":
+        p.back()
+    p.turn(10), p.click(), p.turn(3), p.click()     # a space, Done
+    p.sees("needs at least")
+    p.click()
+    p.sees("Device name")
+    p.back()
+    p.sees(chosen="Device name")
+    assert Settings(tmp_path / "device").device_name == "shuffy"
+
+
+def test_about_and_update_check(p):
+    asked = []
+    call = p.services["system"].calls["check_update"]
+    p.services["system"].calls["check_update"] = call._replace(run=lambda a: asked.append(1) or "All is new.")
+    p.choose("About")
+    p.sees("Address", "Version", chosen="Name")
+    p.turn(1), p.click()
+    p.sees("shuffy.local")
+    p.click()
+    assert not asked
+    p.choose("Check for updates")
+    p.sees("All is new.")
+    p.click()
+    p.sees(chosen="Check for updates")
+    assert asked == [1]
+
+
+def test_back_from_every_page_returns_to_its_row(p):
+    for row in ("Bluetooth", "Wi-Fi", "Volume", "Start app", "About"):
+        p.choose(row)
+        p.r.run_for(0.2)
+        p.back()
+        p.sees(chosen=row)
+    p.back()
+    p.r.until(lambda: p.r.core.front is None)
+    assert p.r.core.menu.notice == ""
+
+
+def test_leaving_a_forget_or_a_connection_keeps_what_is_known_right(p):
+    p.choose("Wi-Fi")
+    p.sees(chosen=" Home")
+    connection = slow(p)
+    p.click(), p.type(PASSWORD)
+    p.sees("Connecting to Home...")
+    p.back()
+    connection.set()
+    p.sees(chosen="*Home")
+    p.choose(" Cafe"), p.turn(1), p.click(), p.click()      # so that Home is known, not connected
+    p.turn(-1), p.click()
+    p.sees("Forget", chosen="Connect")
+    p.back()
+    hold = threading.Event()
+    call = p.services["wifi"].calls["forget"]
+    p.services["wifi"].calls["forget"] = call._replace(run=lambda a: (hold.wait(5), call.run(a))[1])
+    p.click(), p.turn(1), p.click(), p.turn(1), p.click()
+    p.sees("One moment...")
+    p.back()
+    hold.set()
+    p.sees(chosen=" Home")
+    p.click(), p.turn(1), p.click()                         # leaves Cafe
+    p.sees("Password for Home")
