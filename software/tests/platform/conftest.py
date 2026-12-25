@@ -18,3 +18,11 @@ def rig(tmp_path):
     yield make
     for r in made:
         r.finish()
+
+
+@pytest.fixture
+def web():
+    from helpers import Web
+    w = Web()
+    yield w
+    w.close()

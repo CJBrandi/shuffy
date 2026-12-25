@@ -1,9 +1,13 @@
 """Test apps run as real processes against a real core. Only screen, controls and power-off are pretend."""
 
+import contextlib
 import os
 import shutil
 import tempfile
+import threading
 import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from PIL import Image
@@ -220,3 +224,49 @@ class Person:
 
     def state(self, service):
         return self.services[service].state()
+
+
+class Web:
+    """A web server on this computer. pages: path -> bytes, or a function that gets the request handler."""
+
+    def __init__(self):
+        self.pages, self.asked = {}, []
+        web = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                web.asked.append((self.path, dict(self.headers)))
+                page = web.pages.get(self.path)
+                if callable(page):
+                    with contextlib.suppress(OSError):
+                        page(self)
+                    return
+                self.send_response(200 if page is not None else 404)
+                self.send_header("Content-Length", str(len(page or b"")))
+                self.end_headers()
+                with contextlib.suppress(OSError):
+                    self.wfile.write(page or b"")
+
+        self._http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._http.daemon_threads = True
+        self.url = f"http://127.0.0.1:{self._http.server_port}"
+        threading.Thread(target=self._http.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+
+    def close(self):
+        self._http.shutdown()
+        self._http.server_close()
+
+
+def make_wheel(folder: Path, name: str, version="1.0", code="", requires=""):
+    """A ready-built Python package with one module."""
+    folder.mkdir(exist_ok=True)
+    info = f"{name}-{version}.dist-info"
+    with zipfile.ZipFile(folder / f"{name}-{version}-py3-none-any.whl", "w") as z:
+        z.writestr(f"{name}.py", code or f"version = {version!r}\n")
+        z.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+                   + (f"Requires-Dist: {requires}\n" if requires else ""))
+        z.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        z.writestr(f"{info}/RECORD", "")

@@ -40,7 +40,8 @@ class ProcessRunner:
         program = folder / manifest.run
         data = self.data_root / manifest.id
         data.mkdir(parents=True, exist_ok=True)
-        path = os.pathsep.join(p for p in (_PACKAGE_ROOT, os.environ.get("PYTHONPATH")) if p)
+        # shuffy's own library first, so that no app can bring another one
+        path = os.pathsep.join(str(p) for p in (_PACKAGE_ROOT, manifest.packages, os.environ.get("PYTHONPATH")) if p)
         process = subprocess.Popen(
             [sys.executable, str(program)] if program.suffix == ".py" else [str(program)],
             cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

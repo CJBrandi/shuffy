@@ -39,6 +39,18 @@ class Manifest:
     packages: Path | None = None    # Python packages of an installed app. Only the store sets it
 
 
+def is_id(text: str) -> bool:
+    return len(text) <= 100 and _ID.fullmatch(text) is not None
+
+
+def is_name(text: str) -> bool:
+    return bool(text.strip()) and len(text) <= NAME_LENGTH and text.isprintable()
+
+
+def is_version(text: str) -> bool:
+    return _VERSION.fullmatch(text) is not None
+
+
 def _text(data: dict, field: str) -> str:
     if field not in data:
         raise ManifestError(f"{FILE}: {field} is missing")
@@ -74,13 +86,13 @@ def load_manifest(folder: Path) -> Manifest:
         raise ManifestError(f"{FILE} cannot be read: {exc}") from None
 
     app_id = _text(data, "id")
-    if len(app_id) > 100 or not _ID.fullmatch(app_id):
+    if not is_id(app_id):
         raise ManifestError(f"{FILE}: id must look like io.github.yourname.app (small letters, digits, dots, -)")
     name = _text(data, "name")
-    if not name.strip() or len(name) > NAME_LENGTH or not name.isprintable():
+    if not is_name(name):
         raise ManifestError(f"{FILE}: name must have 1 to {NAME_LENGTH} characters, on one line")
     version = _text(data, "version")
-    if not _VERSION.fullmatch(version):
+    if not is_version(version):
         raise ManifestError(f"{FILE}: version must look like 1.0.0")
     api = data.get("api")
     if type(api) is int and api > API:
