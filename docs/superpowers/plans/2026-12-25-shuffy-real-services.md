@@ -166,7 +166,8 @@ def test_real_bluez()                       # Linux: search, pair, connect and f
 
 ### Task 6: Device, wiring, documents
 **Interfaces, produces:** `SystemService(settings, apps, bus)`, same calls and state as `PretendSystem`; `rename` also sets the name on the network (`hostname1`); `about` gives the real system and free space. `services.real_services(settings, apps) -> list[Service]`, used in `core/__main__.py`. Installed apps appear in "Start app" without a restart.
-- `core/services.py`: when a state that was fine fails, apps that watch it are told. Today that news is dropped, so an open Settings would not notice a service dying. The message is agreed with the controls chat first, because its library has to read it.
+- `core/services.py`: when a state that was fine fails, apps that watch it are told. Today that news is dropped, so an open Settings would not notice a service dying. Agreed with the controls chat: `{"type": "event", "name": "music", "error": "<text>"}` in place of `value`, only to apps that watched the service, once per failure, and again when the text changes; also when the first answer was an error already. The next good state is an ordinary event.
+- **Order:** today's library reads `value` of every event, so this message would crash a watching app. The core part gets its own commit, and the branch is not handed over for `main` until the controls chat's library part is merged with it.
 
 - [ ] **Step 1:** Write the failing tests.
 ```python
