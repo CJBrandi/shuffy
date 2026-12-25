@@ -30,6 +30,9 @@ steps
   shot [file.png]     the screen as a small picture
   battery out|in      pull the battery out, put it back
   status              power, firmware, music
+  world               networks with passwords, headphones, volume, and what can be broken
+  break <what>        e.g. break "Home", break "Pocket Buds", break mpd, break internet
+  mend <what>
   log [n]             last n lines (10) of the firmware and the emulator
 
 example:  emu do on, turn 2, click, wait "Wi-Fi", see"""
@@ -181,8 +184,36 @@ class Session:
         self.told = True
         s = self.c.ask("status")
         extra = [x for x, on in (("battery out", not s["battery"]), ("knob pressed", s["knob"]), (f"started {s['starts']} times", s["starts"] > 1)) if on]
-        music = f"music {s['music']}" + (f" '{s['song']}'" if s["song"] else "") + f" at {s['volume']}"
+        music = f"music {s['music']}" + (f" '{s['song']}'" if s["song"] else "") + (f" at {s['volume']}" if s["mixer"] else f" on {s['sound']}")
+        if s["state"] == "running":
+            extra = [f"Wi-Fi {s['network'] or 'none'}", *([f"headphones {s['headphones']}"] if s["headphones"] else []), *extra]
+        extra += [f"broken: {', '.join(s['broken'])}"] if s["broken"] else []
         print(", ".join([s["state"], f"firmware {s['firmware'] or 'none'}", *([music] if s["state"] == "running" else []), *extra]))
+
+    def do_break(self, what):
+        self.c.ask("break", what=what)
+
+    def do_mend(self, what):
+        self.c.ask("mend", what=what)
+
+    def do_world(self):
+        self.told = True
+        w = self.c.ask("world")
+        away = lambda x: "" if x["there"] else ", broken"
+        print("Wi-Fi " + ("off" if not w["wifi"] else f"connected to {w['network']} ({w['address']}{'' if w['online'] else ', no internet'})"
+                          if w["network"] else "not connected") + f", the shuffy is called {w['host']}")
+        for n in w["networks"]:
+            how = f"password {n['password']}" if n["kind"] == "password" else n["kind"]
+            print(f"  {n['name'] or '(hidden)'}: {n['strength']}%, {how}{'' if n['answers'] else ', too far away'}{away(n)}")
+        print("Bluetooth")
+        for g in w["bluetooth"]:
+            how = "connected" if g["connected"] else "paired" if g["paired"] else "new"
+            print(f"  {g['name']}: {how}{'' if g['answers'] else ', never answers'}{away(g)}")
+        print("Sound: " + ", ".join(f"{o['name']} {'on' if o['on'] else 'off'} {o['loudness']}".strip() for o in w["outputs"])
+              + ("" if w["mpd"] else " (MPD is not running)"))
+        print("Broken: " + (", ".join(w["broken"]) or "nothing"))
+        print("To break, besides these names: " + "; ".join(f"{k} ({v})" for k, v in w["breaks"].items()))
+        print(f"Card: {w['card']}")
 
     def do_log(self, lines="10"):
         self.told = True
@@ -218,7 +249,7 @@ def _shuffy(c: client.Client, words: list[str]) -> int:
     if not (root / "shuffy" / "cli.py").is_file():
         raise client.EmulatorError("this firmware has no shuffy command")
     ports, token = c.ask("guest_ports"), client.token()
-    program, env = device.guest(root, ports["port"], token, ports["mpd"])
+    program, env = device.guest(root, ports["port"], token, ports["mpd"], ports["bus"])
     return subprocess.run([program, "-m", "shuffy.cli", *words], env=env).returncode
 
 

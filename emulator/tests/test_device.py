@@ -23,7 +23,7 @@ def emu(monkeypatch, request):
     monkeypatch.setenv("SHUFFY_EMU_HOME", str(home))
     if request.param == "layer":
         monkeypatch.setenv("SHUFFY_EMU_LAYER", "1")
-    for name, value in {"HOME": home, "FIRMWARE": home / "firmware", "CARD": home / "card", "RUN": home / "run",
+    for name, value in {"HOME": home, "FIRMWARE": home / "firmware", "CARD": home / "card", "RUN": home / "run", "FLAGS": home / "flags",
                         "DEVICE": home / "device.json", "LOG": home / "log.txt"}.items():
         monkeypatch.setattr(paths, name, value)
     client.start()

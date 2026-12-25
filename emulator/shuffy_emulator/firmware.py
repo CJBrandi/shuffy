@@ -36,6 +36,7 @@ class Service:
     stop_s: float = 15.0
     environment: dict[str, str] = field(default_factory=dict)
     state: str = ""             # StateDirectory=, a folder in /var/lib
+    wants_mpd: bool = False     # MPD starts together with it
 
 
 @dataclass
@@ -81,7 +82,8 @@ def read_service(root: Path) -> Service:
     environment.pop("PYTHONPATH", None)         # says /opt/shuffy, which is somewhere else here
     return Service(program[1], values.get("Restart", "no") in ("on-failure", "always"),
                    _seconds(values.get("RestartSec", "0.1")), _seconds(values.get("WatchdogSec", "0")),
-                   _seconds(values.get("TimeoutStopSec", "15")), environment, _state(values.get("StateDirectory", "")))
+                   _seconds(values.get("TimeoutStopSec", "15")), environment, _state(values.get("StateDirectory", "")),
+                   "mpd.service" in (values.get("Wants", "") + " " + values.get("Requires", "")).split())
 
 
 OS = "shuffy.core"          # Shuffy OS. Its firmware may still name today's player in shuffy.service

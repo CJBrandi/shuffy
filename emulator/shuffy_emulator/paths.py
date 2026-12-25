@@ -10,6 +10,7 @@ HOME = Path(os.environ.get("SHUFFY_EMU_HOME") or Path.home() / ".shuffy-emulator
 FIRMWARE = HOME / "firmware"        # one folder per version
 CARD = HOME / "card"                # what stays when the power goes or the firmware changes, with folders as on Linux
 RUN = HOME / "run"                  # the device's memory (/run): empty after every start
+FLAGS = HOME / "flags"              # tells the firmware's Python that there is no internet, or that the card is full
 DEVICE = HOME / "device.json"       # port and token of the running device
 LOG = HOME / "log.txt"
 WINDOWS = sys.platform == "win32"
