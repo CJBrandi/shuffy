@@ -212,6 +212,8 @@ assert silent("shuffy_bluetooth").returncode == 1                   # no headpho
 until(lambda: mpd("ping") == ["OK"])
 songs = [l[6:] for l in mpd("listallinfo") if l.startswith("file: ")]
 assert "demo/über.wav" in songs and "Title: Über" in mpd("listallinfo") and "Artist: Émile Noir" in mpd("listallinfo")
+said = mpd("command_list_begin\\nupdate\\nstatus\\ncommand_list_end"); assert sum(l.startswith("updating_db: ") for l in said) == 2, said
+until(lambda: not any(l.startswith("updating_db") for l in mpd("status")))
 assert mpd("listplaylists")[0] == "playlist: Evening" and "file: gone/not here.wav" in mpd('listplaylist "Evening"')
 assert mpd('listplaylist "no"') == ["ACK [50@0] {listplaylist} No such playlist"]
 assert "outputname: bluetooth" in mpd("outputs") and mpd("setvol 5") == ["ACK [52@0] {setvol} problems setting volume"]
