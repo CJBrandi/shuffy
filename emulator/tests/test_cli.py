@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import re
 import time
 from pathlib import Path
 
@@ -29,9 +30,10 @@ def emu(tmp_path):
 def test_a_session(emu, tmp_path):
     emu("boot", "player")       # the firmware of this repository, without asking for it
     assert "music play" in emu("do", "on,", "wait,", "status")
-    before = int(emu("status").rsplit(" at ")[1])
+    volume = lambda: int(re.search(r" at (\d+)", emu("status"))[1])
+    before = volume()
     emu("do", "turn 10, wait")
-    assert int(emu("status").rsplit(" at ")[1]) > before
+    assert volume() > before
     # today's player looks at the button once per loop: on a busy test machine it misses short clicks and acts late
     emu("hold", "0.6")
     end = time.monotonic() + 15

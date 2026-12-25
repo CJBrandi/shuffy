@@ -114,7 +114,7 @@ def test_mpd_songs_go_on():
     now = [0.0]
     m = PretendMpd(lambda: now[0])
     m.command('add "demo/untitled.wav"')
-    m.command('add "demo/night bus.mp3"')
+    m.command('add "demo/night bus.wav"')
     m.command("play")
     assert "state: play" in m.command("status")
     now[0] = 13

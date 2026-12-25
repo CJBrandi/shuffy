@@ -272,6 +272,17 @@ def test_from_the_knob_to_the_music_and_to_silence(machine, tmp_path):
     assert machine.offs == [True] and machine.mpd.state == "pause"
 
 
+def test_the_music_program_dies_while_music_is_open(machine, tmp_path):
+    def user():
+        until(lambda: on_screen(machine.surface.frames[-1], "Shuffle all", True))
+        machine.mpd.stop()
+        until(lambda: on_screen(machine.surface.frames[-1], "Music is not"))
+        machine.mpd = FakeMPD([Song("a.mp3", "A", "Ann", 300)], port=machine.mpd.port)
+        until(lambda: on_screen(machine.surface.frames[-1], "Shuffle all", True))
+
+    machine.run(user, "--data", tmp_path / "data")
+
+
 def test_installed_apps_and_commands(machine, tmp_path):
     """Installed on the running shuffy, opened, and its data is not inside the installed version."""
     root = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))       # short, because of the socket

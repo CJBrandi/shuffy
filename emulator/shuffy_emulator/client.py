@@ -23,6 +23,12 @@ def _find() -> tuple[int, str] | None:
         return None
 
 
+def token() -> str:
+    if not (found := _find()):
+        raise EmulatorError("the emulator is not running")
+    return found[1]
+
+
 def connect(first: dict) -> socket.socket | None:
     """A connection to a running device that has already been sent its first message. None: not running."""
     if not (found := _find()):
