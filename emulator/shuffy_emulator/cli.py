@@ -104,7 +104,7 @@ class Session:
         for i in range(int(_number(times, 1, 100))):
             if i:
                 time.sleep(0.08)
-            self.do_hold("0.08")
+            self.do_hold("0.12")
 
     def do_hold(self, seconds):
         seconds = _number(seconds, 0, 60)
@@ -238,6 +238,9 @@ def run(argv: list[str]) -> int:
 
 
 def main() -> int:
+    if sys.stderr is None:      # the Windows app has no console: do not lose what went wrong
+        paths.HOME.mkdir(parents=True, exist_ok=True)
+        sys.stderr = open(paths.HOME / "window-errors.txt", "w", encoding="utf-8", buffering=1)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

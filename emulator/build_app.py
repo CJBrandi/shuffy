@@ -6,11 +6,11 @@ It must run in a Python that can be moved, such as uv's. That Python goes into t
 firmware and its apps need a whole one. Result: emulator/dist/
 """
 
+import os
 import plistlib
 import shutil
 import subprocess
 import sys
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +44,25 @@ int main(int argc, char **argv) {
     if (!run) { fprintf(stderr, "%s\n", dlerror()); return 1; }
     char *args[] = {argv[0], "-P", "-m", "shuffy_emulator", 0};
     return run(4, args);
+}
+"""
+
+WINDOWS_LAUNCHER = r"""
+// Starts the Python inside the app, without a console window.
+using System;
+using System.Diagnostics;
+using System.IO;
+class Launcher {
+    static void Main(string[] args) {
+        string here = AppDomain.CurrentDomain.BaseDirectory;
+        var start = new ProcessStartInfo(Path.Combine(here, "python", "pythonw.exe"));
+        start.Arguments = "-P -m shuffy_emulator";
+        foreach (string a in args) start.Arguments += " \"" + a.Replace("\"", "\\\"") + "\"";
+        start.UseShellExecute = false;
+        start.EnvironmentVariables["PYTHONPATH"] = Path.Combine(here, "emulator");
+        start.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
+        Process.Start(start);
+    }
 }
 """
 
@@ -127,15 +146,12 @@ def windows() -> Path:
     folder = DIST / "shuffy emulator"
     python = content_into(folder)
     icon(python, folder / "icon.ico")
-    # the small launcher that pip makes programs with: launcher + which Python + a zip with what to run
-    import pip._vendor.distlib as distlib
-    launcher = (Path(distlib.__path__[0]) / "w64.exe").read_bytes()
-    program = folder / "shuffy emulator.exe"
-    program.write_bytes(launcher + b'#!"<launcher_dir>\\python\\pythonw.exe"\r\n')
-    with zipfile.ZipFile(program, "a") as z:
-        z.writestr("__main__.py", "import os, sys\nsys.dont_write_bytecode = True\n"
-                   "here = os.path.join(os.path.dirname(os.path.dirname(sys.executable)), 'emulator')\n"
-                   "sys.path.insert(0, here)\nfrom shuffy_emulator.cli import main\nsys.exit(main())\n")
+    source = folder / "launcher.cs"
+    source.write_text(WINDOWS_LAUNCHER, encoding="utf-8")
+    compiler = Path(os.environ["WINDIR"], "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe")      # part of Windows
+    run(compiler, "/nologo", "/target:winexe", f"/win32icon:{folder / 'icon.ico'}", f"/out:{folder / 'shuffy emulator.exe'}", source)
+    source.unlink()
+    (folder / "icon.ico").unlink()
     (folder / "emu.cmd").write_text('@echo off\r\nsetlocal\r\nset "PYTHONPATH=%~dp0emulator"\r\nset PYTHONDONTWRITEBYTECODE=1\r\n'
                                     '"%~dp0python\\python.exe" -P -m shuffy_emulator %*\r\nexit /b %errorlevel%\r\n', newline="")
     return folder
