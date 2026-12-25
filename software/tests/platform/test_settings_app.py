@@ -318,3 +318,51 @@ def test_leaving_a_forget_or_a_connection_keeps_what_is_known_right(p):
     p.sees(chosen=" Home")
     p.click(), p.turn(1), p.click()                         # leaves Cafe
     p.sees("Password for Home")
+
+
+# -- when a part of shuffy does not work --------------------------------------------------------
+
+@pytest.mark.parametrize("name, row", [("bluetooth", "Bluetooth"), ("wifi", "Wi-Fi"), ("volume", "Volume"), ("system", "Device name")])
+def test_one_broken_part_leaves_the_rest_usable(rig, tmp_path, name, row):
+    p = Person(rig, tmp_path, "settings", broken=[name])
+    p.sees("Settings")
+    p._until(lambda: p.now("unavailable") or p.now("unavailable", True), "nothing is unavailable")
+    p.choose(row)
+    p.sees("No answer from inside")
+    p.click()
+    p.sees("Settings", chosen=row)
+    p.mend()
+    p.past("unavailable")
+    p.click()
+    p.past("Settings")
+
+
+def test_everything_broken(rig, tmp_path):
+    p = Person(rig, tmp_path, "settings", broken=["bluetooth", "wifi", "volume", "system"])
+    p.sees("Settings", chosen="Bluetooth")
+    p.choose("About")
+    p.sees("No answer from inside")
+
+
+def test_settings_that_are_slow_say_so(rig, tmp_path):
+    p = Person(rig, tmp_path, "settings", slow=["wifi"])
+    p.sees("Settings", "One moment...")
+    p.go.set()
+    p.sees(chosen="Bluetooth")
+
+
+def test_no_networks_found(p):
+    p.services["wifi"].NETWORKS = {}
+    p.choose("Wi-Fi")
+    p.sees("No networks found.")
+    p.click()
+    p.sees(chosen="Search again")
+
+
+def test_volume_that_breaks_while_it_is_open(p):
+    p.choose("Volume")
+    p.sees("Wired headphones")
+    p.services["volume"].state = p._no_answer
+    p.turn(1)
+    p.click()
+    p.sees("Settings", chosen="Volume")

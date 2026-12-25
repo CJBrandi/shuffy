@@ -6,7 +6,9 @@ from shuffy import App
 app = App()
 ROWS = ("Bluetooth", "Wi-Fi", "Volume", "Start app", "Device name", "About")
 menu = None         # the main list, once everything is known
-missing = {"bluetooth", "wifi", "volume", "system"}
+SERVICES = ("bluetooth", "wifi", "volume", "system", "system", "system")      # what each row needs
+missing = set(SERVICES)     # no answer yet
+broken: dict[str, str] = {}     # service -> why it does not work. The rest stays usable
 
 
 def back_to(row):
@@ -23,25 +25,40 @@ OPEN = (bluetooth.open, wifi.open, volume.open, device.start_app, device.name, d
 def rows():
     values = (bluetooth.state["name"] or "none",
               wifi.state["name"] or ("not connected" if wifi.state["on"] else "off"),
-              f"{volume.state['percent']}%", device.state["start_name"], device.state["name"])
-    return [value_row(app, name, value) for name, value in zip(ROWS, values)] + [ROWS[-1]]
+              f"{volume.state['percent']}%", device.state.get("start_name", ""), device.state.get("name", ""), "")
+    return [value_row(app, name, "unavailable" if service in broken else value) if value or service in broken else name
+            for name, service, value in zip(ROWS, SERVICES, values)]
+
+
+def chosen(n):
+    if SERVICES[n] in broken:
+        app.ui.message(broken[SERVICES[n]], back_to(ROWS[n]))
+    else:
+        OPEN[n]()
 
 
 def main_list(at=0):
     global menu
-    menu = app.ui.menu("Settings", rows(), lambda n: OPEN[n](), at, app.quit)
+    menu = app.ui.menu("Settings", rows(), chosen, at, app.quit)
 
 
 def watch(service, keep):
-    def changed(state):
-        keep(state)
+    def show():
+        missing.discard(service)
         if menu:
             menu.update(rows())
-        elif service in missing:
-            missing.remove(service)
-            if not missing:
-                main_list()
-    app.watch(service, changed)
+        elif not missing:
+            main_list()
+
+    def changed(state):
+        broken.pop(service, None)
+        keep(state)
+        show()
+
+    def failed(error):
+        broken[service] = error
+        show()
+    app.watch(service, changed, failed)
 
 
 watch("bluetooth", bluetooth.changed)
@@ -76,6 +93,7 @@ def draw(screen):
     else:                   # only for a moment
         screen.text(0, 0, "Settings")
         screen.line(0, 11, screen.WIDTH - 1, 11)
+        screen.text(0, 24, "One moment...")
 
 
 app.run()

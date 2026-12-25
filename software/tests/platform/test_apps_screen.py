@@ -9,6 +9,7 @@ from test_installer import SNAKE, Shop
 
 from shuffy.core.app_service import AppService
 from shuffy.core.command import CommandServer
+from shuffy.core.services import ServiceError
 from shuffy.manifest import load_manifest
 from shuffy.store import find_apps
 
@@ -423,3 +424,14 @@ def test_what_another_app_saved_is_deleted_first(shop, start):
     p.sees("Install Snake?"), p.turn(1), p.click()
     p.sees("Snake is installed.")
     assert not save.exists() and len(shop.ids()) == 1
+
+
+def test_an_installer_that_does_not_answer(shop, rig, tmp_path):
+    service = AppService(shop.new())
+    def broken():
+        raise ServiceError("No answer from inside")
+    service.state = broken
+    p = Person(rig, tmp_path, "apps", more=[service])
+    p.sees("No answer from inside")
+    p.click()
+    p.r.until(lambda: p.r.core.front is None)      # to the menu, not to an empty screen

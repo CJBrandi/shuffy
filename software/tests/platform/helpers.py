@@ -15,6 +15,7 @@ from PIL import Image
 from shuffy.core.controls import Input
 from shuffy.core.core import Core
 from shuffy.core.runner import ProcessRunner
+from shuffy.core.services import ServiceError
 from shuffy.core.settings import Settings
 from shuffy.manifest import load_manifest
 from shuffy.sdk.screen import Screen
@@ -151,15 +152,30 @@ def on_screen(frame: bytes, text: str, invert=False) -> bool:
 class Person:
     """Somebody who uses one of shuffy's own apps, only by the knob and by looking."""
 
-    def __init__(self, rig, tmp_path, app: str, *others, controls=None, more=(), **pretend):
+    def __init__(self, rig, tmp_path, app: str, *others, controls=None, more=(), broken=(), slow=(), **pretend):
+        """broken: services whose state cannot be read, until mend(). slow: they answer after go.set()."""
         self.settings = Settings(tmp_path / "device")
         apps = [load_manifest(APPS / app), *others]
         self.waits = []         # put an Event here to make the next search or connection wait for it
         services = [*pretend_services(self.settings, apps, wait=self._wait, **pretend), *more]
         self.services = {s.name: s for s in services}
+        self._whole = {name: self.services[name].state for name in broken}
+        for name in broken:
+            self.services[name].state = self._no_answer
+        self.go = threading.Event()
+        for name in slow:
+            self.services[name].state = lambda state=self.services[name].state: (self.go.wait(10), state())[1]
         self.r = rig(*apps, services=services, own=lambda a: a.folder.parent == APPS, controls=controls)
         self.id = apps[0].id
         self.open()
+
+    def _no_answer(self):
+        raise ServiceError("No answer from inside")
+
+    def mend(self):
+        for name, state in self._whole.items():
+            self.services[name].state = state
+            self.services[name].changed()
 
     def _wait(self, seconds):
         if self.waits:
