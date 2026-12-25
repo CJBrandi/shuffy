@@ -77,7 +77,8 @@ do(pygame.MOUSEBUTTONDOWN, button=1, pos=knob); do(pygame.WINDOWFOCUSLOST)
 assert sent == [("knob", True), ("knob", False)] * 2, sent
 for size in ((915, 742), (600, 700), (1500, 800)):      # the dial is where it is drawn, at every size
     pygame.display.set_mode(size, pygame.RESIZABLE); w.draw(); spot = seen(window.KNOB); r = w.shown()
-    assert pygame.display.get_surface().get_at((round(spot.x), round(spot.y)))[:3] == window.KNOB_C, size
+    color = pygame.display.get_surface().get_at((round(spot.x), round(spot.y)))
+    assert all(abs(a - b) < 8 for a, b in zip(color[:3], window.KNOB_C)), (size, color)     # scaling changes it a little
     assert pygame.Rect((0, 0), size).contains(r) and (r.width, r.height)[size[0] > size[1] * 915 / 742] in size, (size, r)
     sent.clear(); w.part = w.trackpad_until = 0.0; place[0] = spot; wheel(-1.0); place[0] = pygame.Vector2(r.topleft) + (5, 5); wheel(-1.0)
     assert sent == [("turn", 1)], (size, sent)
