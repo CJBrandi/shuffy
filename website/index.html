@@ -42,17 +42,20 @@
     <div class="stage" id="stage">
       <img class="plate" src="assets/plate.jpg" width="2600" height="1716" alt="shuffy from the front: a white case with a small screen on the left and an orange knob on the right" fetchpriority="high">
       <canvas id="screen" width="128" height="64" aria-hidden="true"></canvas>
-      <button id="knob" type="button" role="slider" aria-label="Volume knob. Arrow keys turn it, Enter plays or pauses." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="assets/knob.png" alt="" draggable="false" width="473" height="473"></button>
+      <button id="knob" type="button" role="slider" aria-label="Knob. Arrow keys turn it, Enter clicks it, holding Enter goes back." aria-valuemin="0" aria-valuemax="100" aria-valuenow="30"><img src="assets/knob.png" alt="" draggable="false" width="473" height="473"></button>
     </div>
 
     <div class="controls">
-      <p class="try">Try it here. Drag the knob, or use these:</p>
+      <p class="try">This is Shuffy OS. Drag the knob to turn it, press it to click, or use these:</p>
       <div class="turns" role="group" aria-label="Try the controls">
-        <button type="button" data-do="turn"><b>Turn</b><span>Volume</span></button>
-        <button type="button" data-do="click"><b>Click</b><span>Play or pause</span></button>
+        <button type="button" data-do="left"><b>Turn left</b><span>Quieter</span></button>
+        <button type="button" data-do="right"><b>Turn right</b><span>Louder</span></button>
+        <button type="button" data-do="click"><b>Click</b><span>Pause</span></button>
         <button type="button" data-do="double"><b>Double click</b><span>Next song</span></button>
-        <button type="button" data-do="hold"><b>Hold</b><span id="holdsay">Power off</span></button>
+        <button type="button" data-do="triple"><b>Triple click</b><span>Previous song</span></button>
+        <button type="button" data-do="hold"><b>Hold</b><span>Back to the menu</span></button>
       </div>
+      <p class="tip">Holding the knob goes back one step. Keep holding for 10 seconds to power off from anywhere.</p>
       <p class="sr" id="live" role="status"></p>
     </div>
   </section>

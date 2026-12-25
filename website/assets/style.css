@@ -64,12 +64,14 @@ p { margin: 0; max-width: 60ch; }
 
 .controls { grid-column: 2; padding-right: var(--pad); position: relative; z-index: 2; }
 .try { margin-bottom: 14px; font-size: 16px; }
-.turns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.turns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .turns button { font: inherit; font-size: 16px; line-height: 1.35; text-align: left; color: var(--ink); background: var(--shell); border: 0; border-radius: 10px; padding: 13px 16px; cursor: pointer; }
 .turns button:hover { background: #fff; }
 .turns button:active { transform: translateY(1px); }
 .turns b, .turns span { display: block; }
 .turns span { color: var(--soft); }
+.turns [aria-disabled="true"] { opacity: .55; cursor: default; }
+.tip { margin-top: 14px; font-size: 16px; color: var(--soft); }
 
 /* inside */
 .inside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: center; padding: clamp(40px, 6vw, 90px) var(--pad); }

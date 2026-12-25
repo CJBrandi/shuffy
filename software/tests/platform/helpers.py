@@ -1,0 +1,98 @@
+"""Test apps run as real processes against a real core. Only screen, controls and power-off are pretend."""
+
+import os
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+from shuffy.core.controls import Input
+from shuffy.core.core import Core
+from shuffy.core.runner import ProcessRunner
+from shuffy.manifest import load_manifest
+
+# an app that speaks the protocol itself, without the library
+RAW = """
+import os, signal, socket, subprocess, sys, time
+from shuffy.core.protocol import Decoder, encode_frame, encode_json
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.environ["SHUFFY_SOCKET"])
+decoder = Decoder()
+def send(**m): s.sendall(encode_json(m))
+def frame(b): s.sendall(encode_frame(bytes([b]) * 1024))
+def messages():
+    while data := s.recv(65536):
+        yield from decoder.feed(data)
+def say(*a): print(*a, flush=True)
+"""
+HELLO = RAW + "send(type='hello', api=1)\n"
+
+
+class FakeControls:
+    def __init__(self):
+        self.waiting = []
+
+    def push(self, name, value=1, times=1):
+        self.waiting += [Input(name, value)] * times
+
+    def filenos(self):
+        return []
+
+    def poll(self, now):
+        out, self.waiting = self.waiting, []
+        return out
+
+    def next_wakeup(self, now):
+        return None
+
+
+def write_app(folder: Path, code: str, name="Demo", app_id="test.demo"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "main.py").write_text(code)
+    (folder / "shuffy.toml").write_text(
+        f'id = "{app_id}"\nname = "{name}"\nversion = "1.0.0"\napi = 1\nrun = "main.py"\n')
+    return load_manifest(folder)
+
+
+class Rig:
+    """A core with everything around it that a test wants to look at."""
+
+    def __init__(self, tmp_path, *apps, show=None):
+        self.short = Path(tempfile.mkdtemp(prefix="shf", dir="/tmp"))   # Mac: socket paths have at most 104 bytes
+        self.shown, self.offs, self.pids = [], [], set()
+        self.controls = FakeControls()
+        self.runner = ProcessRunner(data_root=tmp_path / "data")
+        self.core = Core(show=show or self.shown.append, controls=self.controls, runner=self.runner,
+                         apps=list(apps), socket_path=self.short / "app.sock",
+                         poweroff=lambda: self.offs.append(True))
+
+    def until(self, condition, seconds=5.0):
+        end = time.monotonic() + seconds
+        while not condition():
+            if time.monotonic() > end:
+                raise AssertionError("timed out. App log:\n" + "\n".join(self.runner.log()))
+            self.core.step(0.02)
+            if self.runner.pid:
+                self.pids.add(self.runner.pid)
+
+    def run_for(self, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.core.step(0.02)
+
+    def said(self, line):
+        return lambda: line in self.runner.log()
+
+    def finish(self):
+        self.core.close()
+        shutil.rmtree(self.short, ignore_errors=True)
+        left = [p for p in self.pids if alive(p)]
+        assert not left, f"app processes still running: {left}"
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
