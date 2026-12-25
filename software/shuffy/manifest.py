@@ -1,0 +1,82 @@
+"""Reads and checks shuffy.toml, the file that describes an app."""
+
+import re
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+API = 1
+PERMISSIONS = ("sound", "music", "network", "wifi", "bluetooth", "files", "files-write")
+FILE = "shuffy.toml"
+NAME_LENGTH = 20
+_ID = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
+_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+
+
+class ManifestError(ValueError):
+    """Something in shuffy.toml is missing or wrong. The text says what, for the app's author."""
+
+
+@dataclass(frozen=True)
+class Manifest:
+    id: str
+    name: str
+    version: str
+    api: int
+    run: str
+    permissions: tuple[str, ...]
+    requires: tuple[str, ...]
+    folder: Path
+
+
+def _text(data: dict, field: str) -> str:
+    if field not in data:
+        raise ManifestError(f"{FILE}: {field} is missing")
+    if not isinstance(data[field], str):
+        raise ManifestError(f"{FILE}: {field} must be text in quotes")
+    return data[field]
+
+
+def _texts(data: dict, field: str) -> tuple[str, ...]:
+    value = data.get(field, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ManifestError(f"{FILE}: {field} must be a list of texts, like [\"one\", \"two\"]")
+    return tuple(value)
+
+
+def _run(folder: Path, run: str) -> str:
+    target = (folder / run).resolve()
+    if Path(run).is_absolute() or not target.is_relative_to(folder.resolve()):
+        raise ManifestError(f"{FILE}: run must be a file inside the app folder, not {run!r}")
+    if not target.is_file():
+        raise ManifestError(f"{FILE}: run: there is no file {run!r} in the app folder")
+    return run
+
+
+def load_manifest(folder: Path) -> Manifest:
+    folder = Path(folder)
+    try:
+        data = tomllib.loads((folder / FILE).read_bytes().decode("utf-8"))
+    except OSError:
+        raise ManifestError(f"no {FILE} in {folder}") from None
+    except ValueError as exc:       # broken TOML and broken UTF-8
+        raise ManifestError(f"{FILE} cannot be read: {exc}") from None
+
+    app_id = _text(data, "id")
+    if len(app_id) > 100 or not _ID.fullmatch(app_id):
+        raise ManifestError(f"{FILE}: id must look like io.github.yourname.app (small letters, digits, dots, -)")
+    name = _text(data, "name")
+    if not name.strip() or len(name) > NAME_LENGTH or not name.isprintable():
+        raise ManifestError(f"{FILE}: name must have 1 to {NAME_LENGTH} characters, on one line")
+    version = _text(data, "version")
+    if not _VERSION.fullmatch(version):
+        raise ManifestError(f"{FILE}: version must look like 1.0.0")
+    api = data.get("api")
+    if type(api) is not int or api != API:
+        raise ManifestError(f"{FILE}: api must be {API}")
+    permissions = _texts(data, "permissions")
+    for p in permissions:
+        if p not in PERMISSIONS:
+            raise ManifestError(f"{FILE}: permissions: unknown {p!r}, choose from {', '.join(PERMISSIONS)}")
+    return Manifest(id=app_id, name=name, version=version, api=api, run=_run(folder, _text(data, "run")),
+                    permissions=permissions, requires=_texts(data, "requires"), folder=folder)

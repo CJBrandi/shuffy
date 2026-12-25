@@ -1,0 +1,75 @@
+import json
+
+import pytest
+
+from shuffy.manifest import ManifestError, load_manifest
+
+GOOD = {"id": "io.github.someone.demo", "name": "Demo", "version": "1.0.0", "api": 1, "run": "main.py"}
+
+
+def make(folder, **changes):
+    """Write a valid app folder, with some fields changed. JSON values are valid TOML values here."""
+    (folder / "main.py").write_text("")
+    fields = {**GOOD, **changes}
+    (folder / "shuffy.toml").write_text("".join(f"{k} = {json.dumps(v)}\n" for k, v in fields.items()))
+    return folder
+
+
+def test_valid(tmp_path):
+    m = load_manifest(make(tmp_path))
+    assert (m.id, m.name, m.version, m.run) == ("io.github.someone.demo", "Demo", "1.0.0", "main.py")
+    assert (m.permissions, m.requires, m.folder) == ((), (), tmp_path)
+
+
+def test_permissions_and_requires(tmp_path):
+    m = load_manifest(make(tmp_path, permissions=["wifi", "sound"], requires=["requests"]))
+    assert m.permissions == ("wifi", "sound") and m.requires == ("requests",)
+
+
+def test_unknown_fields_are_ignored(tmp_path):
+    assert load_manifest(make(tmp_path, author="Someone")).name == "Demo"
+
+
+@pytest.mark.parametrize("change, word", [
+    ({"id": "../evil"}, "id"), ({"id": "single"}, "id"), ({"id": "a." + "b" * 100}, "id"), ({"id": 5}, "id"),
+    ({"id": "io.demo\n"}, "id"),
+    ({"name": ""}, "name"), ({"name": "  "}, "name"), ({"name": "a\nb"}, "name"), ({"name": "x" * 21}, "name"),
+    ({"version": "1.0"}, "version"), ({"version": "1.0.x"}, "version"),
+    ({"api": 2}, "api"), ({"api": "1"}, "api"), ({"api": True}, "api"),
+    ({"run": "../main.py"}, "run"), ({"run": "/bin/sh"}, "run"), ({"run": "missing.py"}, "run"), ({"run": "."}, "run"),
+    ({"permissions": ["root"]}, "permissions"), ({"permissions": "sound"}, "permissions"),
+    ({"requires": [1]}, "requires"),
+])
+def test_refused(tmp_path, change, word):
+    with pytest.raises(ManifestError, match=rf"\b{word}\b"):
+        load_manifest(make(tmp_path, **change))
+
+
+@pytest.mark.parametrize("missing", ["id", "name", "version", "api", "run"])
+def test_missing_field_is_named(tmp_path, missing):
+    make(tmp_path)
+    lines = (tmp_path / "shuffy.toml").read_text().splitlines()
+    (tmp_path / "shuffy.toml").write_text("\n".join(l for l in lines if not l.startswith(missing + " ")))
+    with pytest.raises(ManifestError, match=missing):
+        load_manifest(tmp_path)
+
+
+def test_run_may_not_be_a_link_out_of_the_folder(tmp_path):
+    outside = tmp_path / "outside.py"
+    outside.write_text("")
+    folder = tmp_path / "app"
+    folder.mkdir()
+    make(folder)
+    (folder / "main.py").unlink()
+    (folder / "main.py").symlink_to(outside)
+    with pytest.raises(ManifestError, match="run"):
+        load_manifest(folder)
+
+
+def test_missing_file_and_broken_toml(tmp_path):
+    with pytest.raises(ManifestError, match="shuffy.toml"):
+        load_manifest(tmp_path)
+    for text in (b"id = ", b"id = \"\xff\""):
+        (tmp_path / "shuffy.toml").write_bytes(text)
+        with pytest.raises(ManifestError, match="shuffy.toml"):
+            load_manifest(tmp_path)
