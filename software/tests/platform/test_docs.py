@@ -12,7 +12,7 @@ EXAMPLES = [(f"{file.name} {i}", code) for file in sorted(DOCS.glob("*.md"))
 
 
 def test_examples_were_found():
-    assert len(EXAMPLES) == 6
+    assert len(EXAMPLES) == 7
 
 
 @pytest.mark.parametrize("code", [c for _, c in EXAMPLES], ids=[n for n, _ in EXAMPLES])
@@ -29,4 +29,4 @@ def test_example_runs(rig, tmp_path, code):
     assert r.core.front is not None, r.runner.log()
     r.controls.push("home")
     r.until(lambda: not r.runner.running(), seconds=1.5)
-    assert r.core.home.notice == ""
+    assert r.core.menu.notice == ""

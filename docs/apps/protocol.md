@@ -27,7 +27,7 @@ JSON is one UTF-8 object with a text `"type"`. A picture is always 1024 bytes: 1
 
 | | |
 |---|---|
-| `{"type": "hello", "api": 1}` | Must come first, within 10 seconds after the start |
+| `{"type": "hello", "api": 1}` | Must come first, within 10 seconds after the start. Add `"multi": true` to get double and triple clicks; every click then arrives 0.3 seconds later |
 | a picture | Shown at once |
 | `{"type": "quit"}` | You are done. End within 2 seconds |
 
@@ -37,10 +37,12 @@ JSON is one UTF-8 object with a text `"type"`. A picture is always 1024 bytes: 1
 |---|---|
 | `{"type": "welcome", "width": 128, "height": 64, "permissions": ["wifi"]}` | The answer to hello |
 | `{"type": "frame_done"}` | One picture was dealt with. Send the next one after this |
-| `{"type": "input", "name": "move", "value": -2}` | An input. `move` counts steps, `select` is 1. Ignore names you do not know |
+| `{"type": "input", "name": "move", "value": -2}` | An input. `move` counts steps, the others are 1: `select` (click), `back` (held for a moment), and with `multi` also `double` and `triple`. Ignore names you do not know |
 | `{"type": "close"}` | Your screen is gone. Save and end within 2 seconds |
 
 Ignore message types you do not know: later versions may add some.
+
+On `back`, go one level back; if there is none, send `quit` and end. An app that ignores it can still be left by holding the knob for 3 seconds.
 
 ## Rules
 
@@ -73,6 +75,6 @@ send(b"F", b"\xf0" * 1024)      # stripes
 while True:
     length, kind = int.from_bytes(receive(4), "big"), receive(1)
     message = json.loads(receive(length))
-    if message["type"] == "close":
+    if message["type"] == "close" or message.get("name") == "back":
         break
 ```

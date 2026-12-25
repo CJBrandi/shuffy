@@ -102,7 +102,7 @@
   knob.addEventListener("pointerdown", e => {
     if (e.button) return;
     from = e.clientY; dragged = false; steps = 0; knob.setPointerCapture(e.pointerId);
-    timer = setTimeout(() => push(true), 150);
+    timer = setTimeout(() => push(true), 250);
   });
   knob.addEventListener("pointermove", e => {
     if (from === null || down || (!dragged && Math.abs(from - e.clientY) < 6)) return;

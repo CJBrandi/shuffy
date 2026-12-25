@@ -26,7 +26,7 @@ Make an app and try it:
 .venv/bin/shuffy sim my-game
 ```
 
-A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself. Several folders after `sim` give you the home list. A bigger example is [Breakout](../../software/apps/breakout).
+A page opens with shuffy's screen and knob. Change `my-game/main.py`, save, and the app starts again by itself. Several folders after `sim` give you the menu, as on the device. A bigger example is [Breakout](../../software/apps/breakout).
 
 ## The smallest app
 
@@ -54,7 +54,9 @@ app.run()
 |---|---|
 | `@app.on_move` | `fn(steps)`: +1 is next, -1 is previous. Quick turns arrive added up |
 | `@app.on_select` | `fn()`: click |
-| `@app.on("back")` | `fn(value)`: any other input, by its name |
+| `@app.on_back` | `fn()`: the knob was held for a moment. Return `True` to stay, for example after leaving a sub-page. Otherwise, and without this function, the app ends |
+| `@app.on_double`, `@app.on_triple` | `fn()`: double and triple click. An app that uses either gets every click 0.3 seconds later, because shuffy waits for the next one |
+| `@app.on("name")` | `fn(value)`: any other input, by its name |
 | `@app.on_tick(fps=30)` | `fn(dt)`: called again and again, for games. `dt` is the time since the last call in seconds, at most 0.25 |
 | `@app.on_draw` | `fn(screen)`: draw everything. The screen is empty each time. Called when something may have changed |
 | `@app.on_close` | `fn()`: the app ends. Save now, you have 2 seconds |
@@ -66,7 +68,7 @@ app.run()
 
 Your functions run one after the other, so they never disturb each other. If one takes long, the app stands still: put slow work in `app.background`. An app without `on_tick` uses no processor time while nothing happens.
 
-You cannot catch the way home or power off: shuffy handles those itself. An app that does not end within 2 seconds is stopped.
+Holding the knob for 3 seconds always leads to the menu and 10 seconds switch shuffy off. Your app never sees those. An app that does not end within 2 seconds is stopped.
 
 ```python
 import time
@@ -141,8 +143,9 @@ app.run()
 | `app.ui.menu(title, items, chosen)` | `chosen(number)`, the first item is 0 |
 | `app.ui.confirm(question, answered)` | `answered(True)` for yes. Starts on No |
 | `app.ui.message(text, done=None)` | Wraps long lines and scrolls |
+| `app.ui.ask_text(title, entered, start="", limit=63)` | Typing with the knob. `entered(text)`, or `entered(None)` if the user left |
 
-While one is open, your own functions get no `move`, `select` or `back`. Back closes it; for a question that means no, for a menu that nothing is chosen.
+While one is open, your own functions get no `move`, `select` or `back`. Back closes it; for a question that means no, for a menu that nothing is chosen. While typing, back goes from the characters to the groups, then deletes, and leaves when the text is empty.
 
 ```python
 from shuffy import App
@@ -166,6 +169,36 @@ def draw(screen):
     screen.text(0, 53, "Click to change")
 
 app.run()
+```
+
+```python
+from shuffy import App
+
+app = App()
+name = "you"
+
+def entered(text):
+    global name
+    if text:
+        name = text
+
+@app.on_select
+def select():
+    app.ui.ask_text("Your name", entered, limit=12)
+
+@app.on_draw
+def draw(screen):
+    screen.text(0, 0, f"Hello {name}")
+
+app.run()
+```
+
+## Your tile in the menu
+
+Without a picture the menu shows the first letter of the name. For a picture, put a PNG of exactly 24x24 pixels in the app's folder and add this to `shuffy.toml`. Light pixels are lit, dark and see-through ones are not:
+
+```toml
+icon = "icon.png"
 ```
 
 ## Saving
