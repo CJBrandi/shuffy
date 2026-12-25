@@ -5,12 +5,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import pytest
 
-from shuffy_emulator import paths, reader
+from shuffy_emulator import cli, client, paths, reader
 from test_device import SOFTWARE, emu, log, until  # noqa: F401
 
 # the branch of this repository may not have it yet: SHUFFY_OS names another software/ folder
@@ -23,7 +24,7 @@ def test_choice(emu, tmp_path):
     shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", "tests"))
     for name, says in (("core/__main__.py", "I am the os"), ("app.py", "I am the player")):
         (folder / "shuffy" / name).parent.mkdir(exist_ok=True)
-        (folder / "shuffy" / name).write_text(f"import os, time; print({says!r}, os.path.isdir(os.environ['STATE_DIRECTORY']), flush=True); time.sleep(600)")
+        (folder / "shuffy" / name).write_text(f"import os, time; print({says!r}, os.path.exists(os.environ['SHUFFY_EMU_CARD'] + '/etc/shuffy-device'), flush=True); time.sleep(600)")
     (folder / "shuffy/core/__init__.py").touch()
     emu.ask("load", source=str(folder))
     emu.ask("on")
@@ -151,3 +152,66 @@ def test_a_crash_starts_it_again(shuffy):
     os.kill(ours[0], signal.SIGKILL)
     until(lambda: shuffy.ask("status")["starts"] == 2 and "Aclicks" in text(shuffy))
     assert shuffy.ask("status")["latch"]        # and the power stayed on
+
+
+def typed(capfd, *words):
+    """`emu shuffy ...`: exit code, and what it said."""
+    code = cli.run(["shuffy", *words])
+    out, err = capfd.readouterr()
+    return code, out + err
+
+
+@needs_os
+def test_the_shuffy_command(shuffy, tmp_path, capfd):
+    with pytest.raises(client.EmulatorError, match="off"):
+        cli.run(["shuffy", "list"])
+    shuffy.ask("on")
+    until(lambda: "Aclicks" in text(shuffy))
+    assert typed(capfd, "status") == (0, "shuffy is running with 2 apps. The menu is open.\n")
+    game = tmp_path / "my-game"
+    assert typed(capfd, "new", str(game))[0] == 0
+    code, said = typed(capfd, "install", str(game), "--yes")
+    assert code == 0 and "my-game 0.1.0 is installed." in said, said
+    assert typed(capfd, "install", str(game), "--yes")[0] == 0         # moves the link from one version to the next
+    assert "com.example.my-game" in typed(capfd, "list")[1]
+    assert (paths.CARD / "var/lib/shuffy/apps").is_dir() and (paths.RUN / "shuffy/command.sock").exists()
+    assert typed(capfd, "run", "my-game")[0] == 0
+    until(lambda: "Turn to count" in text(shuffy))
+    shuffy.ask("turn", steps=3)
+    until(lambda: (paths.CARD / "var/lib/shuffy/data/com.example.my-game").is_dir())
+    code, said = typed(capfd, "remove", "my-game", "--yes", "--delete-data")
+    assert code == 0 and "What it saved" not in said, said
+    assert not (paths.CARD / "var/lib/shuffy/data/com.example.my-game").exists()
+    assert typed(capfd, "install", str(tmp_path / "nothing"), "--yes")[0] == 1
+    shuffy.ask("battery", there=False)
+    shuffy.ask("battery", there=True)
+    shuffy.ask("on")
+    until(lambda: "Aclicks" in text(shuffy))
+    assert typed(capfd, "status")[0] == 0      # the socket of the one that was cut off is not in the way
+
+
+@pytest.fixture
+def long_home(monkeypatch):
+    home = Path(tempfile.mkdtemp(prefix="emu")).resolve() / ("long " * 20 + "x")
+    home.mkdir()
+    yield home
+    shutil.rmtree(home.parent, ignore_errors=True)
+
+
+@needs_os
+def test_a_long_path_to_the_emulators_folder(long_home, tmp_path):
+    """A Mac allows 103 letters for the path of a socket."""
+    folder = tmp_path / "os"
+    shutil.copytree(OS, folder, ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests", "apps", "*.egg-info"))
+    app(folder, "Aclicks", CLICKS)
+    env = {**os.environ, "SHUFFY_EMU_HOME": str(long_home), "PYTHONPATH": str(paths.PACKAGE.parent)}
+
+    def emu(*words):
+        return subprocess.run([sys.executable, "-m", "shuffy_emulator", *words], env=env, capture_output=True, text=True, timeout=60)
+    try:
+        emu("load", str(folder))
+        assert "Aclicks" in emu("do", 'wait "Aclicks", see').stdout
+        assert "is running" in emu("shuffy", "status").stdout
+        assert "cannot reach" not in emu("log", "50").stdout
+    finally:
+        emu("stop")

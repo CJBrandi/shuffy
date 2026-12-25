@@ -29,6 +29,7 @@ emu load software                                   # install this folder and st
 emu do turn 2, click, wait "Wi-Fi", see             # several steps, then the screen as text
 emu do hold 0.7, wait, shot                         # a small picture, only when the text is not enough
 emu log 20
+emu shuffy install my-game --yes                    # the shuffy command, as if typed on the device over SSH
 ```
 
 - `emu` is `emulator/emu`, or `shuffy emulator.app/Contents/MacOS/emu`, or `emu.cmd` in the Windows folder.
@@ -38,7 +39,7 @@ emu log 20
 - Two at once: give each its own `SHUFFY_EMU_HOME`. Without use for 30 minutes it ends itself.
 
 ## Firmware
-A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, also while `shuffy.service` still names the old player; `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; data that apps save is shared by all of them, like on one SD card. Firmware can find that folder in `SHUFFY_EMU_CARD`.
+A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, also while `shuffy.service` still names the old player; `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; what is on the card is shared by all of them, like on one SD card. The card is the folder `~/.shuffy-emulator/card`, with places as on Linux: `/var/lib/shuffy`, `/srv/music`, `/etc/shuffy-device`. Firmware that opens those with `Path` or `open` gets the ones on the card.
 
 ## Like the real one
 - The display gets the real bytes and is mounted upside down, as on board rev 0.6: the wrong driver or rotation shows.

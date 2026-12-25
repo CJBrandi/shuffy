@@ -55,6 +55,30 @@ def kill_tree(pid: int):
             pass
 
 
+def guest(root: Path, port: int, token: str, mpd_port: int) -> tuple[str, dict[str, str]]:
+    """The Python and the environment for programs that run on the shuffy: its service, and what one types on it."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SHUFFY_", "PYTHON", "MallocStack"))}
+    places = [str(GUEST / "layer"), str(root)]
+    if paths.WINDOWS and sys.prefix != sys.base_prefix:     # a venv's python.exe there is only a launcher with another pid
+        places += [p for p in sys.path if Path(p).name == "site-packages"]
+    program = getattr(sys, "_base_executable", sys.executable) if paths.WINDOWS else sys.executable
+    env |= {"SHUFFY_EMU": f"{port}:{token}", "SHUFFY_EMU_MPD": str(mpd_port), "PYTHONUNBUFFERED": "1",
+            "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(places), "SHUFFY_EMU_CARD": str(paths.CARD),
+            "SHUFFY_EMU_RUN": str(paths.RUN), "SHUFFY_EMU_ROOT": str(root)}
+    for name in ("SHUFFY_EMU_LAYER", "SHUFFY_CATALOG"):     # another app list, to try one before it is online
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    return program, env
+
+
+def prepare_card():
+    """What the installer and Linux have made before the firmware starts."""
+    shutil.rmtree(paths.RUN, ignore_errors=True)
+    for folder in (paths.RUN, *(paths.CARD / f for f in ("etc", "var/lib", "var/tmp", "srv/music", "boot/firmware"))):
+        folder.mkdir(parents=True, exist_ok=True)
+    (paths.CARD / "etc" / "shuffy-device").touch()
+
+
 class Device:
     def __init__(self):
         self.token = secrets.token_hex(16)
@@ -151,6 +175,7 @@ class Device:
                 self.say("no firmware is installed: nothing starts")
                 return self._set_state("stopped")
             root = paths.FIRMWARE / self.version
+            prepare_card()
             await asyncio.sleep(LATCH_S)
             self._service = firmware.read_service(root)
             if self.choice and not self.player:
@@ -190,18 +215,11 @@ class Device:
                 pass
 
     async def _run_once(self, root: Path, s: firmware.Service) -> int:
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("SHUFFY_", "PYTHON", "MallocStack"))}
-        paths_ = [str(GUEST / "layer"), str(root)]
-        if paths.WINDOWS and sys.prefix != sys.base_prefix:     # a venv's python.exe there is only a launcher with another pid
-            paths_ += [p for p in sys.path if Path(p).name == "site-packages"]
-        program = getattr(sys, "_base_executable", sys.executable) if paths.WINDOWS else sys.executable
+        program, env = guest(root, self.port, self.token, self.mpd_port)
         env |= s.environment
-        env |= {"SHUFFY_EMU": f"{self.port}:{self.token}", "SHUFFY_EMU_MPD": str(self.mpd_port), "PYTHONUNBUFFERED": "1",
-                "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(paths_), "SHUFFY_EMU_CARD": str(paths.CARD),
-                "STATE_DIRECTORY": str(paths.CARD)}
-        if os.environ.get("SHUFFY_EMU_LAYER"):
-            env["SHUFFY_EMU_LAYER"] = "1"
-        paths.CARD.mkdir(parents=True, exist_ok=True)
+        if s.state:
+            env["STATE_DIRECTORY"] = str(paths.CARD / "var" / "lib" / s.state)
+            Path(env["STATE_DIRECTORY"]).mkdir(parents=True, exist_ok=True)
         self.starts += 1
         self._process = process = await asyncio.create_subprocess_exec(
             program, str(GUEST / "start.py"), s.module, cwd=root, env=env, stdin=subprocess.DEVNULL,
@@ -443,6 +461,8 @@ class Device:
         elif op == "command":
             code, text = self._command([str(a) for a in m["argv"]])
             return {"code": code, "text": text}
+        elif op == "guest_ports":
+            return {"port": self.port, "mpd": self.mpd_port}
         else:
             raise ValueError(f"unknown op {op!r}")
         return {}
