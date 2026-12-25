@@ -440,7 +440,8 @@ def test_an_installer_that_does_not_answer(shop, rig, tmp_path):
 def test_an_installer_that_stops_working(shop, start):
     p = start()
     p.sees("Apps", chosen="Get apps")
-    p.r.core._send({"type": "event", "name": "apps", "error": "No answer from inside"})
+    p.service.state = p._no_answer
+    p.service.changed()
     p.sees("No answer from inside")
     p.click()
     p.r.until(lambda: p.r.core.front is None)

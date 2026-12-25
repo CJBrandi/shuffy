@@ -21,7 +21,7 @@ from ..sdk.screen import Screen
 from .controls import HOME_S, SYSTEM, Controls, Input
 from .menu import Menu, countdown, menu_order, message, splash
 from .protocol import Decoder, ProtocolError, encode_json
-from .services import WRONG, Service, ServiceError, Services
+from .services import WRONG, Answer, Service, ServiceError, Services
 
 log = logging.getLogger("shuffy")
 
@@ -74,7 +74,8 @@ class Core:
         self._out = bytearray()
         self._move = 0                          # steps not sent yet, added up
         self._open = 0                          # requests not answered yet
-        self._watching: set[str] = set()        # services whose changes the app wants to hear
+        self._watching: dict[str, str | None] = {}  # services whose changes the app wants to hear, and the error it knows of
+        self._watches: set[int] = set()             # numbers of the requests that asked for that
         self._own = own
         self.last: Manifest | None = None       # the app that was started last
         self._ended: list[Callable[[], None]] = []      # to call when the running app has ended
@@ -394,7 +395,7 @@ class Core:
             self._connection = None
         self._out.clear()
         self._move = self._open = 0
-        self._watching = set()
+        self._watching, self._watches = {}, set()
 
     def _read(self):
         try:
@@ -469,21 +470,35 @@ class Core:
             return
         self._open += 1
         if do.endswith(".watch"):
-            self._watching.add(do.removesuffix(".watch"))
+            self._watching.setdefault(do.removesuffix(".watch"))
+            self._watches.add(number)
 
     def _pass_answers(self):
         for answer in self._services.answers():
             if answer.asked is None:
-                if answer.service in self._watching:
-                    self._send_result({"type": "event", "name": answer.service, "value": answer.value}, None)
+                self._pass_news(answer)
                 continue
             connection, number = answer.asked
             if connection is not self._connection:
                 continue        # that app is gone
             self._open -= 1
+            if number in self._watches:
+                self._watches.discard(number)
+                self._watching[answer.service] = None if answer.ok else str(answer.value)
             head = {"type": "reply", "id": number, "ok": answer.ok}
             self._send_result({**head, "result" if answer.ok else "error": answer.value},
                               {**head, "ok": False, "error": WRONG})
+
+    def _pass_news(self, answer: Answer):
+        """A new state of a service, or once that there is none any more."""
+        if answer.service not in self._watching:
+            return
+        error = None if answer.ok else str(answer.value)
+        if error is None:
+            self._send_result({"type": "event", "name": answer.service, "value": answer.value}, None)
+        elif error != self._watching[answer.service]:
+            self._send_result({"type": "event", "name": answer.service, "error": error}, None)
+        self._watching[answer.service] = error
 
     def _send_result(self, message: dict, instead: dict | None):
         """A service may have answered with something that is no JSON or too long."""

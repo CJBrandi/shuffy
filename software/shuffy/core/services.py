@@ -35,7 +35,9 @@ class Service:
         self.changed: Callable[[], None] = lambda: None     # call it, from any thread, when state() has changed
 
     def state(self) -> dict:
-        """What is known now. Must not wait for anything."""
+        """What is known now. Must not wait, except at the very first time, for something to start.
+        ServiceError if there is nothing to know, because a part of Linux is missing. Call changed()
+        when it dies and when it works again: apps that watch are told both."""
         return {}
 
     def close(self):
@@ -43,7 +45,7 @@ class Service:
 
 
 class Answer(NamedTuple):
-    """`asked` is what was given to request(), or None for a change nobody asked about."""
+    """`asked` is what was given to request(), or None for news nobody asked about: a new state, or that there is none."""
     asked: object
     service: str
     ok: bool
@@ -79,9 +81,8 @@ class Services:
                 except Exception as exc:        # its text may hold a password: only the kind is logged
                     log.warning("%s failed: %s", do, type(exc).__name__)
                     ok, value = False, WRONG
-                if asked is not None or ok:
-                    self._answers.put(Answer(asked, name, ok, value))
-                    self._wake()
+                self._answers.put(Answer(asked, name, ok, value))
+                self._wake()
 
         threading.Thread(target=run, daemon=True).start()
         return work
