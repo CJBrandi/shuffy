@@ -23,7 +23,10 @@ class Library:
         return lambda *_: self.home(row)
 
     def _now_playing(self):
-        self.show_player(self._to("Now playing"))
+        if self.loaded():
+            self.show_player(self._to("Now playing"))
+        else:               # it was lost while this list was open
+            self.home()
 
     def _shuffle_all(self):
         self._play({"what": "songs", "shuffle": True}, self._to("Shuffle all"))

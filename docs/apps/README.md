@@ -208,7 +208,7 @@ shuffy does the work and the answer comes later, so your app never stands still.
 | `app.music.letters(what, done)` | First letters of all songs or artists, with how many there are and where they start |
 | `app.volume.change(steps)` | Louder or quieter, 2 % a step |
 | `app.wifi.scan(done)`, `app.wifi.join(id, password, done)` | Networks around you, and connecting to one |
-| `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"` |
+| `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"`. With a third function, `failed(error)`, you decide what happens if there is no answer; otherwise the error is shown |
 
 `app.request(do, args, done, failed)` sends any request from [protocol.md](protocol.md#requests), and `app.ask(text, do, args, done, left)` also shows `text` until the answer comes. If the user does not want to wait, `left()` is called and `done` never is.
 
