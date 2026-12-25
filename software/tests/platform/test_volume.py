@@ -5,40 +5,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fakes import Card
 
 from shuffy import config
 from shuffy.core.services import ServiceError
 from shuffy.services.volume import CARD, CONTROLS, FLOOR_DB, LIMIT_DB, STEPS, VolumeService, level
 
 CONF = Path(__file__).parents[2] / "etc/asound-os.conf"
-
-
-class Card:
-    """ALSA as far as shuffy uses it: a control appears with the first sound, at its maximum."""
-
-    def __init__(self):
-        self.controls, self.said, self.broken = {}, [], ""
-
-    def __call__(self, args, **options):
-        assert not options.get("shell") and options["timeout"] and options["env"]["LC_ALL"] == "C"
-        self.said.append(args)
-        out, name = "", None
-        if self.broken and self.broken in " ".join(args):
-            return subprocess.CompletedProcess(args, 1, "", "broken")
-        if args[0] == "aplay":
-            device = args[args.index("-D") + 1]
-            assert options["input"] == bytes(8)
-            self.controls.setdefault(CONTROLS["bluetooth" if "bluetooth" in device else "wired"], 255)
-        else:
-            name = args[-2 if "cset" in args else -1]
-            name = re.fullmatch("name='(.*)'", name)[1]
-            if name not in self.controls:
-                return subprocess.CompletedProcess(args, 1, "", "no such control")
-            if "cset" in args:
-                self.controls[name] = int(args[-1])
-            else:
-                out = f"numid=1,iface=MIXER,name='{name}'\n  ; type=INTEGER,min=0,max=255\n  : values={self.controls[name]},{self.controls[name]}\n"
-        return subprocess.CompletedProcess(args, 0, out, "")
 
 
 @pytest.fixture

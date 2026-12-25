@@ -2,18 +2,22 @@
 
 For the emulator, which imitates these parts. Belongs to `2026-12-25-shuffy-real-services.md`.
 
-Status: **draft. No code exists yet.** Written from documentation and from memory. **[?]** still has to be confirmed on real Linux. When the code differs, this file is changed in the same commit.
+Status: **sections 1 and 2 are built** (`software/shuffy/services/music.py`, `volume.py`), tested with a pretend MPD and ALSA only. The rest is a draft without code. Written from documentation and from memory. **[?]** still has to be confirmed on real Linux. When the code differs, this file is changed in the same commit.
 
 Not used: `nmcli`, `bluetoothctl`, `hostnamectl`, `timedatectl`, `alsactl`, `python3-dbus`, GLib.
 
 ## 1. MPD
 `config.MPD_HOST` and `MPD_PORT`, two connections: one for commands, one for `idle`.
 
-- Commands: `status`, `currentsong`, `listallinfo`, `listplaylists`, `listplaylist "<name>"`, `update`, `clear`, `add "<file>"`, `play <pos>`, `pause 0|1`, `next`, `previous`, `stop`, `idle player playlist output database stored_playlist`, `noidle`, `outputs`, `enableoutput <id>`, `disableoutput <id>`, `command_list_begin`, `command_list_end`, `close`
+- Commands: `status`, `currentsong`, `listallinfo`, `listplaylists`, `listplaylist "<name>"`, `update`, `clear`, `add "<file>"`, `play <pos>`, `pause 0|1`, `stop`, `clearerror`, `idle player playlist output database stored_playlist`, `outputs`, `enableoutput <id>`, `disableoutput <id>`, `command_list_begin`, `command_list_end`, `close`
 - Fields of a song: `file`, `Title`, `Artist`, `duration` (`Time` if it is missing), `Pos`, `Id`
 - Fields of `status`: `state`, `song`, `elapsed`, `duration`, `playlistlength`, `error`
 - Outputs: `wired` and `bluetooth`. Exactly one is enabled.
-- Not used: `setvol`, `random`, `find`, `list`, `lsinfo`, `seek`, `albumart`
+- `add` comes in lists of up to 500. A missing file must give `ACK [50@<which one of the list>]`, and those before it must stay added: shuffy goes on behind it.
+- `idle` also reports what changed since that connection was made.
+- If the output cannot be opened, `play` is answered with `OK`, and then `status` has `state: pause` and an `error`.
+- Also in `status`: `updating_db` while MPD is still looking for songs.
+- Not used: `next`, `previous`, `noidle`, `setvol`, `random`, `find`, `list`, `lsinfo`, `seek`, `albumart`
 - Handled specially: `ACK [50@...]` (no such song or playlist), connection refused or closed, `error` in `status` (sound card gone)
 
 ## 2. Programs
