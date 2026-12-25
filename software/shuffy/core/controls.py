@@ -30,7 +30,7 @@ class Input:
 
 
 class Controls(Protocol):
-    multi: bool     # does the app in front want double and triple clicks?
+    multi: bool     # does the app in front want double and triple clicks? Turning it off drops a click still waiting
 
     def filenos(self) -> list[int]:
         """Files that become readable when there is something to poll."""
@@ -76,6 +76,7 @@ class KnobControls:
         waiting, self._waiting = self._waiting, []
         for kind, value in waiting:
             if kind == "turn":
+                self._report_clicks(out)        # a turn ends the clicking, and must not overtake it
                 steps += value
                 continue
             if steps:
@@ -111,7 +112,9 @@ class KnobControls:
                 self._report_clicks(out)
                 self._holds += 1
                 out.append(Input(name))
-        if not self.multi or (self._down_at is None and now >= self._up_at + GAP_S):
+        if not self.multi:
+            self._clicks = 0        # still waiting when its app went away: meant for nobody else
+        elif self._down_at is None and now >= self._up_at + GAP_S:
             self._report_clicks(out)
 
     def _released(self, at: float, out: list[Input]):

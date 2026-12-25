@@ -315,3 +315,43 @@ def test_ask_text_types_through_the_core(rig, tmp_path):
         r.controls.push(name, value)        # the double click is the "h" and opening "ghi" again
     r.until(r.said("got hi"))
     assert "two" not in r.runner.log() and "select" not in r.runner.log()
+
+
+@pytest.mark.parametrize("has, sent, printed", [("double", "triple", 3), ("triple", "double", 2)])
+def test_quick_clicks_nobody_handles_are_clicks(rig, tmp_path, has, sent, printed):
+    r = rig(write_app(tmp_path / "a", f"""
+from shuffy import App
+app = App()
+@app.on_{has}
+def quick(): print("quick")
+@app.on_select
+def select(): print("select")
+@app.on_move
+def move(n): print("moved")
+@app.on_draw
+def draw(screen): print("up")
+app.run()
+"""))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push(sent), r.controls.push("move")
+    r.until(r.said("moved"))
+    assert r.runner.log().count("select") == printed and "quick" not in r.runner.log()
+
+
+def test_first_of_two_clicks_may_open_a_screen(rig, tmp_path):
+    r = rig(write_app(tmp_path / "a", """
+from shuffy import App
+app = App()
+@app.on_triple
+def three(): print("three")
+@app.on_select
+def select(): app.ui.menu("Pick", ["One"], lambda n: print("picked", n))
+@app.on_draw
+def draw(screen): print("up")
+app.run()
+"""))
+    r.core.launch("test.demo")
+    r.until(r.said("up"))
+    r.controls.push("double")
+    r.until(r.said("picked 0"))

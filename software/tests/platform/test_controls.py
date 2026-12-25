@@ -76,11 +76,23 @@ def test_fourth_quick_click_starts_again():
     assert names(clicks(c, 4) + settle(c, 1.7)) == ["triple", "select"]
 
 
-def test_waiting_click_comes_out_when_multi_ends():
+def test_waiting_click_is_dropped_when_its_app_goes_away():
     c = knob(multi=True)
     press(c, 1.0, 0.1)
-    c.multi = False
-    assert c.poll(1.15) == [Input("select")]
+    c.multi = False                             # what the core does when the app ends
+    assert c.poll(1.15) + settle(c, 1.15) == []
+    assert press(c, 2.0, 0.1) == [Input("select")]
+
+
+def test_turn_does_not_overtake_a_waiting_click():
+    c = knob(multi=True)
+    assert press(c, 1.0, 0.1) == []
+    c.turned(1), c.turned(1)
+    assert c.poll(1.2) == [Input("select"), Input("move", 2)]
+    assert settle(c, 1.2) == []
+    assert clicks(c, 2, start=2.0) == []
+    c.turned(-1)
+    assert c.poll(2.35) == [Input("double"), Input("move", -1)]
 
 
 def test_holds_in_order_once_each():

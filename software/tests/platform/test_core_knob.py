@@ -3,7 +3,7 @@
 import pytest
 from helpers import HELLO, RAW, Clock, write_app
 
-from shuffy.core.controls import KnobControls
+from shuffy.core.controls import Input, KnobControls
 from shuffy.core.menu import countdown, message, splash
 
 SPLASH_S = 1.5
@@ -245,3 +245,47 @@ def test_changed_app_is_shown_in_the_menu(knob_rig, tmp_path):
     before = r.shown[-1]
     r.core.replace("test.other", write_app(tmp_path / "b", SAYS, name="Renamed", app_id="test.other"))
     assert r.shown[-1] != before and r.core.menu.chosen == 1
+
+
+# -- found in review ------------------------------------------------------------------------------
+
+def test_hold_on_power_counts_while_the_last_app_is_still_closing(knob_rig, tmp_path):
+    r = knob_rig(write_app(tmp_path / "a", FROZEN))
+    start(r)
+    hold(r, 3.1), release(r)                    # to the menu; the frozen app has 2 s to end
+    turn(r, 5)
+    hold(r, 1.0)
+    wait(r, 2.1)
+    r.until(lambda: r.core.off)
+    assert r.offs == [True]
+
+
+def test_letting_go_of_power_also_forgets_it(knob_rig, tmp_path):
+    r = knob_rig(write_app(tmp_path / "a", SAYS))
+    turn(r, 5)
+    hold(r, 1.5), release(r)
+    turn(r, -5)
+    r.core._input(Input("home"))                # the simulator's Menu button sends it without a hold
+    r.core.step(0)
+    assert r.offs == [] and not r.core.off
+
+
+def test_app_started_during_a_hold_on_power_is_not_switched_off_at_3_s(knob_rig, tmp_path):
+    r = knob_rig(write_app(tmp_path / "a", SAYS))
+    turn(r, 5)
+    hold(r, 1.0)
+    start(r)                                    # the simulator does this after an edit
+    wait(r, 2.5)
+    assert r.offs == [] and r.core.front is None
+
+
+def test_click_meant_for_a_crashed_app_does_not_start_it_again(knob_rig, tmp_path):
+    r = knob_rig(write_app(tmp_path / "a", RAW + "send(type='hello', api=1, multi=True)\nsay('up')\n"
+                           "for m in messages():\n    if m.get('name') == 'move': sys.exit(1)\n"))
+    start(r)
+    r.until(lambda: r.controls.multi)
+    turn(r, 1)
+    hold(r, 0.1), release(r)
+    r.until(lambda: r.core.front is None)
+    wait(r, 0.5)
+    assert r.core.front is None and r.core.menu.notice == "Demo stopped"

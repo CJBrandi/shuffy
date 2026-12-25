@@ -111,6 +111,8 @@ class Core:
             # presses meant for an app that just went away must not start something at home
             if event.name in SYSTEM or self.front is front:
                 self._input(event)
+        if not self.controls.held(self.clock()):
+            self._power_armed = False
         self._check_app()
         if self._splash_until is not None and self.clock() >= self._splash_until:
             self._end_splash()
@@ -156,6 +158,7 @@ class Core:
         if self._powering_off:
             return
         self._splash_until = None
+        self._power_armed = False
         self._forget_app()
         self.front = app
         self._deadline = self.clock() + self.hello_s
@@ -196,7 +199,7 @@ class Core:
         self._disconnect()
         self.runner.kill()
         self.front = None
-        self.controls.multi = self._power_armed = False
+        self.controls.multi = False
         self._closing = self._greeted = False
         self._deadline = None
 

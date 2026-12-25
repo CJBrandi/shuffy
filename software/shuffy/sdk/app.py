@@ -196,12 +196,22 @@ class App:
             self._ended = True
         elif message["type"] == "input":
             name, value = message["name"], message["value"]
-            if not self.ui.input(name, value):
-                handler = self._inputs.get(name)
-                stay = handler(value) if handler else None
-                if name == "back" and stay is not True:
-                    self.quit()
+            clicks = {"double": 2, "triple": 3}.get(name, 0)
+            if clicks and not self.ui.open and name not in self._inputs:
+                for _ in range(clicks):         # nobody handles it as one, so it is that many clicks
+                    if not self._ended:
+                        self._input("select", 1)
+            else:
+                self._input(name, value)
             self._dirty = True
+
+    def _input(self, name: str, value: int):
+        if self.ui.input(name, value):
+            return
+        handler = self._inputs.get(name)
+        stay = handler(value) if handler else None
+        if name == "back" and stay is not True:
+            self.quit()
 
     def _take_results(self):
         while not self._ended:
