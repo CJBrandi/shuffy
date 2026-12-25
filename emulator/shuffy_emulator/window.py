@@ -39,6 +39,14 @@ KNOB, KNOB_R = at(80.5, 18.5), 13 * MM
 SCREEN = pygame.Rect(at(3.3, 23.5), (256, 128))
 
 
+def _icon() -> pygame.Surface:
+    icon = pygame.Surface((64, 64), pygame.SRCALPHA)
+    pygame.draw.rect(icon, CASE_C, (2, 12, 60, 40), border_radius=8)
+    pygame.draw.rect(icon, GLASS, (7, 25, 25, 16), border_radius=2)
+    pygame.draw.aacircle(icon, KNOB_C, (47, 34), 10)
+    return icon
+
+
 def _sleeper():
     """A function that sleeps until there is an event. pygame.event.wait() looks 1000 times a second instead."""
     folder = Path(pygame.__file__).parent
@@ -120,7 +128,14 @@ class Window:
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_caption("shuffy emulator")
+        if sys.platform != "darwin":        # a Mac takes the app's own
+            pygame.display.set_icon(_icon())
+        desktop = pygame.display.get_desktop_sizes()[0]
         self.surface = pygame.display.set_mode(SIZE, pygame.SCALED | pygame.RESIZABLE)
+        fit = min(1.0, desktop[0] * 0.95 / SIZE[0], desktop[1] * 0.84 / SIZE[1])       # room for title and task bar
+        window = pygame.Window.from_display_module()
+        window.size = (round(SIZE[0] * fit), round(SIZE[1] * fit))
+        window.position = pygame.WINDOWPOS_CENTERED
         self.font = pygame.font.SysFont("helveticaneue,segoeui,dejavusans,arial", 15)
         self.small = pygame.font.SysFont("menlo,consolas,dejavusansmono,couriernew", 12)
         self.pixels = pygame.Surface((128, 64), depth=8)
