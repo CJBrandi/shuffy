@@ -35,6 +35,8 @@ def music(rig, tmp_path):
             p.mpd = FakeMPD(songs, playlists or {}, port=port)
             made.append(p.mpd)
         p.start_again = again
+        if up:
+            p.sees(chosen="Shuffle all")    # a click before the list is there goes nowhere
         return p
     yield go
     for mpd in made:

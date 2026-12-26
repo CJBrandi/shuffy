@@ -237,10 +237,15 @@ def test_mpd_dies_while_playing(real):
     w.until(failed)
     with pytest.raises(ServiceError, match="Music"):
         w.do("play", what="songs")
-    changes = w.changes
+    back = threading.Event()        # the news comes a moment after the state is there: wait for the news
+
+    def changed():
+        if not failed():
+            back.set()
+    w.music.changed = changed
     w.mpd = FakeMPD(songs, {}, w.clock, port)
-    w.until(lambda: not failed())
-    assert w.changes > changes and w.state()["loaded"] is False     # it came back with an empty queue
+    assert back.wait(3), "nobody was told that the music is back"
+    assert w.state()["loaded"] is False         # it came back with an empty queue
     w.do("play", what="songs", at=3)
     assert title(w) == "Song 3" and w.state()["playing"]
 
