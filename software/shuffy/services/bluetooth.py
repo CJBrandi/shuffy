@@ -24,6 +24,7 @@ PLAYS_SOUND = "0000110b-0000-1000-8000-00805f9b34fb"
 AUDIO = 4                   # the major part of a device's Class
 STAYS_ON_S = 60.0           # the radio, after a search, if there are no known headphones
 BUSY_S = 2.0
+FORGET_S = 5.0
 
 
 def _plays(device: dict) -> bool:
@@ -271,5 +272,19 @@ class BluetoothService(Follower):
                 if path == self._using:
                     self._release()
                 self._on_until = 0.0
-                self._tell(self._radio, RADIO, "RemoveDevice", "o", path)
+                self._remove(path)
         self._change(work)
+
+    def _remove(self, path: str):
+        """BlueZ may say that it is done and still know them, when they have just connected by themselves."""
+        until = time.monotonic() + FORGET_S
+        while True:
+            try:
+                self._tell(self._radio, RADIO, "RemoveDevice", "o", path)
+            except BusError as exc:
+                if not exc.name.endswith(".DoesNotExist"):
+                    raise
+            if not self._bus.objects(BLUEZ).get(path, {}).get(DEVICE, {}).get("Paired"):
+                return
+            if time.monotonic() > until or self._closed.wait(0.1):
+                raise ServiceError("No answer")

@@ -356,6 +356,7 @@ class FakeNM:
         self.count, self.joins = 0, 0
         self.scan_refused = False
         self.silent = False                     # joining never ends
+        self.blind = False                      # it searches for the first time, and has found nothing yet
         self.warm = True                        # False: the radio was just switched on, and finds nothing yet
         for name, password in saved:
             self._save(name, password)
@@ -367,7 +368,7 @@ class FakeNM:
         return path
 
     def _points(self):
-        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on and self.warm else []
+        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on and self.warm and not self.blind else []
         return {f"{self.ROOT}/AccessPoint/{i}": point for i, point in enumerate(points)}
 
     def objects(self):
@@ -494,6 +495,7 @@ class FakeBluez:
         self.alsa = FakeBluealsa()
         self.radio, self.stick = True, False        # the built-in one, and one in the USB socket
         self.switching, self.switch_s, self.busy = threading.Lock(), 0.0, 0     # busy: so often somebody else is switching
+        self.keeps = 0          # so often it says that a device is removed, and it is not
 
     def path(self, address):
         return f"{self.RADIO}/dev_{address.replace(':', '_')}"
@@ -577,6 +579,11 @@ class FakeBluez:
 
     def do_RemoveDevice(self, path, device):
         a = self._at(device)
+        if self.keeps:
+            self.keeps -= 1
+            return      # seen with BlueZ 5.82
+        if a not in self.found | self.paired:
+            raise BusError("org.bluez.Error.DoesNotExist")
         self.lose(a)
         for kept in (self.found, self.paired, self.trusted):
             kept.discard(a)

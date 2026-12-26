@@ -129,12 +129,12 @@ class WifiService(Follower):
         before = self._bus.get(NM, self._radio, WIRELESS, "LastScan")
         try:
             self._ask(self._radio, WIRELESS, "RequestScan", "a{sv}", {})
-            until = time.monotonic() + self._scan_s
-            while time.monotonic() < until and not self._closed.wait(0.1):
-                if self._bus.get(NM, self._radio, WIRELESS, "LastScan") != before:
-                    break
-        except BusError:
-            pass        # it has just searched, or does now: then what it found is new enough
+            wait = True
+        except BusError:        # it has just searched, or does now: then what it found is new enough, if there is anything
+            wait = not self._ask(self._radio, WIRELESS, "GetAllAccessPoints")[0]
+        until = time.monotonic() + self._scan_s
+        while wait and time.monotonic() < until and not self._closed.wait(0.1):
+            wait = self._bus.get(NM, self._radio, WIRELESS, "LastScan") == before
         found: dict[str, tuple[bytes, dict]] = {}
         for path in self._ask(self._radio, WIRELESS, "GetAllAccessPoints")[0]:
             try:

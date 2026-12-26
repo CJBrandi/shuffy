@@ -12,7 +12,7 @@ Status: **built.** Tested with pretend programs, and with the real MPD, ALSA, Ne
 
 **Spec:** `docs/superpowers/specs/2026-12-25-shuffy-app-platform-design.md`, sections "Library", "Sound", "Linux"; step 3 of its order of work. `docs/superpowers/specs/2026-12-25-shuffy-controls-and-screens-design.md`, step 3 of its order of work. Calls and states: `software/shuffy/sim/pretend.py` and `docs/apps/protocol.md`.
 
-**This is the first of two parts.** The second gets its own plan: sounds of apps, shared files and `pick_file`, Bluetooth for apps, Nearby, Drop, keyboards and gamepads.
+**This is the first of two parts.** The second gets its own plan: sounds of apps, shared files and `pick_file`, Nearby, Drop. Bluetooth stays for sound devices only (owner, 2026-12-25): none for apps, no keyboards or gamepads.
 
 ## Decided here, for the owner to correct
 1. **Volume limit for Bluetooth:** the same as on the jack, 9 dB below full, as a named constant of its own. It starts at 20 % after every start of shuffy. The same headphones coming back keep their value; different ones start at 20 %, or lower if it was lower, so a loud setting for quiet headphones never reaches louder ones. Headphones have an amplifier and volume buttons of their own, so shuffy cannot promise a safe loudness there. The docs say so and do not call it protection.
