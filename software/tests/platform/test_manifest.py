@@ -37,7 +37,7 @@ def test_unknown_fields_are_ignored(tmp_path):
     ({"version": "1.0"}, "version"), ({"version": "1.0.x"}, "version"),
     ({"api": 2}, "api"), ({"api": "1"}, "api"), ({"api": True}, "api"),
     ({"run": "../main.py"}, "run"), ({"run": "/bin/sh"}, "run"), ({"run": "missing.py"}, "run"), ({"run": "."}, "run"),
-    ({"permissions": ["root"]}, "permissions"), ({"permissions": "sound"}, "permissions"),
+    ({"permissions": ["root"]}, "permissions"), ({"permissions": ["bluetooth"]}, "permissions"), ({"permissions": "sound"}, "permissions"),
     ({"requires": [1]}, "requires"),
 ])
 def test_refused(tmp_path, change, word):

@@ -10,7 +10,7 @@ shuffy uses a Raspberry Pi because of its computing power, and that power should
 
 1. A command-line-only Linux with as little as possible running in the background.
 2. A platform on which anyone can write, share and install apps and games.
-3. Easy APIs for the Pi's built-in Wi-Fi and Bluetooth, for files, and for other input.
+3. Easy APIs for the Pi's built-in Wi-Fi and for files. Bluetooth is for headphones and speakers only (owner, 2026-12-25).
 4. Two ways to set it up: flash the SD card once, or run one command on a running Pi. Either way shuffy starts at every boot.
 
 ### Goals
@@ -113,7 +113,6 @@ The sandbox guards against mistakes and nosy apps. It is not a promise against a
 | `music` | Control the music player |
 | `network` | Normal internet and local network connections |
 | `wifi` | Scan, join, leave, hotspot, signal strength |
-| `bluetooth` | Scan, connect, advertise |
 | `files` | Read the shared folder |
 | `files-write` | Read and change the shared folder |
 
@@ -164,12 +163,11 @@ Also `@app.on_select`, `@app.on("name")` for any other input, and `@app.on_close
 | `sound` | play a file, a tone, or samples made by the app |
 | `music` | play, pause, next, what is playing |
 | `wifi` | `scan()`, `join()`, `hotspot()`, `status()` |
-| `bluetooth` | `scan()`, `connect()`, read, write and subscribe, `advertise()` |
 | `app.background(fn, done)` | slow work off the drawing thread |
 
-- Wi-Fi goes through the core to NetworkManager. Bluetooth uses BlueZ through the `bleak` library, in the app's own process. For the internet, apps use ordinary Python.
+- Wi-Fi goes through the core to NetworkManager. For the internet, apps use ordinary Python.
 - Wi-Fi and Bluetooth share one radio, so heavy use of one slows the other. Joining a network or opening a hotspot drops the current connection, SSH included; the API docs must say so.
-- **Other input:** a paired Bluetooth keyboard or gamepad sends `key` events to the app in front. Pairing is in Settings. **(call)**
+- **Bluetooth is for sound only:** headphones, speakers and other sound devices, connected in Settings. No gamepads or keyboards, and no Bluetooth for apps. (Owner, 2026-12-25.)
 - The spare pins on J3 are left for a later version. **(call)**
 
 ### Sound
@@ -225,7 +223,7 @@ Updates are checked only when asked for, never in the background.
 | Apps | Catalog, install, remove |
 | Settings | Wi-Fi, Bluetooth, volume, start app, about |
 | Breakout | Sample game: `move` is the paddle |
-| Nearby | Sample radio app: Wi-Fi networks and Bluetooth devices around you |
+| Nearby | Sample radio app: Wi-Fi networks around you |
 | Drop | Sample file app: shows an address and a code; a phone on the same network uploads files |
 
 The last three are samples to learn from. **(call)**
@@ -302,5 +300,4 @@ Module layout, fonts and drawing details, exact timeouts, message field names, c
 
 Confirm at the start, because the design leans on them:
 - ALSA: volume stage plus fixed cut in front of `dmix`, and MPD using it
-- `bleak` working for a throwaway user in the `bluetooth` group
 - the list format Raspberry Pi Imager expects for a custom image with cloud-init

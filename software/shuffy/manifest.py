@@ -8,7 +8,7 @@ from pathlib import Path
 API = 1
 PERMISSION_WORDS = {      # "It may: ..."
     "sound": "play sounds", "music": "control the music", "network": "use the internet",
-    "wifi": "change the Wi-Fi", "bluetooth": "use Bluetooth", "files": "read your files",
+    "wifi": "change the Wi-Fi", "files": "read your files",
     "files-write": "change your files",
 }
 PERMISSIONS = tuple(PERMISSION_WORDS)
