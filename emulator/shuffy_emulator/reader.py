@@ -13,35 +13,70 @@ def _rows(picture: bytes) -> list[int]:
     return [int.from_bytes(picture[y * 16:y * 16 + 16], "big") for y in range(H)]
 
 
+def _middles() -> dict[bytes, list[tuple[bytes, str]]]:
+    found: dict[bytes, list[tuple[bytes, str]]] = {}
+    for cell, letter in GLYPHS.items():
+        if any(cell[1:-1]):
+            found.setdefault(cell[1:-1], []).append((cell, letter))
+    return found
+
+
+MIDDLES = _middles()
+
+
+def _letter(cell: bytes) -> tuple[str | None, bool]:
+    """The letter in a cell, and whether it is there exactly. Rows of a menu overlap by one line of pixels,
+    so the first and the last line of a cell may belong to the text above or below, or to the light bar."""
+    if not any(cell):
+        return " ", True
+    if cell in GLYPHS:
+        return GLYPHS[cell], True
+    middle = cell[1:-1]
+    if not any(middle):
+        return " ", False
+    fits = MIDDLES.get(middle)
+    if not fits:
+        return None, False
+    # g and q differ only in the last line. Where that is gone, nobody can tell, and g is the likelier one
+    return min(fits, key=lambda f: ((f[0][0] ^ cell[0]).bit_count() + ((f[0][-1] ^ cell[-1]).bit_count() if cell[-1] else 0), f[1] == "q"))[1], False
+
+
 def _lines(rows: list[int], width: int, height: int) -> list[tuple[int, int, str]]:
     """(x, y, text) of every piece of text in a picture of this size."""
-    found = []
-    taken: set[tuple[int, int]] = set()
+    possible = []       # (exact letters, letters, x, y, text)
     for y in range(-2, height - 8):
         strip = [rows[r] if 0 <= r < height else 0 for r in range(y, y + CH)]
+        for edge in (0, -1):
+            if strip[edge].bit_count() * 2 > width:         # the light bar of the row above or below, no letters
+                strip[edge] = 0
         if not any(strip):
             continue
         x = 0
         while x <= width - CW:
-            text, at, blanks = "", x, 0
+            text, at, blanks, exact = "", x, 0, 0
             while at <= width - CW:
                 shift = width - CW - at
-                cell = bytes(s >> shift + 1 & 31 for s in strip)     # the sixth column may belong to the next letter
-                letter = " " if not any(cell) else GLYPHS.get(cell)
+                letter, sure = _letter(bytes(s >> shift + 1 & 31 for s in strip))     # the sixth column may belong to the next letter
                 if letter is None or (letter == " " and (not text or blanks == 3)):
                     break
                 blanks = blanks + 1 if letter == " " else 0
+                exact += sure and letter.isalnum()
                 text += letter
                 at += CW
             words = text.rstrip()
             good = sum(c.isalnum() for c in words)
             alone = len(words) > 1 or _clear_around(rows, x, y, width, height)
-            if good and good * 2 >= len(words.replace(" ", "")) and alone and not any((x + i, y + d) in taken for i in range(6) for d in range(-7, 8)):
-                found.append((x, y, words))
-                taken.update((x + i, y) for i in range(len(words) * CW))
+            if (exact or good > 1) and good * 2 >= len(words.replace(" ", "")) and alone:
+                possible.append((exact, good, x, y, words))
                 x += len(words) * CW
             else:
                 x += 1
+    found = []
+    taken: set[tuple[int, int]] = set()
+    for _, _, x, y, words in sorted(possible, key=lambda p: (-p[0], -p[1], p[3], p[2])):       # the best reading of each place
+        if not any((x + i, y + d) in taken for i in range(len(words) * CW) for d in range(-7, 8)):
+            found.append((x, y, words))
+            taken.update((x + i, y) for i in range(len(words) * CW))
     return found
 
 

@@ -32,6 +32,25 @@ def test_highlight_and_columns():
     assert reader.read(screen((0, 10, "ghi", 1, False), (40, 10, "mno", 1, True), (90, 10, "tuv", 1, False)).tobytes()) == ["ghi  [mno]  tuv"]
 
 
+WORDS = ("Playlists", "Artists", "All songs", "Wi-Fi", "Device name", "Start app", "jumpy, happy", "Queue (gig)", "Bluetooth", "30%", "init")
+
+
+@pytest.mark.parametrize("chosen", range(5))
+def test_menu_rows_that_overlap(chosen):
+    """Rows of a menu are 10 pixels apart and letters 11 high: a tail or the light bar reaches into the next row."""
+    for start in range(len(WORDS)):
+        for step in (1, 3):
+            five = [WORDS[(start + i * step) % len(WORDS)] for i in range(5)]
+            image = Image.new("1", (128, 64))
+            draw = ImageDraw.Draw(image)
+            draw.rectangle((0, 13 + 10 * chosen, 127, 23 + 10 * chosen), fill=1)
+            for i, word in enumerate(five):
+                mask = Image.new("1", (len(word) * 6, 11))
+                ImageDraw.Draw(mask).text((0, 0), word, fill=1, font=FONT)
+                image.paste(int(i != chosen), (2, 13 + 10 * i), mask)
+            assert reader.read(image.tobytes()) == [f"[{w}]" if i == chosen else w for i, w in enumerate(five)]
+
+
 def test_large_text():
     assert reader.read(screen((4, 21, "Shuffy OS", 2, False)).tobytes()) == ["Shuffy OS"]
 
