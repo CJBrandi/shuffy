@@ -1,0 +1,6 @@
+id = "shuffy.nearby"
+name = "Nearby"
+version = "1.0.0"
+api = 1
+run = "main.py"
+permissions = ["wifi"]
