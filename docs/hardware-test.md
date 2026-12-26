@@ -20,7 +20,7 @@ Do this first, without headphones. Write down each number.
 1. Without headphones: start shuffy, play a song, pause. No message appears.
 2. Headphones on the table, volume at its lowest. Turn it up slowly. It gets louder evenly, and at 0 % there is silence.
 3. Restart shuffy while music plays, and pull out and put back the power. It never starts loud, and never plays by itself.
-4. Wear them. 30 %, the start value, is comfortable. 100 % is loud but not painful. The limit is 9 dB below full, and it is a guess: write down what fits your headphones.
+4. Wear them. 30 %, the start value, is comfortable. 100 % is loud but not painful. The limit of everything together is 9 dB below full; music alone reaches 11.5 dB below. It is a guess: write down what fits your headphones.
 5. Turn the knob fast while music plays. No crackling.
 6. Play for an hour. No gaps, and shuffy does not get hot.
 
@@ -41,7 +41,7 @@ Do this first, without headphones. Write down each number.
 16. The Pi has one antenna for Wi-Fi and Bluetooth. Search for Wi-Fi and copy a song over Wi-Fi while music plays over Bluetooth. Short gaps are possible. Write them down.
 
 ## Sounds and files of apps
-19. With a test app that has `sound`: its tone at 30 % is as loud as music at 30 %, never louder, also as the very first sound after switching on. A short tone is heard at all, and not late by more than a moment.
+19. With a test app that has `sound`: its tone at 30 % is about 10 dB quieter than music at 30 %, never louder, also as the very first sound after switching on. A short tone is heard at all, and not late by more than a moment.
 20. A tone while music plays on the jack: both are heard. Over Bluetooth the tone is not heard and the music goes on; without music it is heard.
 21. An app with `files-write` saves a song into `music/`: it shows up in Music. Over SSH the file can be read and deleted by your user.
 22. `app.pick_file(".txt")` with a file copied over SSH into `/srv/shuffy`: it is listed and opens.

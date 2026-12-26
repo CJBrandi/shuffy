@@ -148,6 +148,7 @@ class PretendVolume(Service):
         super().__init__()
         self._percent = {"wired": 30, "bluetooth": 20}
         self._output = "wired"
+        self.moved = lambda: None       # as in services/volume.py
         self.calls = {"change": Call(self._change)}
 
     def prepare(self, output: str):
@@ -159,7 +160,9 @@ class PretendVolume(Service):
         self.changed()
 
     def use(self, output: str):
+        self.moved()
         self._output = output
+        self.moved()
         self.changed()
 
     def state(self) -> dict:

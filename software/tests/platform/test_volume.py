@@ -43,10 +43,11 @@ def test_curve():
 def test_the_limits_are_what_the_design_says_and_what_alsa_is_told():
     assert LIMIT_DB == {"wired": -9.0, "bluetooth": -9.0}
     text = re.sub("#.*", "", CONF.read_text())
-    assert [float(x) for x in re.findall(r"max_dB\s+(\S+)", text)] == list(LIMIT_DB.values())
-    assert [float(x) for x in re.findall(r"min_dB\s+(\S+)", text)] == [FLOOR_DB] * 2
-    assert re.findall(r"resolution\s+(\d+)", text) == [str(STEPS + 1)] * 2
-    assert re.findall(r'name "([^"]+)"', text) == list(CONTROLS.values())
+    # the jack has two ways in, music and apps, with one control
+    assert [float(x) for x in re.findall(r"max_dB\s+(\S+)", text)] == [LIMIT_DB["wired"], LIMIT_DB["wired"], LIMIT_DB["bluetooth"]]
+    assert [float(x) for x in re.findall(r"min_dB\s+(\S+)", text)] == [FLOOR_DB] * 3
+    assert re.findall(r"resolution\s+(\d+)", text) == [str(STEPS + 1)] * 3
+    assert re.findall(r'name "([^"]+)"', text) == [CONTROLS["wired"], CONTROLS["wired"], CONTROLS["bluetooth"]]
     assert CARD in text and "shuffy_dmix" in text
 
 

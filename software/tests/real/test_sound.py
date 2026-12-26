@@ -65,15 +65,15 @@ def test_the_very_first_sound_is_not_too_loud(card):
     out, _ = recorder.communicate(timeout=15)
     player.wait(10)
     peak = max(map(abs, array("i", out)))
-    assert 0 < peak < 2**31 * 10 ** (-31 / 20)      # 30 % is -31.3 dB
+    assert 0 < peak < 2**31 * 10 ** (-33.5 / 20)    # 30 % is -31.3 dB, and music has -2.5 dB of that
 
 
-@pytest.mark.parametrize("percent, db", [(100, -9.0), (50, -23.7), (30, -31.3), (10, -43.7), (2, -58.8), (0, None)])
+@pytest.mark.parametrize("percent, db", [(100, -11.5), (50, -26.2), (30, -33.8), (10, -46.2), (2, -61.3), (0, None)])
 def test_loudness(volume, percent, db):
     volume.prepare("wired")
     do(volume, "change", steps=(percent - 30) // 2)
     assert volume.state()["percent"] == percent
-    player = subprocess.Popen(["aplay", "-q", str(MUSIC / "Ann/a.wav")])
+    player = subprocess.Popen(["aplay", "-q", "-D", "shuffy", str(MUSIC / "Ann/a.wav")])
     try:
         time.sleep(0.4)
         found = loudest(0.3)
@@ -82,14 +82,14 @@ def test_loudness(volume, percent, db):
     assert found is None if db is None else abs(found - db) < 0.3
 
 
-def test_two_programs_at_once_stay_below_full(volume):
-    """Each is at the limit, so together they are at most 6 dB more, and nothing is cut off."""
+def test_both_ways_to_the_jack_at_once_stay_below_the_limit(volume):
+    """Music and the one other sound there can be, both as loud as a file can be."""
     volume.prepare("wired")
     do(volume, "change", steps=50)
-    players = [subprocess.Popen(["aplay", "-q", str(MUSIC / "Ann/a.wav")]) for _ in range(2)]
+    players = [subprocess.Popen(["aplay", "-q", "-D", device, str(MUSIC / "Ann/a.wav")]) for device in ("shuffy", "shuffy_app")]
     try:
         time.sleep(0.5)
-        assert loudest(0.3) <= -2.9
+        assert -9.6 < loudest(0.5) <= -8.8
     finally:
         for p in players:
             p.kill(), p.wait()
@@ -103,7 +103,7 @@ def test_music(music, volume):
     do(music, "play", what="songs", id=None, at=names.index("a"))
     state = music.state()
     assert state["title"] == "a" and state["playing"] and state["duration"] == 60.0
-    assert abs(loudest(0.3) - -31.3) < 0.3          # MPD itself does nothing to the loudness
+    assert abs(loudest(0.3) - -33.8) < 0.3          # MPD itself does nothing to the loudness
     do(music, "toggle")
     assert not music.state()["playing"]
     before = music.state()["elapsed"]
@@ -211,12 +211,12 @@ def test_the_first_sound_of_an_app_is_not_too_loud(card):
     service = app_tone(VolumeService())
     try:
         time.sleep(0.5)
-        assert -35 < loudest(0.3) < -31
+        assert -46 < loudest(0.3) < -42
     finally:
         service.app_gone()
 
 
-@pytest.mark.parametrize("percent, db", [(100, -9.0), (30, -31.3), (0, None)])
+@pytest.mark.parametrize("percent, db", [(100, -21.0), (30, -43.3), (0, None)])
 def test_loudness_of_an_app(volume, percent, db):
     volume.prepare("wired")
     do(volume, "change", steps=(percent - 30) // 2)
@@ -229,15 +229,31 @@ def test_loudness_of_an_app(volume, percent, db):
     assert found is None if db is None else abs(found - db) < 0.3
 
 
-def test_an_app_sounds_while_music_plays(music, volume):
+def test_music_and_the_most_app_sounds_stay_below_the_limit(music, volume):
+    """At 100 %, all as loud as numbers can be. An app asks for more sounds than there may be, again and again."""
+    from shuffy.services.sound import SoundService
     until(lambda: do(music, "list", what="songs")["total"] == 7)
-    do(music, "play", what="songs", at=0)
     volume.prepare("wired")
     do(volume, "change", steps=50)
-    service = app_tone(volume)
+    do(music, "play", what="songs", at=0)
+    service = SoundService(volume)
+    square = array("h", [32767 if i % 48 < 24 else -32767 for i in range(RATE)]).tobytes()
+
+    def write(fd):
+        try:
+            with open(fd, "wb", buffering=0) as pipe:
+                for _ in range(8):
+                    pipe.write(square)
+        except OSError:
+            pass
+    found = []
     try:
-        time.sleep(0.6)
-        assert -9.3 < loudest(0.3) <= -2.9      # both are heard
+        for _ in range(6):
+            threading.Thread(target=write, args=(service.calls["open"].run({"rate": RATE, "channels": 1}).fd,), daemon=True).start()
+            found.append(loudest(0.15))
+        found.append(loudest(1.0))
+        assert max(found) <= -8.8, found
+        assert found[-1] > -10.5, found        # both are heard
         assert music.state()["playing"]
     finally:
         service.app_gone()

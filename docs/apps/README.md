@@ -228,7 +228,7 @@ With the permission `sound`. Nothing here waits, the sound starts a moment later
 | `app.sound.samples(data, rate=44100, channels=1)` | Numbers you made yourself: signed 16-bit, low byte first, 8000 to 48000 a second |
 | `app.sound.stop()` | Silence your sounds |
 
-Sounds are never louder than the volume the user set, which has a fixed limit. On the headphone jack they mix with the music, at most four of one app at once: one more ends the oldest. Bluetooth headphones take one program at a time: while music plays there, your sounds are not heard. Your sounds stop when your app ends.
+Sounds are never louder than the volume the user set, which has a fixed limit. One sound at a time: a new one ends the one before, and starts a quarter of a second later then. On the headphone jack it mixes with the music, 12 dB below the limit, so that both together stay under it. Bluetooth headphones take one program at a time: while music plays there, your sounds are not heard. Your sounds stop when your app ends.
 
 ## Shared files
 
