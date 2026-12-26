@@ -12,7 +12,7 @@ EXAMPLES = [(f"{file.name} {i}", code) for file in sorted(DOCS.glob("*.md"))
 
 
 def test_examples_were_found():
-    assert len(EXAMPLES) == 7
+    assert len(EXAMPLES) == 8
 
 
 def test_every_command_is_in_the_guide(capsys):
