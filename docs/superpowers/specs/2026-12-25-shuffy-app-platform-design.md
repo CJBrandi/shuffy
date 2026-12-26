@@ -173,6 +173,8 @@ Also `@app.on_select`, `@app.on("name")` for any other input, and `@app.on_close
 ### Sound
 MPD now sets the volume by itself, so sound from other apps would bypass the limit that protects your ears. The volume moves into ALSA, for everything together: one adjustable volume, then a fixed 9 dB cut, then the mixer. 100 % stays as loud as today, 30 % stays the starting volume. `move` changes it in Music; everywhere else it is in Settings. The limit covers every normal app, but an app with the `sound` permission that deliberately goes around ALSA's default output could exceed it.
 
+**As built (2026-12-26):** apps never touch the sound card. The core plays their sounds, one at a time, so going around the limit is not possible. The mixer adds what comes in, so the limit is shared: music gets three quarters of it, an app one quarter, and both together never exceed 9 dB below full. Music is therefore 2.5 dB quieter than before.
+
 ## Apps as packages
 
 An app is a folder:

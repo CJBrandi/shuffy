@@ -12,7 +12,7 @@ You need a card with 8 GB or more, and [Raspberry Pi Imager](https://www.raspber
 3. Set the name, Wi-Fi, your user and SSH when Imager asks. **Leave the interfaces (SPI, I2C, serial) as they are**: they make the Pi restart once, and a restart switches a shuffy off. Shuffy sets what it needs itself.
 4. Write the card, put it in, and hold the knob until the screen lights up. The first start takes longer, because the system fills the card.
 
-Any other program that writes `.img.xz` files works too. Then there is no user and no SSH: set Wi-Fi in **Settings**, which asks for your country first. Without SSH there is no way to copy music to it yet.
+Any other program that writes `.img.xz` files works too. Then there is no user and no SSH: set Wi-Fi in **Settings**, which asks for your country first. Music then comes from a phone, with **Drop** (below).
 
 ## One command
 For a Pi that runs Raspberry Pi OS Lite, 64-bit, Trixie already, with internet and 1 GB of free space:
@@ -26,13 +26,17 @@ It takes some minutes, and says when it is done. Then `sudo poweroff`, and hold 
 The script checks that the download arrived whole. That is no protection from somebody who has taken over the GitHub account.
 
 ## Music
-Copy it over SSH to the folder `Music` of your user, which is the same as `/srv/music`:
+**From a phone or computer on the same Wi-Fi:** open **Drop** on the shuffy, open the address it shows in a browser, enter the code and choose your songs. [What Drop does and how safe it is](apps/drop.md).
+
+**Over SSH:** copy it to the folder `Music` of your user, which is the same as `/srv/music`:
 
 ```
 scp -r "My Album" you@shuffy.local:Music/
 ```
 
 It is `shuffy.local` unless you gave it another name. The Music app finds new songs by itself.
+
+Apps that may save files can do so in `Music` itself, but may be refused in a folder you copied there yourself.
 
 ## Updating
 | | |
