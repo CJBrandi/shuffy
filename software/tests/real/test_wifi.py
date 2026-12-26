@@ -182,10 +182,11 @@ def test_hidden_network(wifi, name, password):
 
 @HIDDEN
 def test_hidden_network_is_found_again(wifi, name, password):
+    """As at the next start of the device."""
     do(wifi, "join", id=name, password=password, hidden=True)
-    do(wifi, "power", on=False), do(wifi, "power", on=True)
+    run("systemctl", "stop", "NetworkManager"), run("systemctl", "restart", "wpa_supplicant"), run("systemctl", "start", "NetworkManager")
     begin = time.monotonic()
-    until(lambda: wifi.state()["name"] == name, 60)
+    until(lambda: (alive(wifi) or {}).get("name") == name, 50)
     print(f"back after {time.monotonic() - begin:.0f} s")
 
 
@@ -234,7 +235,7 @@ def test_off_and_on(wifi, around):
     scan(wifi)
     do(wifi, "join", id="Home", password=PASSWORD)
     do(wifi, "power", on=False)
-    until(lambda: wifi.state() == {"on": False, "name": None, "address": None})
+    until(lambda: wifi.state() == {"on": False, "name": None, "address": None, "country": ""})
     fails(wifi, "Wi-Fi is off", "scan")
     around.stop()           # "off" is for every radio of a computer, so also for the one of the access point
     do(wifi, "power", on=True)
