@@ -98,7 +98,7 @@ def test_real_and_pretend_have_the_same_calls_and_states(tmp_path, linux):
     settings = Settings(tmp_path)
     real = {s.name: s for s in real_services(settings, lambda: APPS, linux)}
     pretend = {s.name: s for s in pretend_services(settings, lambda: APPS, wait=lambda s: None)}
-    assert real.keys() == pretend.keys() == {"music", "volume", "wifi", "bluetooth", "system"}
+    assert real.keys() == pretend.keys() == {"music", "volume", "sound", "wifi", "bluetooth", "system"}
     for name, service in pretend.items():
         assert real[name].permission == service.permission
         assert {n: (c.own, c.quick) for n, c in real[name].calls.items()} == {n: (c.own, c.quick) for n, c in service.calls.items()}, name
