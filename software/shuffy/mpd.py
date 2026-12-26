@@ -172,15 +172,22 @@ class MPDClient:
                 first += exc.at + 1
         return missing
 
-    def output(self, name: str, again: bool = False):
-        """Only this one. Does nothing if MPD has no output of that name. `again`: close it first."""
-        found, number = {}, ""
+    def outputs(self) -> dict[str, tuple[str, bool]]:
+        """Name -> number, and whether the sound goes there."""
+        out, number, name = {}, "", ""
         for line in self.command("outputs"):
             key, _, value = line.partition(": ")
             if key == "outputid":
                 number = value
             elif key == "outputname":
-                found[value] = number
+                name = value
+            elif key == "outputenabled":
+                out[name] = number, value == "1"
+        return out
+
+    def output(self, name: str, again: bool = False):
+        """Only this one. Does nothing if MPD has no output of that name. `again`: close it first."""
+        found = {n: number for n, (number, _) in self.outputs().items()}
         if name in found:
             if again:
                 self.command(f"disableoutput {found[name]}")

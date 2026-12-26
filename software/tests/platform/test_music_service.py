@@ -273,23 +273,89 @@ def test_a_song_that_mpd_plays_already(real):
     assert title(w) == "Song 3" and w.state()["playing"]
 
 
-def test_mpd_plays_already_and_the_dial_works(real):
-    """shuffy crashed and was started again. The volume is what the screen says, and it can be turned down."""
-    w = real()
-    w.mpd.queue = ["3.mp3", "4.mp3"]
+def test_music_from_before_a_crash_pauses_at_once(real):
+    """shuffy crashed in the middle of a song and was started again. MPD plays on, loud or in the wrong place,
+    and until somebody opens Music the knob would do nothing."""
+    started = []
+    w = real(start=lambda: started.append(1))
+    w.mpd.queue, w.mpd.outputs = ["3.mp3", "4.mp3"], {"wired": False, "bluetooth": True}
     w.mpd._go(0)
-    w.card.controls[CONTROLS["wired"]] = level(90, "wired")
-    assert w.state()["playing"]
-    assert w.card.controls == {CONTROLS["wired"]: level(30, "wired")}
-    w.volume.calls["change"].run({"steps": -5})
-    assert w.card.controls == {CONTROLS["wired"]: level(20, "wired")}
+    w.music.begin()
+    w.until(lambda: w.mpd.state == "pause")
+    assert not started and w.mpd.outputs == {"wired": False, "bluetooth": True}
+    assert title(w) == "Song 3" and not w.state()["playing"]
+    w.do("toggle")
+    assert w.state()["playing"] and w.card.controls == {CONTROLS["wired"]: level(30, "wired")} and w.mpd.outputs["wired"]
 
 
-def test_mpd_plays_already_but_the_volume_cannot_be_set(real):
+def test_music_from_before_a_crash_never_moves_to_the_jack(real):
+    """Also if Music asks before the service has begun."""
     w = real()
-    w.mpd.queue, w.card.broken = ["3.mp3"], "amixer"
+    w.mpd.queue, w.mpd.outputs = ["3.mp3"], {"wired": False, "bluetooth": True}
     w.mpd._go(0)
     assert not w.state()["playing"] and w.mpd.state == "pause"
+
+
+def test_begin_does_not_stop_what_was_started_meanwhile(real):
+    w = real()
+    w.do("play", what="songs")
+    w.music.begin()
+    time.sleep(0.05)
+    assert w.state()["playing"]
+
+
+def lose_the_connection(w):
+    """And MPD plays on."""
+    old = w.music._news
+    old.close()
+    w.until(lambda: w.music._news not in (None, old) and w.music._seen)
+
+
+def test_the_connection_breaks_and_the_music_goes_on(real):
+    w = real()
+    w.do("play", what="songs")
+    w.card.controls[CONTROLS["wired"]] = level(90, "wired")
+    w.volume._ready.clear()
+    lose_the_connection(w)
+    assert w.state()["playing"] and w.card.controls == {CONTROLS["wired"]: level(30, "wired")}
+
+
+def test_the_connection_breaks_and_the_volume_cannot_be_set(real):
+    w = real()
+    w.do("play", what="songs")
+    w.volume._ready.clear()
+    w.card.broken = "amixer"
+    lose_the_connection(w)
+    assert not w.state()["playing"] and w.mpd.state == "pause"
+
+
+def test_the_connection_breaks_while_the_headphones_go_away(real):
+    w = real()
+    w.do("play", what="songs")
+    w.mpd.outputs = {"wired": False, "bluetooth": True}
+    lose_the_connection(w)
+    assert not w.state()["playing"] and w.mpd.state == "pause"
+
+
+def test_the_connection_is_closed_between_two_looks(real):
+    """By a call that had trouble. The thread that listens must live on."""
+    w = real()
+    closed = []
+
+    def changed():
+        if not closed:
+            closed.append(1)
+            w.music._leave()
+    w.music.changed = changed
+
+    def works():
+        try:
+            return w.do("list", what="songs")["total"] == 8
+        except ServiceError:
+            return False
+    w.until(lambda: works() and closed)
+    assert w.music._thread.is_alive()
+    w.until(works)
 
 
 def test_song_removed_while_the_list_is_open(real):

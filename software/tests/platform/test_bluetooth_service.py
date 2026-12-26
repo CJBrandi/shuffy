@@ -6,8 +6,10 @@ import time
 import pytest
 from fakes import SOUND, Buds, Card, FakeBluez, FakeLinux, FakeMPD
 
+from shuffy.bus import BusError
 from shuffy.core.services import ServiceError
 from shuffy.mpd import MPDClient
+from shuffy.services import follow
 from shuffy.services.bluetooth import BluetoothService
 from shuffy.services.library import Song
 from shuffy.services.music import MusicService
@@ -243,6 +245,59 @@ def test_volume_cannot_be_set_in_the_headphones(real):
     w.card.broken = "shuffy_bluetooth"
     w.fails("No sound: the volume cannot be set", "connect", id=w.id("Pocket Buds"))
     assert w.state() == {"name": None} and not w.bluez.connected and w.volume.state()["output"] == "wired"
+
+
+@pytest.mark.parametrize("broken", ["aplay", "amixer"])
+def test_other_headphones_never_get_the_loud_setting_of_the_first(real, broken):
+    w = real()
+    w.play()
+    w.do("connect", id=w.id("Pocket Buds"))
+    w.volume.calls["change"].run({"steps": 30})
+    assert w.volume.state()["percent"] == 80
+    w.card.broken = broken
+    w.fails("No sound: the volume cannot be set", "connect", id=BIG)
+    assert BIG not in w.bluez.connected and w.mpd.state == "pause" and w.volume.state()["percent"] == 20
+    if broken == "aplay":
+        assert w.card.controls[CONTROLS["bluetooth"]] == level(20, "bluetooth")
+    w.card.broken = ""
+    w.do("connect", id=BIG)
+    w.play()
+    assert w.volume.state() == {"percent": 20, "output": "bluetooth"} and w.card.controls[CONTROLS["bluetooth"]] == level(20, "bluetooth")
+
+
+def does_not_answer_for_a_moment(w):
+    """And then it is fine again, but says nothing."""
+    w.state()
+    objects, w.linux.objects = w.linux.objects, None
+
+    def gone(service):
+        raise BusError("timeout")
+    w.linux.objects = gone
+    w.bluetooth.look_again()
+    with pytest.raises(ServiceError):
+        w.state()
+    w.linux.objects = objects
+
+
+def test_a_look_that_failed_is_repeated_when_somebody_asks(real):
+    w = real()
+    does_not_answer_for_a_moment(w)
+
+    def works():
+        try:
+            return w.do("known") == []
+        except ServiceError:
+            return False
+    w.until(works)
+
+
+def test_a_look_that_failed_is_repeated_by_itself(real, monkeypatch):
+    monkeypatch.setattr(follow, "AGAIN_S", 0.05, raising=False)
+    w = real()
+    does_not_answer_for_a_moment(w)
+    before = w.changes
+    w.until(lambda: w.changes > before)     # somebody only watches
+    assert w.state() == {"name": None}
 
 
 def test_only_things_that_play_sound_are_listed(real):

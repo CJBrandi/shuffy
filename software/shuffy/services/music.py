@@ -53,6 +53,7 @@ class MusicService(Service):
         self._thread: threading.Thread | None = None
         self._looked = threading.Event()        # it is known whether MPD is there
         self._closed = threading.Event()
+        self._met = False                       # MPD, at least once since shuffy started
         self._mpd: MPDClient | None = None
         self._news: MPDClient | None = None
         self._library = Library([], {})
@@ -63,6 +64,21 @@ class MusicService(Service):
                       "toggle": Call(self._toggle), "next": Call(self._next), "previous": Call(self._previous)}
 
     # -- the connection -----------------------------------------------------------------------
+    def begin(self):
+        """If shuffy crashed in the middle of a song, MPD plays on, and nobody can turn it down. So: silence."""
+        threading.Thread(target=self._hush, daemon=True).start()
+
+    def _hush(self):
+        with self._begin:
+            if self._thread is None and not self._closed.is_set():
+                try:
+                    mpd = self._connect(timeout=1.0)
+                    if mpd.status().get("state") == "play":
+                        mpd.command("pause 1")
+                    mpd.close()
+                except TROUBLE:
+                    pass        # it does not run, as it should be
+
     def _ready(self):
         with self._begin:
             if self._thread is None and not self._closed.is_set():
@@ -76,13 +92,13 @@ class MusicService(Service):
         while not self._closed.is_set():
             try:
                 self._start()
-                self._news = self._connect()        # before the first look, so that no change is missed
+                news = self._news = self._connect()     # before the first look, so that no change is missed
                 self._arrive(self._connect())
                 self._looked.set()
                 self.changed()
                 delay, told = self._again_s, False
                 while not self._closed.is_set():
-                    what = self._news.wait_for_change("player", "playlist", "output", "database", "stored_playlist")
+                    what = news.wait_for_change("player", "playlist", "output", "database", "stored_playlist")
                     with self._lock:
                         if self._mpd is None:
                             raise MPDError("the other connection is gone")
@@ -90,7 +106,7 @@ class MusicService(Service):
                             self._read_library()
                         self._look()
                     self.changed()
-            except TROUBLE as exc:
+            except Exception as exc:        # this thread must never end: without it there is no music any more
                 self._leave()
                 if self._closed.is_set():
                     return
@@ -106,12 +122,16 @@ class MusicService(Service):
         with self._lock:
             self._mpd = mpd
             self._song = None
-            if mpd.status().get("state") == "play":     # from before shuffy was started again
+            output = self._volume.state()["output"]
+            if mpd.status().get("state") == "play":     # the connection was gone, or shuffy was started again
                 try:
+                    if not self._met or {n for n, (_, on) in mpd.outputs().items() if on} - {output}:
+                        raise ServiceError("it plays in the wrong place, or from before a crash")
                     self._prepare()
                 except ServiceError:
-                    mpd.command("pause 1")      # nobody knows how loud it is
-            mpd.output(self._volume.state()["output"])      # MPD remembers the last one, which may be gone
+                    mpd.command("pause 1")      # nobody knows how loud it is, or who hears it
+            mpd.output(output)      # MPD remembers the last one, which may be gone
+            self._met = True
             self._read_library()
             self._look()
             mpd.command("update")       # songs that were copied while MPD was not running

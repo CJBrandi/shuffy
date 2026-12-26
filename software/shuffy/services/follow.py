@@ -9,6 +9,7 @@ from ..core.services import Service, ServiceError
 log = logging.getLogger("shuffy")
 
 FIRST_LOOK_S = 10.0
+AGAIN_S = 10.0          # after a look that failed: the program may be fine again without telling
 
 
 class Follower(Service):
@@ -49,7 +50,7 @@ class Follower(Service):
 
     def _follow(self):
         while True:
-            self._news.wait()
+            self._news.wait(None if self._seen is not None or not self._looked.is_set() else AGAIN_S)
             if self._closed.is_set():
                 return
             self._news.clear()
@@ -74,6 +75,7 @@ class Follower(Service):
     def ready(self) -> dict:
         self.begin()
         if not self._looked.wait(FIRST_LOOK_S) or self._seen is None:
+            self._news.set()        # look again, for the next time
             raise ServiceError(self.not_there)
         return self._seen
 

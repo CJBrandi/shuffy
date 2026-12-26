@@ -217,14 +217,25 @@ def test_they_connect_by_themselves(world):
     assert world.volume.state()["output"] == "bluetooth" and world.headset.hears() is not None
 
 
-def test_shuffy_is_started_again_with_headphones_connected(world):
-    address = world.connect()
+@pytest.mark.parametrize("playing", [False, True])
+def test_shuffy_is_started_again_with_headphones_connected(world, playing):
+    world.connect()
+    if playing:
+        world.play()
+        world.volume.calls["change"].run({"steps": 40})
+    world.bluetooth.close(), world.music._closed.set()          # it crashed. The next one starts
     again = World(world.headset)
     try:
-        assert again.name() == "Pocket Buds" and again.volume.state() == {"percent": 20, "output": "bluetooth"}
+        again.music.begin(), again.bluetooth.begin()
+        until(lambda: again.name() == "Pocket Buds")
+        assert again.volume.state() == {"percent": 20, "output": "bluetooth"}
+        time.sleep(1)
+        assert again.headset.hears() is None and loudest(0.3) is None
+        again.play()
+        time.sleep(1.5)
+        assert abs(again.headset.hears() - -36.5) < 1.5 and loudest(0.3) is None
     finally:
         again.close()
-    assert address
 
 
 def test_not_there(world):

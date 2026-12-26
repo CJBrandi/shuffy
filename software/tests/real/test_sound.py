@@ -161,7 +161,12 @@ def test_shuffy_is_started_again_while_music_plays(music):
     do(music, "play", what="songs", at=0)
     again = MusicService(VolumeService())
     try:
-        assert again.state()["playing"] and again.state()["title"] == music.state()["title"]
+        again.begin()
+        until(lambda: not music.state()["playing"])
+        time.sleep(0.5)
+        assert loudest(0.3) is None and again.state()["title"] == music.state()["title"]
+        do(again, "toggle")
+        assert again.state()["playing"] and loudest(0.3) is not None
     finally:
         again.close()
     until(lambda: not music.state()["playing"])         # close() pauses
