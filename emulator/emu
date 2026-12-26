@@ -2,6 +2,12 @@
 # The emulator from this repository. The first time it gets itself what it needs, into ~/.shuffy-emulator/venv.
 here=$(cd "$(dirname "$0")" && pwd)
 venv=$HOME/.shuffy-emulator/venv
+case ${1-} in help|-h|--help)       # needs nothing but Python, and must not install anything
+    for python in python3 python3.14 python3.13 python3.12 python3.11; do
+        "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null &&
+            PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$here" exec "$python" -P -m shuffy_emulator help
+    done ;;
+esac
 if ! cmp -s "$here/requirements.txt" "$venv/ready"; then      # new, or it needs other packages now
     for python in python3 python3.14 python3.13 python3.12 python3.11 none; do
         "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && break

@@ -13,7 +13,7 @@ uv run --no-project --python 3.13 emulator/build_app.py
 
 The app is then in `emulator/dist/`, for the kind of computer you built it on: `shuffy emulator.app` on a Mac, a folder with `shuffy emulator.exe` on Windows. It is not signed by a known developer, so a downloaded copy has to be allowed once in the system's settings.
 
-**From the repository:** `emulator/emu` (Windows: `emulator\emu`). Needs Python 3.11 or newer. The first start fetches about 30 MB into `~/.shuffy-emulator`.
+**From the repository:** `emulator/emu` (Windows: `emulator\emu`). Needs Python 3.11 or newer. The first start fetches about 30 MB of Python packages into `~/.shuffy-emulator`, and a start after `emulator/requirements.txt` has changed fetches what is new. `emu help` fetches nothing.
 
 ## Window
 - **Scroll with the mouse over the dial** to turn it. **Click** to click, keep the button down to hold. Space presses it too.
