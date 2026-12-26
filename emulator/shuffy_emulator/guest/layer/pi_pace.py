@@ -108,10 +108,10 @@ def measure(seconds: float = 0.1) -> float:
     work(1000)
     while time.perf_counter() < until or (not best and time.perf_counter() < until + 2):
         start = used()
-        work(1000)
+        work(4000)              # some milliseconds: a clock that lags a little must not make the best try too good
         spent = used() - start
         best = min(best or spent, spent) or best
-    return best * PI / 1000
+    return best * PI / 4000
 
 
 class Pace:
