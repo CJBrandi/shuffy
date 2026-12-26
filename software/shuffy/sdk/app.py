@@ -5,6 +5,7 @@ after them, and only when the last picture has reached the screen, so an app can
 be more than one picture ahead.
 """
 
+import array
 import collections
 import contextlib
 import functools
@@ -24,6 +25,7 @@ from ..manifest import API
 from .data import Data
 from .screen import Screen
 from .services import Music, Volume, Wifi
+from .sound import Sound
 from .ui import MOVE_S, Ui
 
 NOT_STARTED = "Start this app with: shuffy sim <folder>"
@@ -56,6 +58,8 @@ class App:
         self.music = Music(self.request)
         self.volume = Volume(self.request)
         self.wifi = Wifi(self.request)
+        self.sound = Sound(self.request, self.ui.message)
+        self._files_came: collections.deque[int] = collections.deque()     # open files, for the replies that say so
 
         self._number = 0
         self._asked: dict[int, tuple] = {}              # number -> (done, failed)
@@ -258,11 +262,16 @@ class App:
         messages: list[dict] = []
         while not (wait and messages):
             try:
-                data = self._socket.recv(65536, 0 if wait else socket.MSG_DONTWAIT)
+                data, extra, _, _ = self._socket.recvmsg(65536, socket.CMSG_SPACE(8 * 4), 0 if wait else socket.MSG_DONTWAIT)
             except BlockingIOError:
                 break
             except OSError as exc:
                 raise _Gone from exc
+            for level, kind, content in extra:
+                if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+                    for fd in array.array("i", content[:len(content) // 4 * 4]):
+                        os.set_inheritable(fd, False)
+                        self._files_came.append(fd)
             if not data:
                 raise _Gone
             messages += self._decoder.feed(data)
@@ -282,8 +291,15 @@ class App:
         elif message["type"] == "reply":
             done, failed = self._asked.pop(message["id"])
             if message["ok"]:
+                result = message["result"]
+                if message.get("file"):
+                    fd = self._files_came.popleft()
+                    if done:
+                        result = {**result, "fd": fd}
+                    else:
+                        os.close(fd)
                 if done:
-                    done(message["result"])
+                    done(result)
             else:
                 failed(message["error"])
             self._dirty = True

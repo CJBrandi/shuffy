@@ -5,6 +5,7 @@ app does may stop it: an app is only ever talked to through a socket that never 
 an app that breaks a rule is stopped.
 """
 
+import array
 import logging
 import os
 import queue
@@ -21,7 +22,7 @@ from ..sdk.screen import Screen
 from .controls import HOME_S, SYSTEM, Controls, Input
 from .menu import Menu, countdown, menu_order, message, splash
 from .protocol import Decoder, ProtocolError, encode_json
-from .services import WRONG, Answer, Service, ServiceError, Services
+from .services import WRONG, Answer, Handle, Service, ServiceError, Services
 
 log = logging.getLogger("shuffy")
 
@@ -72,6 +73,7 @@ class Core:
         self._connected = False                 # this app has had its connection; there is no second one
         self._decoder = Decoder()
         self._out = bytearray()
+        self._files: list[list[int]] = []       # [place in _out, open file]: goes with the message that starts there
         self._move = 0                          # steps not sent yet, added up
         self._open = 0                          # requests not answered yet
         self._watching: dict[str, str | None] = {}  # services whose changes the app wants to hear, and the error it knows of
@@ -394,8 +396,12 @@ class Core:
             self._connection.close()
             self._connection = None
         self._out.clear()
+        for _, fd in self._files:
+            os.close(fd)
+        self._files = []
         self._move = self._open = 0
         self._watching, self._watches = {}, set()
+        self._services.app_gone()
 
     def _read(self):
         try:
@@ -479,15 +485,29 @@ class Core:
                 self._pass_news(answer)
                 continue
             connection, number = answer.asked
+            fd, value = None, answer.value
+            if isinstance(value, Handle):
+                value, fd = value.value, value.fd
             if connection is not self._connection:
+                if fd is not None:
+                    os.close(fd)
                 continue        # that app is gone
             self._open -= 1
             if number in self._watches:
                 self._watches.discard(number)
                 self._watching[answer.service] = None if answer.ok else str(answer.value)
             head = {"type": "reply", "id": number, "ok": answer.ok}
-            self._send_result({**head, "result" if answer.ok else "error": answer.value},
+            if fd is not None:
+                self._send_file({**head, "result": value, "file": True}, fd)
+                continue
+            self._send_result({**head, "result" if answer.ok else "error": value},
                               {**head, "ok": False, "error": WRONG})
+
+    def _send_file(self, message: dict, fd: int):
+        """A reply with an open file beside it."""
+        self._pack_move()
+        self._files.append([len(self._out), fd])
+        self._send(message)
 
     def _pass_news(self, answer: Answer):
         """A new state of a service, or once that there is none any more."""
@@ -532,14 +552,31 @@ class Core:
             while self._out or self._move:
                 if not self._out:
                     self._pack_move()
-                del self._out[:self._connection.send(self._out)]
+                self._send_part()
         except BlockingIOError:
             pass
         except OSError:
             self._out.clear()       # the app is gone; reading notices that
+            for _, fd in self._files:
+                os.close(fd)
+            self._files = []
             self._move = 0
         events = selectors.EVENT_READ | (selectors.EVENT_WRITE if self._out else 0)
         self._selector.modify(self._connection, events)
+
+    def _send_part(self):
+        """A file goes with the first byte of its message."""
+        if self._files and self._files[0][0] == 0:
+            fd = self._files[0][1]
+            end = self._files[1][0] if len(self._files) > 1 else len(self._out)
+            sent = self._connection.sendmsg([self._out[:end]], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [fd]))])
+            self._files.pop(0)
+            os.close(fd)
+        else:
+            sent = self._connection.send(self._out[:self._files[0][0]] if self._files else self._out)
+        del self._out[:sent]
+        for entry in self._files:
+            entry[0] -= sent
 
     # -- screen ------------------------------------------------------------------
     def _draw(self, frame: bytes):

@@ -26,6 +26,12 @@ class Call(NamedTuple):
     quick: bool = False                 # answers from memory, so it need not wait behind a long search
 
 
+class Handle(NamedTuple):
+    """A result with an open file for the app: value goes into the reply, fd goes beside it and is then closed."""
+    value: dict
+    fd: int
+
+
 class Service:
     name = ""
     permission: str | None = None       # what an app must have been given to use it
@@ -39,6 +45,9 @@ class Service:
         ServiceError if there is nothing to know, because a part of Linux is missing. Call changed()
         when it dies and when it works again: apps that watch are told both."""
         return {}
+
+    def app_gone(self):
+        """The app has ended or was left. Called on the core's thread: must not wait."""
 
     def close(self):
         """shuffy goes off. There are 2 seconds."""
@@ -117,6 +126,13 @@ class Services:
                 out.append(self._answers.get_nowait())
             except queue.Empty:
                 return out
+
+    def app_gone(self):
+        for service in self._services.values():
+            try:
+                service.app_gone()
+            except Exception as exc:
+                log.warning("%s: %s", service.name, type(exc).__name__)
 
     def close(self, seconds: float):
         """Tell every service, and wait at most this long. A service that hangs is left behind."""
