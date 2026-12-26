@@ -259,6 +259,24 @@ def test_a_search_that_is_refused_shows_what_is_known(real):
     assert len(w.do("scan")) == 4
 
 
+def test_a_search_that_is_refused_before_anything_was_found(real):
+    """Because one is going on already: wait for that one, and do not say that there is nothing."""
+    w = real()
+    w.nm.scan_refused = w.nm.blind = True
+
+    def ends():
+        w.nm.blind = False
+        w.nm.scans += 1
+    threading.Timer(0.12, ends).start()
+    assert len(w.do("scan")) == 4
+
+
+def test_a_search_that_is_refused_where_there_is_nothing(real):
+    w = real()
+    w.nm.networks, w.nm.scan_refused = {}, True
+    assert w.do("scan") == []
+
+
 def test_the_connection_is_lost(real):
     w = real(saved=[(b"Home", PASSWORD)])
     w.do("join", id="Home")

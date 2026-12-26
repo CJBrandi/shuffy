@@ -356,6 +356,7 @@ class FakeNM:
         self.count, self.joins = 0, 0
         self.scan_refused = False
         self.silent = False                     # joining never ends
+        self.blind = False                      # it searches for the first time, and has found nothing yet
         self.warm = True                        # False: the radio was just switched on, and finds nothing yet
         for name, password in saved:
             self._save(name, password)
@@ -367,7 +368,7 @@ class FakeNM:
         return path
 
     def _points(self):
-        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on and self.warm else []
+        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on and self.warm and not self.blind else []
         return {f"{self.ROOT}/AccessPoint/{i}": point for i, point in enumerate(points)}
 
     def objects(self):
