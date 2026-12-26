@@ -10,6 +10,7 @@ Do this first, without headphones. Write down each number.
 - **The one command** on a card with Raspberry Pi OS Lite. Then `sudo poweroff`, and start it with the knob.
 - After 5 minutes in the menu, over SSH: `systemd-cgtop -b -n 2 -d 60`. `shuffy.service` should use less than 1 % of one core and less than 60 MB.
 - The limit for the memory of apps: `cat /sys/fs/cgroup/cgroup.controllers` has the word `memory`.
+- An app with the permission `network` that opens a connection to `127.0.0.1`, port 6600: it is refused.
 - An app that crashes, and one that never answers: shuffy says so and goes back to the menu.
 - Switch off with the knob. Hold it, let go: the power is really off, not only the screen.
 - Pull the power while an app is being installed. After the next start the menu is there, and the app is there whole or not at all.
