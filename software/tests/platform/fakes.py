@@ -495,6 +495,7 @@ class FakeBluez:
         self.alsa = FakeBluealsa()
         self.radio, self.stick = True, False        # the built-in one, and one in the USB socket
         self.switching, self.switch_s, self.busy = threading.Lock(), 0.0, 0     # busy: so often somebody else is switching
+        self.keeps = 0          # so often it says that a device is removed, and it is not
 
     def path(self, address):
         return f"{self.RADIO}/dev_{address.replace(':', '_')}"
@@ -578,6 +579,11 @@ class FakeBluez:
 
     def do_RemoveDevice(self, path, device):
         a = self._at(device)
+        if self.keeps:
+            self.keeps -= 1
+            return      # seen with BlueZ 5.82
+        if a not in self.found | self.paired:
+            raise BusError("org.bluez.Error.DoesNotExist")
         self.lose(a)
         for kept in (self.found, self.paired, self.trusted):
             kept.discard(a)

@@ -9,7 +9,7 @@ from fakes import SOUND, Buds, Card, FakeBluez, FakeLinux, FakeMPD
 from shuffy.bus import BusError
 from shuffy.core.services import ServiceError
 from shuffy.mpd import MPDClient
-from shuffy.services import follow
+from shuffy.services import bluetooth, follow
 from shuffy.services.bluetooth import BluetoothService
 from shuffy.services.library import Song
 from shuffy.services.music import MusicService
@@ -316,6 +316,22 @@ def test_the_radio_inside_is_used_and_not_another_one(real):
     w = real()
     w.bluez.stick = True
     assert len(w.do("search")) == 3 and w.bluez.on
+
+
+def test_forgotten_only_when_bluez_has_really_forgotten(real):
+    """It may say so and still know them, when they have just connected by themselves. Seen with BlueZ 5.82."""
+    w = real(paired=[POCKET])
+    w.bluez.keeps = 2
+    w.do("forget", id=POCKET)
+    assert w.do("known") == [] and w.bluez.keeps == 0
+
+
+def test_bluez_never_forgets(real, monkeypatch):
+    monkeypatch.setattr(bluetooth, "FORGET_S", 0.1)
+    w = real(paired=[POCKET])
+    w.bluez.keeps = 10**6
+    w.fails("No answer", "forget", id=POCKET)
+    assert [d["name"] for d in w.do("known")] == ["Pocket Buds"]
 
 
 def test_radio_is_off_until_it_is_needed(real):

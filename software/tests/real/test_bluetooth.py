@@ -25,7 +25,7 @@ BLUEZ, HEADSET = "org.bluez", "/org/bluez/hci1"
 
 class Headset:
     def __init__(self):
-        self.bus, self.sound = Bus(), None
+        self.bus, self.sound, self.programs = Bus(), None, []
 
     def on(self):
         if self.sound:
@@ -41,6 +41,10 @@ class Headset:
         self.sound.kill(), self.sound.wait()
         self.sound = None
 
+    def radios_are_alive(self):
+        if any(p.poll() is not None for p in self.programs):
+            pytest.fail("btvirt has crashed, which it does about once in a hundred pairings: run this again")
+
     def shuffy(self):
         """Path of our device, as the headset sees it."""
         return next(p for p, o in self.bus.objects(BLUEZ).items() if p.startswith(HEADSET + "/") and BLUEZ + ".Device1" in o)
@@ -52,8 +56,14 @@ class Headset:
                 self.bus.call(BLUEZ, HEADSET, BLUEZ + ".Adapter1", "RemoveDevice", "o", (path,))
 
     def calls(self):
-        """It connects by itself, as headphones do when they are switched on."""
-        self.bus.call(BLUEZ, self.shuffy(), BLUEZ + ".Device1", "Connect", timeout=20)
+        """It connects by itself, as headphones do when they are switched on. Like them, it tries again."""
+        for left in (2, 1, 0):
+            try:
+                return self.bus.call(BLUEZ, self.shuffy(), BLUEZ + ".Device1", "Connect", timeout=20)
+            except BusError:
+                if not left:
+                    raise
+                time.sleep(1)
 
     @contextmanager
     def record(self):
@@ -96,6 +106,7 @@ def headset(card):
     run("systemctl", "daemon-reload"), run("systemctl", "start", "bluetooth", "bluealsa")
     time.sleep(1)
     h = Headset()
+    h.programs = programs
     h.on()
     yield h
     for p in programs:
@@ -112,6 +123,15 @@ class World:
             if not (args and str(args[0]).startswith(HEADSET)):
                 self.bluetooth._asked(member, args)
         self.bus.provide(AGENT_PATH, AGENT, asked)
+        tell = self.bluetooth._tell
+
+        def watched(path, interface, method, *args, **options):
+            try:
+                tell(path, interface, method, *args, **options)
+            except BusError as exc:
+                self.pair_hung = self.pair_hung or (method == "Pair" and exc.name == "timeout")
+                raise
+        self.bluetooth._tell, self.pair_hung = watched, False
         self.told = []
         self.bluetooth.changed = lambda: self.told.append(self.name())
 
@@ -128,10 +148,21 @@ class World:
         until(lambda: self.music.calls["list"].run({"what": "songs"})["total"] >= 2)
         self.music.calls["play"].run({"what": "songs"})
 
-    def connect(self):
+    def connect(self, again=True):
+        """btvirt sometimes tells the end of the pairing to the wrong side, and BlueZ waits for it for ever. A radio must
+        answer the side that asked (Authentication Complete), so this is not for shuffy to mend."""
+        self.pair_hung = False
         buds = next((d for d in self.do("known") if d["name"] == "Pocket Buds"), None)
         buds = buds or next(d for d in self.do("search") if d["name"] == "Pocket Buds")
-        self.do("connect", id=buds["id"])
+        try:
+            self.do("connect", id=buds["id"])
+        except ServiceError:
+            self.headset.radios_are_alive()
+            if not self.pair_hung:
+                raise
+            print("btvirt did not answer the pairing, once more")
+            self.headset.forgets()
+            return self.connect(again=False) if again else pytest.fail("btvirt did not answer the pairing twice")
         return buds["id"]
 
     def close(self):
@@ -142,12 +173,11 @@ class World:
 def world(headset):
     w = World(headset)
     yield w
-    try:
-        for d in w.do("known"):
-            w.do("forget", id=d["id"])
-        headset.forgets()
-    except (ServiceError, BusError):
-        pass
+    for forget in (lambda: [w.do("forget", id=d["id"]) for d in w.do("known")], headset.forgets):
+        try:
+            forget()
+        except (ServiceError, BusError) as exc:
+            print("not forgotten:", exc)
     w.close()
 
 

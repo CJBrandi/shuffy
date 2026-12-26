@@ -75,6 +75,10 @@ System bus: `DBUS_SYSTEM_BUS_ADDRESS`, otherwise the standard socket. Client: je
 | `Adapter1` | `Powered` (read, write), `SetDiscoveryFilter`, `StartDiscovery`, `StopDiscovery`, `RemoveDevice` |
 | `Device1` | `Address`, `Name`, `Alias`, `UUIDs`, `Class`, `Paired`, `Trusted` (write), `Connected`; `Pair`, `Connect`, `Disconnect` |
 
+Seen with BlueZ 5.82: when headphones reconnect right after they were disconnected, BlueZ may keep `Connected` false although sound arrives. `RemoveDevice` then answers without an error and does nothing; the second one works. So shuffy looks whether they are gone, and asks again for up to 5 s.
+
+`btvirt`, the pretend radio of `tests/real`, has two faults of its own: it sometimes sends Authentication Complete to the side that did not ask (then `Pair` never ends), and it crashes about once in a hundred pairings. The tests try the first once more and name the second.
+
 - Shown are devices with UUID `0000110b-0000-1000-8000-00805f9b34fb` (plays sound), and new ones whose `Class` says audio: before the first connection they may not say everything they can do.
 - `SetDiscoveryFilter` with `Transport` `bredr`.
 - `Powered` while it is being switched already: `org.bluez.Error.Busy`. shuffy tries again for 2 seconds.
