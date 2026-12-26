@@ -14,12 +14,14 @@ import time
 from pathlib import Path
 
 import pytest
-from helpers import write_app
+from helpers import APPS, write_app
 
 from shuffy.cli import main
 from shuffy.core.controls import Input
 from shuffy.manifest import load_manifest
 from shuffy.sim.server import SimServer
+
+OURS = len(list(APPS.glob("*/shuffy.toml")))      # the apps that come with shuffy
 
 
 @pytest.fixture
@@ -460,11 +462,11 @@ def test_install_while_the_simulator_runs(tmp_path, root):
     save = tmp_path / "home" / ".cache" / "shuffy-sim" / "test.snake"
     sim = Sim(tmp_path)                     # shuffy's own apps, and the installed ones
     try:
-        assert "6 apps" in shuffy(tmp_path, "status").stdout
+        assert f"{OURS} apps" in shuffy(tmp_path, "status").stdout
         assert shuffy(tmp_path, "run", "snake").returncode == 1
         r = shuffy(tmp_path, "install", snake(tmp_path, "1.0.0"), "--yes")
         assert r.returncode == 0 and r.stderr == ""
-        assert "5 apps" in shuffy(tmp_path, "status").stdout
+        assert f"{OURS + 1} apps" in shuffy(tmp_path, "status").stdout
         assert shuffy(tmp_path, "run", "snake").returncode == 0
         sim.wait_for("snake 1.0.0 is open")
         assert "Snake is open" in shuffy(tmp_path, "status").stdout
@@ -474,7 +476,7 @@ def test_install_while_the_simulator_runs(tmp_path, root):
         shuffy(tmp_path, "run", "snake")
         sim.wait_for("snake 2.0.0 is open")
         assert shuffy(tmp_path, "remove", "snake", "--yes", "--delete-data").returncode == 0
-        assert not save.exists() and "6 apps" in shuffy(tmp_path, "status").stdout
+        assert not save.exists() and f"{OURS} apps" in shuffy(tmp_path, "status").stdout
     finally:
         assert sim.stop() == 0
     assert not (root / "command.sock").exists() and "Traceback" not in "".join(sim.lines)
@@ -510,7 +512,7 @@ def test_two_simulators(tmp_path, root):
             second.wait_for("version one")
         finally:
             assert second.stop() == 0
-        assert "6 apps" in shuffy(tmp_path, "status").stdout
+        assert f"{OURS} apps" in shuffy(tmp_path, "status").stdout
     finally:
         assert first.stop() == 0
 
