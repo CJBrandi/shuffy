@@ -156,3 +156,20 @@ def test_songs_that_are_copied_while_music_is_open(music):
     p.r.run_for(0.2)
     p.choose("All songs")
     p.sees("Track 00")
+
+
+def test_a_volume_that_cannot_be_changed_says_so_and_goes_on(music):
+    p = music()
+    p.choose("All songs"), p.choose("Track 02")
+    p.sees("playing", "30%")
+    p.card.broken = "amixer"
+    p.turn(1)
+    p.sees("can't change", "playing", "Track 02")
+    p.past("can't change")              # it goes by itself, and the old value is the true one
+    p.sees("30%", "playing")
+    p.turn(1)
+    p.sees("can't change")
+    p.card.broken = ""
+    p.turn(1)
+    p.sees("32%")                       # at once, not after the note
+    assert not p.now("can't change")

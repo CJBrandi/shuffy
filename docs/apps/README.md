@@ -207,7 +207,7 @@ shuffy does the work and the answer comes later, so your app never stands still.
 | `app.music.play(what, id=None, at=0, shuffle=False)` | `what` is `"songs"`, `"artist"` or `"playlist"`, the last two with an `id` from `list` |
 | `app.music.list(what, id, first, done)` | `what` may also be `"artists"` and `"playlists"`. `done` gets the `total` and 50 `items` from `first` on |
 | `app.music.letters(what, done)` | First letters of all songs or artists, with how many there are and where they start |
-| `app.volume.change(steps)` | Louder or quieter, 2 % a step |
+| `app.volume.change(steps, failed=None)` | Louder or quieter, 2 % a step. `failed(error)` if it did not work; without it nothing shows |
 | `app.wifi.scan(done)`, `app.wifi.join(id, password, done)` | Networks around you, and connecting to one |
 | `app.watch("music", changed)` | `changed(state)` now and after every change. Also `"volume"` and `"wifi"`. A third function, `failed(error)`, is called if it does not work or stops working. Without it, an error is only shown if the first answer is one |
 

@@ -5,6 +5,7 @@ import threading
 import pytest
 from helpers import APPS, Person, write_app
 
+from shuffy.core.services import ServiceError
 from shuffy.core.settings import Settings
 from shuffy.manifest import load_manifest
 
@@ -412,3 +413,18 @@ def test_wifi_that_stops_working_while_it_connects(p):
     connection.set()
     p.r.run_for(0.3)
     p.sees("No answer from inside")
+
+
+def test_a_volume_that_cannot_be_changed_says_so(p):
+    call = p.services["volume"].calls["change"]
+    def broken(args):
+        raise ServiceError("No sound")
+    p.choose("Volume")
+    p.sees("Wired headphones")
+    p.services["volume"].calls["change"] = call._replace(run=broken)
+    p.turn(1)
+    p.sees("can't change")
+    p.services["volume"].calls["change"] = call
+    p.turn(1)
+    p.sees("Wired headphones")
+    assert p.state("volume")["percent"] == 32

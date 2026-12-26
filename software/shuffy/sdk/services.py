@@ -33,10 +33,12 @@ class Volume:
         self._request = request
         self._steps = 0         # not sent yet
         self._busy = False
+        self._tell = None       # the last `failed`
 
-    def change(self, steps: int):
-        """Louder or quieter. Quick turns are added up while the last one is on its way."""
-        self._steps += steps
+    def change(self, steps: int, failed=None):
+        """Louder or quieter. Quick turns are added up while the last one is on its way. If it does not
+        work, failed(text) is called; without it nothing shows: a message at every turn would be too much."""
+        self._steps, self._tell = self._steps + steps, failed
         self._send()
 
     def _send(self):
@@ -49,8 +51,10 @@ class Volume:
         self._send()
 
     def _failed(self, error: str):
-        self._busy, self._steps = False, 0      # a broken volume must not cover the screen at every turn
+        self._busy, self._steps = False, 0
         print("volume:", error)
+        if self._tell:
+            self._tell(error)
 
 
 class Wifi:

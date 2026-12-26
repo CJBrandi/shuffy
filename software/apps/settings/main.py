@@ -71,14 +71,14 @@ def watch(service, keep):
 
 watch("bluetooth", bluetooth.changed)
 watch("wifi", wifi.changed)
-watch("volume", lambda state: setattr(volume, "state", state))
+watch("volume", volume.changed)
 watch("system", lambda state: setattr(device, "state", state))
 
 
 @app.on_move
 def move(steps):
     if volume.shown:
-        app.volume.change(steps)
+        app.volume.change(steps, volume.failed)
 
 
 @app.on_select

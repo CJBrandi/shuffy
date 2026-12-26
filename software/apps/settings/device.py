@@ -13,9 +13,16 @@ class VolumePage:
         self.app, self.left = app, left
         self.state = {"percent": 0, "output": "wired"}
         self.shown = False
+        self.stuck = False      # turning did not change it
+
+    def changed(self, state: dict):
+        self.state, self.stuck = state, False
+
+    def failed(self, error: str):
+        self.stuck = True
 
     def open(self):
-        self.shown = True
+        self.shown, self.stuck = True, False
 
     def leave(self):
         self.shown = False
@@ -28,7 +35,7 @@ class VolumePage:
         screen.text((screen.WIDTH - screen.text_width(percent, 2)) // 2, 14, percent, 2)
         screen.rect(4, 40, 120, 7)
         screen.rect(4, 40, 120 * self.state["percent"] / 100, 7, fill=True)
-        output = OUTPUTS.get(self.state["output"], "")
+        output = "can't change" if self.stuck else OUTPUTS.get(self.state["output"], "")
         screen.text((screen.WIDTH - screen.text_width(output)) // 2, 52, output)
 
 
