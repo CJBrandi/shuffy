@@ -17,13 +17,14 @@ LAYER = paths.PACKAGE / "guest" / "layer"
 
 class Clock:
     """A computer that computes and sleeps exactly as told: no other program is in the way."""
-    now = cpu = late = 0.0
+    now = cpu = late = step = 0.0
 
     def __init__(self, monkeypatch):
         monkeypatch.setattr(pi_pace, "time", self)
-        monkeypatch.setattr(pi_pace, "_meters", lambda: (lambda: self.cpu * 1000, None, self.hold, None))
+        monkeypatch.setattr(pi_pace, "_meters", lambda: (lambda: self.cpu * 1000, None, None, self.hold, None))
         self.pace = pi_pace.Pace(100)       # 1000 units a second here and 100 on the Pi: ten times slower
-        self.perf_counter, self.process_time = lambda: self.now, lambda: self.cpu
+        self.perf_counter = lambda: self.now
+        self.process_time = lambda: self.cpu // self.step * self.step if self.step else self.cpu      # Windows counts in steps
 
     def hold(self, seconds):
         self.now += seconds + self.late
@@ -49,10 +50,26 @@ def test_waiting_makes_up_for_the_speed(monkeypatch):
     assert sum(clock.compute(0.0001) for _ in range(1000)) == pytest.approx(1, abs=0.003)       # little by little
 
 
+def test_looking_is_no_work_and_makes_none_free(monkeypatch):
+    clock = Clock(monkeypatch)
+    assert clock.compute(0.5) == pytest.approx(5)       # starting Python, before the first look
+    for _ in range(100):
+        clock.pace._own += 0.0003 * 1000                # the thread that looks has used this
+        assert clock.compute(0.0003) == pytest.approx(0.0003)
+        clock.pace._own += 0.0003 * 1000
+        assert clock.compute(0.0033) == pytest.approx(0.03, abs=0.004)
+
+
+def test_a_clock_with_steps_makes_no_work_free(monkeypatch):
+    clock = Clock(monkeypatch)
+    clock.step = 0.0156
+    assert 2.98 < sum(clock.compute(0.001) for _ in range(300)) < 3.6
+
+
 @pytest.mark.parametrize("counter", [True, False] if sys.platform == "darwin" else [True])
 def test_never_earlier_than_a_pi(counter, monkeypatch):
-    """What leaves a program is not early: when settle() returns, all that the meter has counted was waited for.
-    How much it counts for the same work depends on how busy the computer is, so there is little to demand of that."""
+    """What leaves a program is not early: when settle() returns, what the meter has counted was waited for.
+    Only roughly: the looks are counted as well, and how much depends on the computer. The exact tests are those with Clock."""
     if not counter:
         monkeypatch.setenv("SHUFFY_EMU_NO_COUNTER", "1")
     code = f"""if True:
@@ -68,21 +85,28 @@ def test_never_earlier_than_a_pi(counter, monkeypatch):
             pi_pace.work(rounds)
             pace.settle()
             print(time.perf_counter() - start, (pace._used - before) / second, rounds / pi_pace.PI)
+        held, hold = [0], pace._hold
+        def watched(seconds):
+            start = time.perf_counter()
+            hold(seconds)
+            held[0] += time.perf_counter() - start
+        pace._hold = watched
         for _ in range(3):
-            used = time.process_time()
+            used, held[0] = time.process_time(), 0
             time.sleep(0.7)
-            print((time.process_time() - used) / 0.7)"""
+            print((time.process_time() - used) / 0.7, held[0] / 0.7)"""
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60).stdout
     print(out)
     lines = [list(map(float, line.split())) for line in out.splitlines()]
     for took, counted, _ in lines[:6]:
-        assert took > counted * 0.97 - 0.005
+        assert took > counted * 0.7 - 0.02
     assert 0.4 < min(counted / wanted for _, counted, wanted in lines[:6]) < 10     # the unit is right
-    assert min(lines[6:])[0] < 0.1      # and an idle program costs next to nothing
+    assert min(cost for cost, _ in lines[6:]) < 0.1     # an idle program costs next to nothing,
+    assert min(held for _, held in lines[6:]) < 0.3     # and is not held up for being looked at
 
 
 def test_a_meter_that_stands_still_ends(monkeypatch):
-    monkeypatch.setattr(pi_pace, "_meters", lambda: (lambda: 0, None, None, None))
+    monkeypatch.setattr(pi_pace, "_meters", lambda: (lambda: 0, None, None, None, None))
     start = time.perf_counter()
     assert pi_pace.measure() == 0 and time.perf_counter() - start < 10
 

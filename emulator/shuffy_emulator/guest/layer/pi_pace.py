@@ -46,7 +46,7 @@ def work(rounds: int):
 
 
 def _meters():
-    """used(): what this program has computed so far. memory(): its bytes. hold(seconds): sleep, and no other
+    """used(): what this program has computed so far. own(): the same of the thread that asks. memory(): its bytes. hold(seconds): sleep, and no other
     thread may run. rest(seconds): sleep."""
     if sys.platform == "darwin":
         # Instructions, not time: a Mac moves a quiet program to a core that takes four times as long.
@@ -72,7 +72,16 @@ def _meters():
             return sleep
         # A Mac in a virtual machine, such as GitHub's, may not count instructions. Then it is time after all.
         counts = rusage(31) > 0 and "SHUFFY_EMU_NO_COUNTER" not in os.environ
-        return (lambda: rusage(31)) if counts else time.process_time_ns, lambda: rusage(9), exact(libc), exact(ctypes.CDLL(None))      # PyDLL keeps Python's lock, CDLL does not
+        used, own = (lambda: rusage(31)) if counts else time.process_time_ns, time.thread_time_ns
+        if counts:
+            mine = (ctypes.c_uint64 * 2)()          # instructions, cycles
+
+            def own():
+                try:
+                    return 0 if libc.thread_selfcounts(1, mine, 16) else mine[0]
+                except AttributeError:      # not a promised part of macOS. Without it, looking counts as work: little, here
+                    return 0
+        return used, own, lambda: rusage(9), exact(libc), exact(ctypes.CDLL(None))      # PyDLL keeps Python's lock, CDLL does not
     if sys.platform == "win32":
         # Windows counts processor time in steps of 16 ms, but cycles exactly.
         kernel, cycles = ctypes.PyDLL("kernel32"), ctypes.c_uint64()
@@ -84,11 +93,17 @@ def _meters():
             kernel.QueryProcessCycleTime(me, ctypes.byref(cycles))
             return cycles.value
 
+        thread, mine = ctypes.c_void_p(-2), ctypes.c_uint64()       # GetCurrentThread()
+
+        def own():
+            kernel.QueryThreadCycleTime(thread, ctypes.byref(mine))
+            return mine.value
+
         def memory():
             size = ctypes.sizeof(sizes)
             ctypes.c_uint32.from_buffer(sizes).value = size
             return sizes[9] if kernel.K32GetProcessMemoryInfo(me, sizes, size) else 0      # PrivateUsage
-        return used, memory, lambda s: kernel.Sleep(int(s * 1000)), time.sleep
+        return used, own, memory, lambda s: kernel.Sleep(int(s * 1000)), time.sleep
 
     page = os.sysconf("SC_PAGE_SIZE")
 
@@ -97,7 +112,7 @@ def _meters():
             _, resident, shared, *_ = map(int, f.read().split())
         return (resident - shared) * page
     libc = ctypes.PyDLL(None)
-    return time.process_time_ns, memory, lambda s: libc.usleep(int(min(s, 0.9) * 1e6)), time.sleep
+    return time.process_time_ns, time.thread_time_ns, memory, lambda s: libc.usleep(int(min(s, 0.9) * 1e6)), time.sleep
 
 
 def exact() -> bool:
@@ -123,24 +138,21 @@ class Pace:
     def __init__(self, second: float, note: str = ""):
         """second: from measure(). note: the file that says how much memory this program uses."""
         self._second, self._note = second, note
-        self._meter, self._memory, self._hold, self._rest = _meters()
+        self._meter, self._mine, self._memory, self._hold, self._rest = _meters()
         if sys.platform == "win32":
             ctypes.WinDLL("winmm").timeBeginPeriod(1)       # or a sleep takes 16 ms
         self._used = 0.0                    # what was computed before this counts as well: starting Python
         self._cpu = 0.0
         self._debt = 0.0                    # seconds still to wait
-        self._look = float("inf")           # what looking itself takes
+        self._own = 0                       # what the thread that looks has used: no work of the program
         self._lock = threading.RLock()      # or two threads wait for the same. R: a signal may come in between
 
-    def settle(self, looking: bool = False) -> float:
+    def settle(self) -> float:
         """Wait for what was computed since the last time. Also before something leaves the program, or it would be early."""
         with self._lock:
-            used, cpu = self._meter(), time.process_time()
+            used, cpu = self._meter() - self._own, time.process_time()
             fresh, spent = used - self._used, cpu - self._cpu
-            self._used, self._cpu = used, cpu
-            if looking and fresh > 0:
-                self._look = min(self._look, fresh)
-                fresh -= self._look
+            self._used, self._cpu = max(used, self._used), cpu
             pi_s = fresh / self._second
             self._debt += max(0.0, pi_s - spent)
             while self._debt > 0.001:
@@ -153,7 +165,8 @@ class Pace:
     def run(self):
         pause, noted, told = BUSY_S, 0.0, -1
         while True:
-            pause = BUSY_S if self.settle(looking=True) > 0.002 else min(IDLE_S, pause * 2)
+            self._own = self._mine()
+            pause = BUSY_S if self.settle() > 0.002 else min(IDLE_S, pause * 2)
             if self._note and time.monotonic() - noted > MEMORY_S:
                 noted, now = time.monotonic(), self._memory()
                 if abs(now - told) > 1 << 19:
