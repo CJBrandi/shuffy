@@ -101,16 +101,25 @@ class VolumeService(Service):
         """The sound comes from there next. `headphones` tells them apart: a loud setting for quiet ones
         must not reach louder ones."""
         with self._lock:
-            percent = self._percent[output]
             if output == "bluetooth":
+                # First of all, and kept even if the rest fails: the old value is for other ears.
                 if headphones != self._headphones:
-                    percent = min(percent, START[output])
+                    self._percent[output] = min(self._percent[output], START[output])
+                    self._headphones = headphones
                 self._ready.discard(output)     # the connection is a new one
-            self._prepare(output, percent)
-            if output == "bluetooth":
-                self._headphones = headphones
-            self._percent[output], self._output = percent, output
+                if output in self._used:
+                    try:
+                        self._set(output, self._percent[output])
+                    except ServiceError:
+                        pass            # there is no control yet, or _prepare says it
+            self._prepare(output, self._percent[output])
+            self._output = output
         self.changed()
+
+    def is_ready(self, output: str, headphones: str | None = None) -> bool:
+        """The volume there is set, for these headphones."""
+        with self._lock:
+            return output in self._ready and headphones == self._headphones
 
     def _change(self, args: dict):
         steps = arg(args, "steps", int)

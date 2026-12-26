@@ -139,7 +139,7 @@ class BluetoothService(Follower):
             try:
                 self._music.switch("bluetooth", address)
             except ServiceError:
-                if self._volume.state()["output"] != "bluetooth":
+                if self._volume.state()["output"] != "bluetooth" or not self._volume.is_ready("bluetooth", address):
                     raise
                 # they have the sound. Only the music does not go on, because another app plays there
             self._using = path

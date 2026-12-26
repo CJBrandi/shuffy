@@ -20,6 +20,7 @@ def real_services(settings: Settings, apps: Callable[[], list[Manifest]], bus=No
     bus = bus or Bus()
     volume = VolumeService()
     music = MusicService(volume)
+    music.begin()
     bluetooth = BluetoothService(bus, volume, music)
     bluetooth.begin()           # at once: known headphones may connect by themselves
     return [volume, music, WifiService(bus), bluetooth, SystemService(settings, apps, bus)]

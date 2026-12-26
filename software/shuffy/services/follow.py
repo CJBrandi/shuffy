@@ -3,12 +3,13 @@
 import logging
 import threading
 
-from ..bus import Bus, BusError
+from ..bus import RESTARTED, Bus, BusError
 from ..core.services import Service, ServiceError
 
 log = logging.getLogger("shuffy")
 
 FIRST_LOOK_S = 10.0
+AGAIN_S = 10.0          # after a look that failed: the program may be fine again without telling
 
 
 class Follower(Service):
@@ -39,17 +40,24 @@ class Follower(Service):
                 return
             self._begun = True
         for service in self.follows:
-            self._bus.listen(service, self._hear)
+            self._bus.listen(service, self._listener())
         self._news.set()
         threading.Thread(target=self._follow, daemon=True).start()
 
-    def _hear(self, *event):
-        self.heard(*event)
-        self._news.set()
+    def _listener(self):
+        begun = False
+
+        def hear(path: str, interface: str, member: str, args: tuple):
+            nonlocal begun
+            if begun or member != RESTARTED:        # the bus sends one at the beginning, which says nothing new
+                self.heard(path, interface, member, args)
+            begun = True
+            self._news.set()
+        return hear
 
     def _follow(self):
         while True:
-            self._news.wait()
+            self._news.wait(None if self._seen is not None or not self._looked.is_set() else AGAIN_S)
             if self._closed.is_set():
                 return
             self._news.clear()
@@ -74,6 +82,7 @@ class Follower(Service):
     def ready(self) -> dict:
         self.begin()
         if not self._looked.wait(FIRST_LOOK_S) or self._seen is None:
+            self._news.set()        # look again, for the next time
             raise ServiceError(self.not_there)
         return self._seen
 
