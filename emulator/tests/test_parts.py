@@ -1,10 +1,13 @@
 """Display chip, power circuit and pretend MPD."""
 
+import asyncio
 import random
+import time
 
 import pytest
 from PIL import Image
 
+from shuffy_emulator import device, paths
 from shuffy_emulator.board import BUTTON, LATCH, Board
 from shuffy_emulator.mpd import MpdError, PretendMpd
 from shuffy_emulator.oled import DARK, SH1106
@@ -131,3 +134,22 @@ def test_mpd_songs_go_on():
 def test_mpd_refuses(line):
     with pytest.raises(MpdError):
         PretendMpd().command(line)
+
+
+def test_a_slow_card_does_not_lose_the_power(tmp_path, monkeypatch):
+    """The knob is held until GPIO24 has taken over, however long the card takes."""
+    for name in ("HOME", "FIRMWARE", "CARD", "RUN"):
+        monkeypatch.setattr(paths, name, tmp_path / name)
+    (tmp_path / "FIRMWARE" / "x").mkdir(parents=True)
+    (tmp_path / "FIRMWARE" / "x" / "config.txt").write_text("[all]\ngpio=24=op,dh\n")
+    monkeypatch.setattr(device.firmware, "read_service", lambda root: device.firmware.Service("shuffy.app"))
+    monkeypatch.setattr(device.music, "fill", lambda folder: time.sleep(0.6))
+    monkeypatch.setattr(device, "LATCH_S", 0.1)
+
+    async def switch_on():
+        d = device.Device()
+        d.version = "x"
+        await asyncio.wait_for(d.switch_on(), 10)
+        assert d.board.powered and not d.board.knob, list(d.log)
+        d.board.set_battery(False)
+    asyncio.run(switch_on())

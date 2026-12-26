@@ -117,6 +117,7 @@ class Device:
         self._guest: asyncio.StreamWriter | None = None
         self._goal = ""             # "poweroff", "halt" or "reboot" once the firmware has asked for it
         self._shutdown = asyncio.Event()
+        self._pins_set = asyncio.Event()    # config.txt was applied, or never will be
         self._pinged = 0.0
         self.picture = self.oled.picture()
         self.pictures = 0           # counts changes
@@ -168,9 +169,11 @@ class Device:
     def _power(self, on: bool):
         if on:
             self.say("--- power on")
+            self._pins_set.clear()
             self._life = asyncio.get_running_loop().create_task(self._live())
         else:
             self.say("--- power off")
+            self._pins_set.set()
             if self._life:
                 self._life.cancel()
             self._end_process_now()
@@ -206,6 +209,7 @@ class Device:
                 self.board.set_pin(LATCH, "out", 1, "config.txt")
             else:
                 self.say("WARNING: config.txt does not set GPIO24: the power goes when you let go of the knob")
+            self._pins_set.set()
             await asyncio.sleep(BOOT_S)
             await self._start_linux(root)
             await self._run_service(root)
@@ -218,6 +222,9 @@ class Device:
         except Exception as exc:
             self.say(f"emulator: {type(exc).__name__}: {exc}")
             self._set_state("stopped")
+        finally:
+            if self._life is asyncio.current_task():
+                self._pins_set.set()
 
     def _settings(self, root: Path, name: str, older: str) -> Path:
         """Shuffy OS has sound settings of its own, next to those of today's player."""
@@ -524,7 +531,8 @@ class Device:
         """Hold the knob until GPIO24 has taken over, as a person does."""
         if not self.board.powered:
             self._knob(True, None)
-            await asyncio.sleep(LATCH_S + 0.2)
+            await self._pins_set.wait()         # not a fixed time: a new card first gets its songs, which takes a slow disk a while
+            await asyncio.sleep(0.2)
             self._knob(False, None)
 
     async def _op(self, m: dict, by) -> dict:
