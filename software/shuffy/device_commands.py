@@ -60,6 +60,9 @@ def push(folder: Path, to: str) -> int:
 
 
 # -- on the device -------------------------------------------------------------------------------------
+PRIVATE = Path("/var/lib/private")      # where systemd really keeps the folders of locked-in programs
+
+
 def update_system() -> int:
     if (code := _refused("update --system")) is not None:
         return code
@@ -100,7 +103,7 @@ def uninstall(yes: bool, delete_data: bool | None) -> int:
     run(["systemctl", "stop", "shuffy.service"])
     try:
         changed = SystemSetup().restore()
-        for place in (ROOT, APPS_DATA, Path("/var/lib/private") / APPS_DATA.name) if delete_data else ():
+        for place in (ROOT, APPS_DATA, PRIVATE / APPS_DATA.name) if delete_data else ():
             _delete(place)
         _delete(PROGRAM)
     except (SetupError, OSError) as exc:

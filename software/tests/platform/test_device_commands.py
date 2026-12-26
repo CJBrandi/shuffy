@@ -147,6 +147,9 @@ def shuffy(computer, monkeypatch):
         (place / "x").mkdir(parents=True)
         monkeypatch.setattr(device_commands, name, place)
 
+    monkeypatch.setattr(device_commands, "PRIVATE", computer.tmp / "private")
+    (computer.tmp / "private/APPS_DATA/x").mkdir(parents=True)
+
     class Setup:
         def restore(self):
             computer.did.append("restore")
@@ -174,6 +177,7 @@ def test_uninstall_asks_and_no_changes_nothing(shuffy):
 ])
 def test_uninstall(shuffy, line, answers, stays):
     out = shuffy("uninstall", *line, answers=answers)
+    assert (shuffy.tmp / "private/APPS_DATA").exists() == ("APPS_DATA" in stays)
     assert "sudo reboot" in out and "poweroff" not in out        # what lets go of the power at a shutdown is gone too
     assert shuffy.did == ["restore"] and there(shuffy) == stays
     assert ["systemctl", "stop", "shuffy.service"] in shuffy.ran
