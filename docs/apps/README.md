@@ -2,7 +2,7 @@
 
 An app is a folder with a small Python program. You write and try it on your own computer (Mac or Linux), without a shuffy.
 
-**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Sound, Wi-Fi, Bluetooth and shared files come later. `shuffy install` works on a computer; on the device it comes with the installer for the device.
+**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Music, volume and Wi-Fi are built and tested with the real Linux programs on pretend radios. Sounds of apps, Bluetooth for apps and shared files come later. `shuffy install` works on a computer; on the device it comes with the installer for the device.
 
 ## Start
 
