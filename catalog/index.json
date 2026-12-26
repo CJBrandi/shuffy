@@ -8,8 +8,8 @@
       "summary": "Swing your moon round the planet to stop falling rocks.",
       "author": "CJBrandi",
       "url": "https://raw.githubusercontent.com/CJBrandi/shuffy/main/catalog/packages/moonguard-1.0.0.zip",
-      "sha256": "75aecf0ee756133c9b61dcf3c9e39d4dbf6beae4460d3887d1ea64b6849016bc",
-      "size": 2794,
+      "sha256": "0d6b682bb253fc592edc7277c07509b500b98f469d8cac6758b461b3df474df7",
+      "size": 2846,
       "permissions": [],
       "api": 1
     },
@@ -17,12 +17,14 @@
       "id": "io.github.cjbrandi.timer",
       "name": "Timer",
       "version": "1.0.0",
-      "summary": "Kitchen timer. Turn to set, click to start. Flashes when done.",
+      "summary": "Kitchen timer. Rings only while it is open, not after you leave.",
       "author": "CJBrandi",
       "url": "https://raw.githubusercontent.com/CJBrandi/shuffy/main/catalog/packages/timer-1.0.0.zip",
-      "sha256": "a3479c911c3594befeff82ae0526ac7542ca9366b6546c25784bf5144a3bc4a9",
-      "size": 2719,
-      "permissions": [],
+      "sha256": "9ad874ed06cb0ab6edefe457dda3aa31f61b51366a293c34876a5a6e7fe73e77",
+      "size": 3300,
+      "permissions": [
+        "sound"
+      ],
       "api": 1
     }
   ]

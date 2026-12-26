@@ -104,6 +104,9 @@ def test_with_the_knob(online, rig, tmp_path):
         p.choose(f" {name}")
         p.sees(chosen="Install 1.0.0")
         p.click()
+        if name == "Timer":
+            p.sees("It wants to:", "- play sounds")
+            p.click()
         p.sees(f"Install {name}?")
         p.turn(1), p.click()
         p.sees("installed.")                 # "Moonguard is installed." takes two lines

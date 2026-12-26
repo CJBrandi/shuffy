@@ -43,7 +43,13 @@ def click():
 @app.on_tick(fps=30)
 def tick(dt):
     game.update(dt)
-    keep_best()         # saves only when the score is higher than ever
+    if game.state == "over":
+        keep_best()             # not during play: the card need not be written after every rock
+
+
+@app.on_close
+def close():
+    keep_best()
 
 
 def middle(screen, y, text):

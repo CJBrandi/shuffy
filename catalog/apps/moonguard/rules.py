@@ -28,10 +28,10 @@ class Rock:
 class Game:
     def __init__(self, chance: random.Random | None = None):
         self.chance = chance or random.Random()
-        self.moon = 270
         self._start()
 
     def _start(self):
+        self.moon = 0           # at the side, where no words are over it
         self.state = "ready"
         self.lives, self.score = LIVES, 0
         self.rocks: list[Rock] = []
