@@ -243,3 +243,19 @@ def test_where_the_socket_is(tmp_path, monkeypatch):
     (tmp_path / "device").touch()
     assert command.command_path(Path("/var/lib/shuffy")) == Path("/run/shuffy/command.sock")
     assert command.command_path(tmp_path) == tmp_path / "command.sock"
+
+
+def test_socket_belongs_to_the_group(rig, tmp_path, monkeypatch):
+    """Who is in the group shuffy may use the command without sudo."""
+    done = []
+    monkeypatch.setattr(command.shutil, "chown", lambda path, group: done.append((Path(path).name, group)))
+    r = rig()
+    with tempfile.TemporaryDirectory() as folder:
+        server = CommandServer(Path(folder) / "c.sock", r.core, r.runner, list, group="shuffy")
+        server.start()
+        assert done == [("c.sock", "shuffy")] and (Path(folder) / "c.sock").stat().st_mode & 0o777 == 0o660
+        server.stop()
+        monkeypatch.setattr(command.shutil, "chown", lambda path, group: (_ for _ in ()).throw(LookupError(group)))
+        server.start()          # there is no such group: only root then
+        assert (Path(folder) / "c.sock").stat().st_mode & 0o777 == 0o600
+        server.stop()

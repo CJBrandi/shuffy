@@ -1,20 +1,25 @@
 """The device itself: its name, the app it starts with, what is on it."""
 
+import json
 import logging
 import platform
 import shutil
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
 from .. import config, version
 from ..core.services import Call, Service, ServiceError, arg
 from ..core.settings import NAME_LENGTH, Settings, host_name
-from ..manifest import Manifest
+from ..fetch import FetchError, NotThere, download
+from ..installer import number
+from ..manifest import Manifest, is_version
 
 log = logging.getLogger("shuffy")
 
 HOSTNAME = "org.freedesktop.hostname1"
 OS_RELEASE = Path("/etc/os-release")
+RELEASES = "https://api.github.com/repos/CJBrandi/shuffy/releases/latest"
 
 
 def _free(path: Path) -> str:
@@ -23,6 +28,25 @@ def _free(path: Path) -> str:
     except OSError:
         return "unknown"
     return f"{free // 10**9} GB free" if free >= 10**9 else f"{free // 10**6} MB free"
+
+
+def look_for_update() -> str:
+    """For the screen: up to 5 lines of 21 letters."""
+    try:
+        with tempfile.TemporaryDirectory() as place:
+            download(RELEASES, Path(place) / "answer", 1_000_000)
+            tag = json.loads((Path(place) / "answer").read_text(encoding="utf-8"))["tag_name"].removeprefix("v")
+        if not is_version(tag):
+            raise ValueError(tag)
+        here = version()
+        if is_version(here) and number(tag) <= number(here):
+            return f"This is the newest:\n{here}"
+        return f"{tag} is out.\nOver SSH, type:\nsudo shuffy update\n--shuffy"
+    except NotThere:
+        return "There is no release\nyet."
+    except (FetchError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        log.info("no answer about updates: %s", exc)
+        return "No answer.\nIs Wi-Fi connected?"
 
 
 class SystemService(Service):
@@ -73,7 +97,7 @@ class SystemService(Service):
         return platform.system()
 
     def _check_update(self, args: dict) -> str:
-        return "Updates are not made\nhere yet. On your\ncomputer: get the new\nshuffy and install it\nagain."
+        return look_for_update()
 
     def state(self) -> dict:
         start, name = self._settings.start_app, self._settings.device_name

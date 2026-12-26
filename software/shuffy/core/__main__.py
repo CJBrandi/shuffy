@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None):
                     boot=settings.start_app)
         if args.sandbox:
             socket_path.chmod(0o666)        # each app has another user. The core looks where a caller belongs
-        commands = CommandServer(command_path(args.data), core, runner, lambda: find_apps(args.apps, store))
+        commands = CommandServer(command_path(args.data), core, runner, lambda: find_apps(args.apps, store), group="shuffy" if args.sandbox else None)
         app_service.installer.changed = commands.tell
         try:
             try:

@@ -10,6 +10,7 @@ Apps have a socket of their own and are turned away here.
 import json
 import logging
 import os
+import shutil
 import socket
 import threading
 import time
@@ -58,8 +59,10 @@ class _Refused(Exception):
 
 
 class CommandServer:
-    def __init__(self, path: Path, core: Core, runner, reload: Callable[[], list[Manifest]]):
-        """`reload` gets the apps as they are now. It is called in another thread than the core."""
+    def __init__(self, path: Path, core: Core, runner, reload: Callable[[], list[Manifest]], group: str | None = None):
+        """`reload` gets the apps as they are now. It is called in another thread than the core.
+        `group`: its members may use the command too, not only the owner."""
+        self._group = group
         self._path, self._core, self._runner, self._reload = Path(path), core, runner, reload
         self._listener: socket.socket | None = None
         self._places = threading.Semaphore(MAX_CLIENTS)
@@ -81,6 +84,12 @@ class CommandServer:
         try:
             listener.bind(str(self._path))
             self._path.chmod(0o600)             # nobody can connect before listen()
+            if self._group:
+                try:
+                    shutil.chown(self._path, group=self._group)
+                    self._path.chmod(0o660)
+                except (LookupError, OSError):
+                    log.warning("no group %s: the shuffy command needs sudo", self._group)
             listener.listen()
         except BaseException:
             listener.close()

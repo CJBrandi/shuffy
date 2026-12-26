@@ -9,7 +9,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import commands as apps_commands
+from . import commands as apps_commands, device_commands
 from .manifest import NAME_LENGTH, ManifestError, load_manifest
 
 TEMPLATE = Path(__file__).with_name("template")
@@ -81,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--verbose", action="store_true", help="also show what helps to find mistakes, like the words of pip")
     p.add_argument("app", nargs="?", help="only this one")
     p.add_argument("--yes", action="store_true", help="do not ask, even if an app wants to do more than before")
+    p.add_argument("--shuffy", action="store_true", help="on a shuffy: get the newest Shuffy OS instead")
+    p.add_argument("--system", action="store_true", help="on a shuffy: update Raspberry Pi OS instead")
     p = commands.add_parser("pack", help="make one file of an app, to give it to others")
     p.add_argument("folder", type=Path)
     p.add_argument("-o", "--output", type=Path, help="name of the file")
@@ -88,6 +90,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("app")
     p = commands.add_parser("logs", help="show what the last app printed, also why it stopped")
     p.add_argument("app", nargs="?", help="only if it was this one")
+    p = commands.add_parser("push", help="put an app from this computer on a shuffy, over SSH, and open it")
+    p.add_argument("folder", type=Path)
+    p.add_argument("to", help="like shuffy.local, or name@shuffy.local")
+    p = commands.add_parser("uninstall", help="on a shuffy: remove Shuffy OS and put the system's settings back")
+    p.add_argument("--yes", action="store_true", help="do not ask, and keep the apps and what they saved")
+    p.add_argument("--delete-data", action="store_true", default=None, help="also delete the apps and what they saved")
     commands.add_parser("status", help="say if shuffy is running, and which app is open")
     args = parser.parse_args(argv)
     try:
@@ -111,7 +119,15 @@ def _run(args) -> int:
     if args.command == "list":
         return apps_commands.show_list()
     if args.command == "update":
+        if args.shuffy + args.system + bool(args.app) > 1:
+            return _fail("Update one thing at a time")
+        if args.shuffy or args.system:
+            return device_commands.update_shuffy() if args.shuffy else device_commands.update_system()
         return apps_commands.update(args.app, args.yes)
+    if args.command == "push":
+        return device_commands.push(args.folder, args.to)
+    if args.command == "uninstall":
+        return device_commands.uninstall(args.yes, args.delete_data)
     if args.command == "pack":
         return apps_commands.pack(args.folder, args.output)
     if args.command == "run":

@@ -82,6 +82,34 @@ def test_the_user_may_use_the_command(installed):
     assert "part of shuffy" in run("runuser", "-u", "pi", "--", "shuffy", "list")
 
 
+def test_who_may_use_the_running_shuffy(shuffy):
+    assert "shuffy is running" in run("runuser", "-u", "pi", "--", "shuffy", "status")
+    for user, line, word in (("nobody", "status", "sudo"), ("pi", "uninstall", "sudo"), ("pi", "remove x", "sudo")):
+        result = subprocess.run(["runuser", "-u", user, "--", "shuffy", *line.split()], capture_output=True, text=True)
+        assert result.returncode == 1 and word in result.stderr, result
+
+
+def test_push_over_ssh(shuffy, tmp_path):
+    """To this same system, as root."""
+    run("systemctl", "start", "ssh")
+    key = Path("/root/.ssh/id_ed25519")
+    key.parent.mkdir(mode=0o700, exist_ok=True)
+    run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key))
+    (key.parent / "authorized_keys").write_text(key.with_suffix(".pub").read_text())
+    (key.parent / "config").write_text("StrictHostKeyChecking no\nLogLevel ERROR\n")
+    game = tmp_path / "my game's"
+    shutil.copytree(SOFTWARE / "apps/breakout", game)
+    toml = game / "shuffy.toml"
+    toml.write_text(toml.read_text().replace("shuffy.breakout", "com.example.breakout").replace('"Breakout"', '"My; Breakout"'))
+    result = subprocess.run(["shuffy", "push", str(game), "root@localhost"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    until(lambda: "My; Breakout is open" in run("shuffy", "status"), 15)
+    assert not list(Path("/tmp").glob("shuffy-push*"))
+    run("shuffy", "remove", "--yes", "--delete-data", "com.example.breakout")
+    shutil.rmtree(key.parent)
+    run("systemctl", "stop", "ssh")
+
+
 def test_what_is_imported_is_there(installed):
     run("/usr/bin/python3", "-c", "import luma.oled.device, luma.core.interface.serial, spidev, evdev, lgpio, PIL, jeepney", cwd="/")
 

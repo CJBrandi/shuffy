@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -43,6 +44,18 @@ def _fail(text: str) -> int:
     return 1
 
 
+def is_root() -> bool:
+    return os.geteuid() == 0
+
+
+def _needs_root(what: str) -> bool:
+    """On the device, only root changes what is installed. Says so if it is somebody else."""
+    if not locked_in() or is_root():
+        return False
+    _fail(f"Run it with sudo: sudo shuffy {what}")
+    return True
+
+
 def _ask(question: str) -> bool:
     try:
         return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
@@ -81,6 +94,8 @@ def _describe(offer: Offer):
 
 
 def install(what: str, yes: bool) -> int:
+    if _needs_root("install"):
+        return 1
     installer, offer = make_installer(), None
     try:
         offer = installer.look(what, _progress)
@@ -116,6 +131,8 @@ def _from(source: str) -> str:
 # -- remove and list ---------------------------------------------------------------------------
 def remove(name: str, yes: bool, delete_data: bool | None) -> int:
     """`delete_data` None: ask."""
+    if _needs_root("remove"):
+        return 1
     installer, app_id = make_installer(), None
     try:
         if delete_data and name not in installer.store.ids() and installer.store.source_of(name) is not None:
@@ -163,6 +180,8 @@ def show_list() -> int:
 
 # -- update ----------------------------------------------------------------------------------------
 def update(name: str | None, yes: bool) -> int:
+    if _needs_root("update"):
+        return 1
     installer, failures, updated = make_installer(), 0, 0
 
     def failed(app, exc):
