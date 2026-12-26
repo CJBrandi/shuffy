@@ -218,6 +218,7 @@
   const output = () => headphones ? 'bluetooth' : 'wired';
   const setVolume = n => { volume[output()] = clamp(volume[output()] + n * 2, 0, 100); };
   const elapsed = () => before + (playing ? (performance.now() - since) / 1000 : 0);
+  const pause = () => { before = elapsed(); playing = false; };
   function goTo(n) { before = 0; since = performance.now(); ended = n >= queue.length; playing = !ended; at = Math.min(n, queue.length - 1); }
   function catchUp() { while (playing && elapsed() >= queue[at].length) { const over = elapsed() - queue[at].length; goTo(at + 1); if (playing) since -= over * 1000; } }
   const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -246,7 +247,7 @@
       },
       every: () => playing ? 1000 : 0,
       turn: setVolume,
-      click() { if (ended) goTo(0); else if (playing) { before = elapsed(); playing = false; } else { since = performance.now(); playing = true; } },
+      click() { if (ended) goTo(0); else if (playing) pause(); else { since = performance.now(); playing = true; } },
       double() { if (!ended) goTo(at + 1); },
       triple() { goTo(ended ? at : Math.max(0, at - 1)); },
       back: left,
@@ -448,12 +449,12 @@
     setTimeout(() => {
       power = 'on'; menu.at = 0; volume.wired = 30; volume.bluetooth = 20;
       if (first) play([...songs], 0, to('Now playing'));      // the page opens in the middle of a song
-      else { queue = []; playing = false; const t = tiles.find(t => t.name === startApp); if (t) t.open(); else toMenu(); }
+      else { const t = tiles.find(t => t.name === startApp); if (t) t.open(); else toMenu(); }
     }, 2000);
   }
   function shutDown() {
     clearTimeout(clickTimer); clicks = 0;
-    power = 'stopping'; playing = false; draw(); tell('Powering off');
+    power = 'stopping'; pause(); draw(); tell('Powering off');
     setTimeout(() => { power = 'off'; draw(); tell('Switched off'); }, 1500);
   }
 

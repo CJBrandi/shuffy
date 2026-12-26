@@ -146,3 +146,10 @@ def test_splash_and_switching_off(demo):
     assert frames[9] == core_menu.splash()
     frames = demo(BACK, ("press", 7050), ("wait", 3000))
     assert frames[2] == core_menu.countdown(7.05) and frames[3] == core_menu.message("Powering off")
+
+
+def test_after_switching_off_the_song_waits(real, demo):
+    """As with MPD's state file (restore_paused in etc/mpd-os.conf): the same songs, paused where they were."""
+    frames = demo(("click",), BACK, ("wait", 0), ("click",), ("hold", 10100), ("wait", 5000), ("hold", 2100), ("wait", 3000), ("click",), ("wait", 500))
+    assert frames[8] == frames[2], "Music, with Now playing first"
+    assert frames[10] == frames[1], "the song, paused where it was"
