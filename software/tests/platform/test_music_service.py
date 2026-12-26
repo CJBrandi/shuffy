@@ -150,12 +150,11 @@ def test_a_song_that_ends_is_followed_by_the_next(small):
 
 
 def test_the_end_of_a_song_is_told(small):
-    w = small([Song("a", "A", "", 20), Song("b", "B", "", 30)])
+    w = small([Song("a", "A", "", 0.1), Song("b", "B", "", 30)])
+    w.clock.run()
     told = []
     w.music.changed = lambda: told.append(w.music.state()["title"])
     w.do("music.play", what="songs")
-    w.clock.now += 19.9
-    w.clock.run()
     w.until(lambda: told[-1:] == ["B"])
     assert told == sorted(told)
 

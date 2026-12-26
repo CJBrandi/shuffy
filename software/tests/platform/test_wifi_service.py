@@ -231,6 +231,16 @@ def test_the_connected_one_is_in_the_list_even_if_it_is_weak(real):
     assert w.network("Mine")["connected"]
 
 
+def test_the_first_event_of_the_bus_comes_late(real):
+    """It always sends one. In the middle of joining it does not mean that NetworkManager was started again."""
+    w = real(saved=[(b"Home", PASSWORD)])
+    late = threading.Event()
+    w.linux._work.put(late.wait)
+    threading.Timer(0.1, late.set).start()
+    w.do("join", id="Home")
+    assert w.state()["name"] == "Home"
+
+
 def test_a_search_right_after_switching_on(real):
     """The radio needs a second. Seen with the real one: until then a search ends at once, with nothing."""
     w = real()

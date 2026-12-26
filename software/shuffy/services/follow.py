@@ -3,7 +3,7 @@
 import logging
 import threading
 
-from ..bus import Bus, BusError
+from ..bus import RESTARTED, Bus, BusError
 from ..core.services import Service, ServiceError
 
 log = logging.getLogger("shuffy")
@@ -40,13 +40,20 @@ class Follower(Service):
                 return
             self._begun = True
         for service in self.follows:
-            self._bus.listen(service, self._hear)
+            self._bus.listen(service, self._listener())
         self._news.set()
         threading.Thread(target=self._follow, daemon=True).start()
 
-    def _hear(self, *event):
-        self.heard(*event)
-        self._news.set()
+    def _listener(self):
+        begun = False
+
+        def hear(path: str, interface: str, member: str, args: tuple):
+            nonlocal begun
+            if begun or member != RESTARTED:        # the bus sends one at the beginning, which says nothing new
+                self.heard(path, interface, member, args)
+            begun = True
+            self._news.set()
+        return hear
 
     def _follow(self):
         while True:
