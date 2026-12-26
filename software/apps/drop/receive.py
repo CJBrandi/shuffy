@@ -28,6 +28,9 @@ WAIT_S = 30                         # a connection that is silent this long is b
 DRAIN_S = 5                         # how long what a refused phone still sends is read away
 PIECE = 64 * 1024
 CONNECTIONS = 16                    # each is a thread
+PER_ADDRESS = 8                     # of them for one phone. A browser uses about 6
+HEADERS_S = 10                      # from connecting to the end of the headers, however they trickle
+TRIES = 100                         # names, when the library says one is taken
 KEEP_FREE = 64 * 1024 * 1024        # never filled: the system is on the same card
 NAME_BYTES = 180                    # a file name may have 255, the library may add to it
 MUSIC = {".mp3", ".flac", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".wav", ".wma", ".aif", ".aiff"}
@@ -100,6 +103,10 @@ def _why(exc: Exception) -> tuple[int, str]:
     return 500, "Could not save it"
 
 
+def _is_taken(exc: Exception) -> bool:
+    return type(exc).__name__ == "FileTaken"    # something has that name already
+
+
 class _Refused(Exception):
     def __init__(self, status: int, text: str):
         super().__init__(text)
@@ -111,7 +118,13 @@ class _Upload:
     folder: str
     name: str
     length: int
+    wanted: str             # the name before any number
+    taken: set              # names in that folder that must not be chosen
     received: int = 0
+
+    @property
+    def path(self) -> str:
+        return f"{self.folder}/{self.name}" if self.folder else self.name
 
 
 @dataclass(frozen=True)
@@ -119,7 +132,7 @@ class Status:
     active: int         # files on their way
     done: int
     failed: int
-    received: int       # bytes, of the files on their way and the ones that are done
+    received: int       # bytes of the file in `name`
     total: int
     name: str           # one that is on its way
     last: str           # the last one that was saved
@@ -147,7 +160,7 @@ class Receiver:
     def clear(self):
         """What has been received was seen: start counting again."""
         with self._lock:
-            self._done = self._failed = self._done_bytes = 0
+            self._done = self._failed = 0
             self._last = self._problem = ""
 
     def set_address(self, address: str | None):
@@ -155,11 +168,10 @@ class Receiver:
 
     def status(self) -> Status:
         with self._lock:
-            active = self._uploads
-            return Status(len(active), self._done, self._failed,
-                          self._done_bytes + sum(u.received for u in active),
-                          self._done_bytes + sum(u.length for u in active),
-                          active[0].name if active else "", self._last, self._problem, self._wrong >= GUESSES)
+            # the oldest one, so that what is shown does not change until it has arrived
+            shown = self._uploads[0] if self._uploads else _Upload("", "", 0, "", set())
+            return Status(len(self._uploads), self._done, self._failed, shown.received, shown.length,
+                          shown.name, self._last, self._problem, self._wrong >= GUESSES)
 
     def start(self, port: int | None = None):
         ports = PORTS if port is None else (port,)
@@ -234,19 +246,53 @@ class Receiver:
                     taken.add(MUSIC_FOLDER)
             except Exception as exc:
                 self._note(*_why(exc))
-            taken |= {_same(u.name) for u in self._uploads if u.folder == folder}
-            upload = _Upload(folder, _numbered(name, taken), length)
+            upload = _Upload(folder, "", length, name, taken)
+            upload.name = self._free_name(upload)
             self._uploads.append(upload)
             return upload
+
+    def _free_name(self, upload: _Upload) -> str:
+        """Only called with the lock held."""
+        others = {_same(u.name) for u in self._uploads if u is not upload and u.folder == upload.folder}
+        return _numbered(upload.wanted, upload.taken | others)
+
+    def _other_name(self, upload: _Upload, tries: int):
+        """The library says something has this name, which the list did not show: take the next one."""
+        if tries >= TRIES:
+            raise _Refused(500, "Could not save it")
+        with self._lock:
+            upload.taken.add(_same(upload.name))
+            upload.name = self._free_name(upload)
+
+    def _open(self, upload: _Upload):
+        """A new file that replaces nothing."""
+        for tries in range(1, TRIES + 1):
+            try:
+                return self._files.open(upload.path, "xb")
+            except Exception as exc:
+                if not _is_taken(exc):
+                    raise
+                self._other_name(upload, tries)
+
+    def _save(self, upload: _Upload, file):
+        """Give the complete file its name. It is kept until a free one is found."""
+        save = file.close
+        for tries in range(1, TRIES + 1):
+            try:
+                return save()
+            except Exception as exc:
+                if not _is_taken(exc):
+                    raise
+                self._other_name(upload, tries)
+                save = lambda: file.save_as(upload.name)
 
     def receive(self, sent: str, length: int, read) -> str:
         """Save `length` bytes that come from read(size). Returns the name the file got."""
         upload = self._begin(sent, length)
-        path = f"{upload.folder}/{upload.name}" if upload.folder else upload.name
         status, problem = 500, "Could not save it"
         try:
             # leaving this block with an exception throws the file away: no half files
-            with self._files.open(path, "wb") as file:
+            with self._open(upload) as file:
                 while upload.received < length:
                     try:
                         data = read(min(PIECE, length - upload.received))
@@ -257,6 +303,7 @@ class Receiver:
                     file.write(data)
                     with self._lock:
                         upload.received += len(data)
+                self._save(upload, file)
             status = 200
         except _Refused as exc:
             status, problem = exc.status, str(exc)
@@ -267,7 +314,6 @@ class Receiver:
                 self._uploads.remove(upload)
                 if status == 200:
                     self._done += 1
-                    self._done_bytes += length
                     self._last = upload.name
                 else:
                     self._failed += 1
@@ -282,7 +328,7 @@ class _Server(ThreadingHTTPServer):
     receiver: Receiver
 
     def __init__(self, address, handler):
-        self._open: set[socket.socket] = set()
+        self._open: dict[socket.socket, str] = {}       # -> the address it comes from
         self._gone = threading.Condition()
         super().__init__(address, handler)
 
@@ -292,16 +338,16 @@ class _Server(ThreadingHTTPServer):
 
     def process_request(self, request, client_address):
         with self._gone:
-            if len(self._open) >= CONNECTIONS:
+            if len(self._open) >= CONNECTIONS or list(self._open.values()).count(client_address[0]) >= PER_ADDRESS:
                 request.close()
                 return
-            self._open.add(request)
+            self._open[request] = client_address[0]
         super().process_request(request, client_address)
 
     def shutdown_request(self, request):
         super().shutdown_request(request)
         with self._gone:
-            self._open.discard(request)
+            self._open.pop(request, None)
             self._gone.notify_all()
 
     def cut(self):
@@ -322,6 +368,25 @@ class _Handler(BaseHTTPRequestHandler):
     def setup(self):
         self.timeout = WAIT_S
         super().setup()
+        self._late = False
+        # a clock of its own: the timeout starts again with every byte
+        self._clock = threading.Timer(HEADERS_S, self._too_slow)
+        self._clock.daemon = True
+        self._clock.start()
+
+    def _too_slow(self):
+        self._late = True
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_RDWR)
+
+    def parse_request(self):
+        good = super().parse_request()
+        self._clock.cancel()
+        return good and not self._late
+
+    def finish(self):
+        self._clock.cancel()
+        super().finish()
 
     def log_message(self, *args):
         pass
