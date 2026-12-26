@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from fakes import Card, FakeMPD
+from fakes import Card, FakeLinux, FakeMPD
 from helpers import HELLO, Clock, on_screen, write_app
 from shuffy import hw
 from shuffy.core import __main__ as start
@@ -20,6 +20,8 @@ from shuffy.core.controls import HOME_S, Input
 from shuffy.mpd import MPDClient
 from shuffy.services.library import Song
 from shuffy.services.music import MusicService
+from shuffy.services import real_services
+from shuffy.services.system import SystemService
 from shuffy.services.volume import CONTROLS, VolumeService, level
 from shuffy.store import Store, own_apps
 
@@ -161,9 +163,10 @@ def machine(monkeypatch):
     m = Machine()
     m.card, m.mpd = Card(), FakeMPD([Song("a.mp3", "A", "Ann", 300), Song("b.mp3", "B", "Bob", 300)])
 
-    def services():         # never the sound of the computer that runs the tests
+    def services(settings, apps):         # never the sound of the computer that runs the tests
         volume = VolumeService(run=m.card)
-        return [volume, MusicService(volume, start=lambda: None, connect=functools.partial(MPDClient, port=m.mpd.port))]
+        return [volume, MusicService(volume, start=lambda: None, connect=functools.partial(MPDClient, port=m.mpd.port)),
+                SystemService(settings, apps, FakeLinux())]
 
     monkeypatch.setattr(start, "real_services", services)
 
@@ -281,6 +284,28 @@ def test_the_music_program_dies_while_music_is_open(machine, tmp_path):
         until(lambda: on_screen(machine.surface.frames[-1], "Shuffle all", True))
 
     machine.run(user, "--data", tmp_path / "data")
+
+
+def test_settings_open_although_every_part_of_linux_is_missing(machine, monkeypatch, tmp_path):
+    monkeypatch.setattr(start, "real_services", lambda settings, apps: real_services(settings, apps, FakeLinux()))
+    shutil.copytree(start.APPS / "settings", tmp_path / "apps" / "settings")
+
+    def user():
+        until(lambda: on_screen(machine.surface.frames[-1], "Settings"))
+        machine.pins.pressed = True
+        time.sleep(0.1)
+        machine.pins.pressed = False
+        until(lambda: on_screen(machine.surface.frames[-1], "unavailable"))
+        machine.pins.pressed = True
+        time.sleep(HOME_S + 0.3)
+        machine.pins.pressed = False
+        time.sleep(0.1)
+        machine.turn(20)
+        until(lambda: on_screen(machine.surface.frames[-1], "Power"))
+        machine.hold_until_off()
+
+    machine.run(user, "--apps", tmp_path / "apps", "--data", tmp_path / "data")
+    assert machine.offs == [True]
 
 
 def test_installed_apps_and_commands(machine, tmp_path):

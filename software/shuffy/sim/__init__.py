@@ -163,7 +163,7 @@ def simulate(edited: list[Manifest], port: int, browser: bool, installed: bool =
     try:
         core = Core(show=server.show, controls=controls, runner=runner, apps=apps, socket_path=short / "app.sock",
                     poweroff=lambda: line("shuffy is off"), boot=apps[0].id if len(apps) == 1 else settings.start_app,
-                    services=[*pretend_services(settings, apps), app_service], own=is_own)
+                    services=[*pretend_services(settings, lambda: apps), app_service], own=is_own)
         controls.on_push = core.wake
 
         def reload() -> list[Manifest]:

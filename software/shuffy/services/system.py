@@ -1,0 +1,85 @@
+"""The device itself: its name, the app it starts with, what is on it."""
+
+import importlib.metadata
+import logging
+import platform
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+from .. import config
+from ..core.services import Call, Service, ServiceError, arg
+from ..core.settings import NAME_LENGTH, Settings, host_name
+from ..manifest import Manifest
+
+log = logging.getLogger("shuffy")
+
+HOSTNAME = "org.freedesktop.hostname1"
+OS_RELEASE = Path("/etc/os-release")
+
+
+def _free(path: Path) -> str:
+    try:
+        free = shutil.disk_usage(path if path.exists() else "/").free
+    except OSError:
+        return "unknown"
+    return f"{free // 10**9} GB free" if free >= 10**9 else f"{free // 10**6} MB free"
+
+
+class SystemService(Service):
+    name = "system"
+
+    def __init__(self, settings: Settings, apps: Callable[[], list[Manifest]], bus=None):
+        super().__init__()
+        self._settings, self._apps, self._bus = settings, apps, bus
+        self.calls = {"apps": Call(lambda args: [{"id": i, "name": n} for i, n in self._names().items()], own=True),
+                      "start_app": Call(self._start_app, own=True), "rename": Call(self._rename, own=True),
+                      "about": Call(self._about, own=True), "check_update": Call(self._check_update, own=True)}
+
+    def _names(self) -> dict[str, str]:
+        return {a.id: a.name for a in sorted(self._apps(), key=lambda a: a.name.casefold()) if a.id != "shuffy.settings"}
+
+    def _start_app(self, args: dict):
+        app_id = arg(args, "id", str, None)
+        if app_id is not None and app_id not in self._names():
+            raise ServiceError("That app is gone")
+        self._settings.start_app = app_id
+        self.changed()
+
+    def _rename(self, args: dict):
+        name = arg(args, "name", str).strip()
+        if not 1 <= len(name) <= NAME_LENGTH or not name.isprintable():
+            raise ServiceError(f"A name has 1 to {NAME_LENGTH} characters")
+        self._settings.device_name = name
+        self.changed()
+        self._name_in_network(host_name(name))
+
+    def _name_in_network(self, host: str):
+        try:
+            for method in ("SetStaticHostname", "SetHostname"):     # for good, and now
+                self._bus.call(HOSTNAME, "/org/freedesktop/hostname1", HOSTNAME, method, "sb", (host, False))
+        except Exception as exc:        # shuffy has its name all the same
+            log.warning("the name is not known in the network: %s", exc)
+
+    def _about(self, args: dict) -> dict:
+        try:
+            version = importlib.metadata.version("shuffy")
+        except importlib.metadata.PackageNotFoundError:
+            version = "unknown"
+        return {"version": version, "system": self._system(), "storage": _free(Path(config.MUSIC_DIR))}
+
+    def _system(self) -> str:
+        try:
+            for line in OS_RELEASE.read_text(encoding="utf-8").splitlines():
+                if line.startswith("PRETTY_NAME="):
+                    return line.partition("=")[2].strip("\"'")
+        except OSError:
+            pass
+        return platform.system()
+
+    def _check_update(self, args: dict) -> str:
+        return "Updates are not made\nhere yet. On your\ncomputer: get the new\nshuffy and install it\nagain."
+
+    def state(self) -> dict:
+        start, name = self._settings.start_app, self._settings.device_name
+        return {"name": name, "host": host_name(name), "start_app": start, "start_name": self._names().get(start, "Menu")}
