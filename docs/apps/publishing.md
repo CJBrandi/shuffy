@@ -31,7 +31,7 @@ The list is [catalog/index.json](../../catalog/index.json) in this repository. `
 | App | What it is | Source |
 |---|---|---|
 | Moonguard | A game: turn the knob to swing your moon into the path of the rocks | [catalog/apps/moonguard](../../catalog/apps/moonguard) |
-| Timer | A kitchen timer that flashes when the time is up | [catalog/apps/timer](../../catalog/apps/timer) |
+| Timer | A kitchen timer that beeps and flashes when the time is up. Only while it is open: after you leave it, it keeps counting but cannot ring | [catalog/apps/timer](../../catalog/apps/timer) |
 
 To get yours in:
 

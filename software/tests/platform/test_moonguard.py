@@ -46,6 +46,17 @@ def test_the_moon_goes_round():
     assert g.moon == (start - rules.STEP) % 360
 
 
+def test_the_moon_starts_at_the_side_clear_of_the_words():
+    g = game()
+    assert g.moon in (0, 180)
+    g.click()
+    while g.state == "playing":
+        g.moon = 90
+        g.update(1 / 30)
+    g.click()
+    assert g.moon in (0, 180)
+
+
 def test_nothing_happens_before_the_click():
     g = game()
     play(g, 10)
@@ -104,16 +115,32 @@ def test_a_slow_computer_misses_nothing():
     assert g.score >= 2
 
 
-def test_it_runs_and_keeps_the_best_score(rig, tmp_path):
+def playing(rig):
     from helpers import on_screen
-    saved = tmp_path / "data" / ID / "best.json"
     r = rig(load_manifest(APP))
     r.core.launch(ID)
     r.until(lambda: on_screen(r.shown[-1], "Click to start"))
     r.controls.push("select")
-    r.until(saved.exists, seconds=6)            # the first rock hits the moon
+    r.run_for(2.5)                      # the first rock hits the moon
+    return r
+
+
+def test_nothing_is_written_while_playing_and_the_best_is_kept_on_leaving(rig, tmp_path):
+    from helpers import on_screen
+    saved = tmp_path / "data" / ID / "best.json"
+    r = playing(rig)
+    assert not saved.exists()
     r.controls.push("home")
     r.until(lambda: not r.runner.running())
     assert int(saved.read_text()) >= 1
     r.core.launch(ID)
     r.until(lambda: on_screen(r.shown[-1], f"Best {saved.read_text()}"))
+
+
+def test_the_best_is_kept_when_the_game_is_over(rig, tmp_path):
+    from helpers import on_screen
+    saved = tmp_path / "data" / ID / "best.json"
+    r = playing(rig)
+    r.until(lambda: on_screen(r.shown[-1], "Game over"), seconds=40)
+    r.until(saved.exists)
+    assert int(saved.read_text()) >= 1

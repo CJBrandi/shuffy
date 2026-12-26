@@ -81,7 +81,7 @@ def test_nothing_is_forgotten():
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=short)
-def test_the_apps_want_nothing(entry):
+def test_the_apps_want_only_what_they_need(entry):
     """For the apps that are kept here. An app that needs more is fine: change this test with it."""
     m = load_manifest(CATALOG / "apps" / short(entry))
-    assert (m.permissions, m.requires) == ((), ())
+    assert (m.permissions, m.requires) == ({"timer": ("sound",)}.get(short(entry), ()), ())

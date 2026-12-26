@@ -1,24 +1,36 @@
 """A kitchen timer. Turn to set the time, click to start and pause.
 
-There is no sound yet, so the whole screen flashes when the time is up. The timer goes on
-while you use other apps, but it can only flash when it is open.
+When the time is up the whole screen flashes and it beeps for a minute. The timer goes on
+while you use other apps, but it can only ring when it is open.
 
 This file draws and listens to the knob. The rules are in rules.py.
 """
 
 import time
+from pathlib import Path
 
 from rules import Timer, clock
 
 from shuffy import App
 
+
+
+def this_start() -> str | None:
+    """A text that is different after each start of the computer. Only Linux has one."""
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    except OSError:
+        return None
+
+
 app = App()
-timer = Timer.load(app.data.load("timer", None), time.monotonic(), time.time())
+BOOT = this_start()
+timer = Timer.load(app.data.load("timer", None), time.monotonic(), time.time(), BOOT)
 
 
 def keep():
     """Saved after every click, so that nothing is lost when the power goes."""
-    app.data.save("timer", timer.save(time.monotonic(), time.time()))
+    app.data.save("timer", timer.save(time.monotonic(), time.time(), BOOT))
 
 
 @app.on_move
@@ -50,6 +62,9 @@ def tick(dt):
     timer.update(time.monotonic())
     if timer.state != before:
         keep()
+    if timer.ring(time.monotonic()):
+        # if there is no sound, the flashing has to do: no message over it
+        app.sound.tone(880, 0.15, failed=lambda error: None)
 
 
 def middle(screen, y, text, size=1, invert=False):
@@ -66,7 +81,7 @@ def draw(screen):
         middle(screen, 16, "Time's up!", 2, invert=lit)
         middle(screen, 48, "click: again", invert=lit)
         return
-    middle(screen, -1, {"set": "Timer", "running": "Timer", "paused": "Paused"}[timer.state])
+    middle(screen, 0, {"set": "Timer", "running": "Rings only if open", "paused": "Paused"}[timer.state])
     middle(screen, 10, clock(timer.left(now)), 3)
     if timer.state == "set":
         middle(screen, 49, "turn, then click")

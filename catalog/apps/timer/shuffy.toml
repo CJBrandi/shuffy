@@ -4,4 +4,4 @@ version = "1.0.0"
 api = 1
 run = "main.py"
 icon = "icon.png"
-permissions = []
+permissions = ["sound"]

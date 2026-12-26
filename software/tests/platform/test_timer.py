@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from shuffy.manifest import load_manifest
+from shuffy.sim.pretend import PretendSound, PretendVolume
 
 APP = Path(__file__).resolve().parents[3] / "catalog" / "apps" / "timer"
 ID = "io.github.cjbrandi.timer"
@@ -76,6 +77,42 @@ def test_it_goes_on_while_the_app_is_closed(away, state, left):
         assert again.left(now=7) == left
 
 
+@pytest.mark.parametrize("jump", [-7200, -60, 90, 7200, 10 ** 8])
+def test_a_corrected_clock_changes_nothing_until_the_next_start(jump):
+    t = rules.Timer()
+    t.click(now=50)
+    saved = json.loads(json.dumps(t.save(now=50, wall=1000, boot="a")))
+    again = rules.Timer.load(saved, now=150, wall=1100 + jump, boot="a")
+    assert (again.state, again.left(now=150)) == ("running", 200)
+    assert rules.Timer.load(saved, now=351, wall=1301 + jump, boot="a").state == "done"
+
+
+def test_after_a_new_start_the_clock_of_the_day_counts():
+    t = rules.Timer()
+    t.click(now=5000)
+    saved = t.save(now=5000, wall=1000, boot="a")
+    for boot in ("b", None):            # switched off meanwhile, or a computer without the file
+        again = rules.Timer.load(saved, now=3, wall=1100, boot=boot)
+        assert again.left(now=3) == 200
+    old = t.save(now=5000, wall=1000)
+    assert rules.Timer.load(old, now=3, wall=1100, boot=None).left(now=3) == 200
+    assert rules.Timer.load({**saved, "mono": "x"}, now=3, wall=1100, boot="a").state == "set"
+
+
+def test_it_rings_once_a_second_for_a_while():
+    t = rules.Timer()
+    t.click(now=0)
+    assert not t.ring(now=10)
+    t.update(now=300)
+    rung = [n / 4 for n in range(1200, 2400) if t.ring(now=n / 4)]     # four looks a second for 5 minutes
+    assert rung[:3] == [300, 301, 302] and len(rung) == rules.RINGS
+    t.click(now=600)
+    assert not t.ring(now=601)
+    t.click(now=700)
+    t.update(now=1000)
+    assert t.ring(now=1000)
+
+
 def test_a_paused_timer_and_the_time_are_kept():
     t = rules.Timer()
     t.turn(4)
@@ -106,6 +143,7 @@ def test_it_runs_leaves_and_comes_back(rig, tmp_path):
     r.controls.push("move", -100)
     r.controls.push("select")
     r.until(lambda: on_screen(r.shown[-1], "click: pause"))
+    assert on_screen(r.shown[-1], "Rings only if open")
     r.controls.push("back")             # leaves, the timer goes on
     r.until(lambda: not r.runner.running())
     saved = json.loads((tmp_path / "data" / ID / "timer.json").read_text())
@@ -114,12 +152,25 @@ def test_it_runs_leaves_and_comes_back(rig, tmp_path):
     r.until(lambda: on_screen(r.shown[-1], "click: pause"))
 
 
-def test_time_is_up(rig, tmp_path):
+class Counting(PretendSound):
+    opened = 0
+
+    def _open(self, args):
+        out = super()._open(args)
+        self.opened += 1
+        return out
+
+
+@pytest.mark.parametrize("sound", [True, False])
+def test_time_is_up(rig, tmp_path, sound):
+    """With no sound it flashes all the same, and nothing is shown about it."""
     from helpers import on_screen
     folder = tmp_path / "data" / ID
     folder.mkdir(parents=True)
     (folder / "timer.json").write_text(json.dumps({"length": 30, "state": "running", "end": time.time() + 1.5}))
-    r = start(rig)
+    service = Counting(PretendVolume()) if sound else None
+    r = rig(load_manifest(APP), services=[service] if sound else [])
+    r.core.launch(ID)
     r.until(lambda: on_screen(r.shown[-1], "click: pause"))
     seen = set()
 
@@ -127,5 +178,9 @@ def test_time_is_up(rig, tmp_path):
         seen.add(r.shown[-1][0])        # the corner: lit and dark in turn
         return seen >= {0, 255}
     r.until(flashed, seconds=6)
+    r.run_for(2.3)
+    if sound:
+        assert 2 <= service.opened <= 4
+    assert on_screen(r.shown[-1], "click: again") or on_screen(r.shown[-1], "click: again", True)
     r.controls.push("select")
     r.until(lambda: on_screen(r.shown[-1], "turn, then click"))
