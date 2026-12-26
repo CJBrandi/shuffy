@@ -1,9 +1,13 @@
 """As slow and with as little memory as a Pi Zero 2 W."""
 
+import asyncio
 import subprocess
 import sys
+import time
 
-from shuffy_emulator import paths
+import pytest
+
+from shuffy_emulator import device, paths
 from shuffy_emulator.device import MEMORY_MB
 from shuffy_emulator.guest.layer import pi_pace
 from test_device import SOFTWARE, bad, emu, log, until  # noqa: F401
@@ -11,8 +15,11 @@ from test_device import SOFTWARE, bad, emu, log, until  # noqa: F401
 LAYER = paths.PACKAGE / "guest" / "layer"
 
 
-def test_work_takes_as_long_as_on_a_pi():
+@pytest.mark.parametrize("counter", [True, False] if sys.platform == "darwin" else [True])
+def test_work_takes_as_long_as_on_a_pi(counter, monkeypatch):
     """And what leaves the program is not early: each burst has been waited for when settle() returns."""
+    if not counter:
+        monkeypatch.setenv("SHUFFY_EMU_NO_COUNTER", "1")
     code = f"""if True:
         import sys, time
         sys.path.insert(0, {str(LAYER)!r})
@@ -28,11 +35,17 @@ def test_work_takes_as_long_as_on_a_pi():
         used = time.process_time()
         time.sleep(1)
         print(time.process_time() - used)"""
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=60).stdout
     *times, idle = map(float, out.split())
     print(times, idle)
     assert 0.8 < sorted(times[:5])[2] < 4 and 0.8 < times[5] < 4       # a busy test machine only makes it longer
     assert idle < 0.05
+
+
+def test_a_meter_that_stands_still_ends(monkeypatch):
+    monkeypatch.setattr(pi_pace, "_meters", lambda: (lambda: 0, None, None, None))
+    start = time.perf_counter()
+    assert pi_pace.measure() == 0 and time.perf_counter() - start < 10
 
 
 def test_speed_is_chosen_and_kept(emu, tmp_path):
@@ -74,3 +87,12 @@ def test_memory_runs_out(emu, tmp_path):
     assert f"a Pi has about {MEMORY_MB} MB" in log(emu)
     until(lambda: emu.ask("status")["memory"] < 60)
     assert emu.ask("status")["state"] == "running" and emu.ask("status")["starts"] == 1
+
+
+def test_full_speed_when_the_computer_does_not_tell(monkeypatch):
+    monkeypatch.setattr(pi_pace, "measure", lambda: 0)
+    shuffy = device.Device()
+    said = []
+    shuffy.say = said.append
+    assert asyncio.run(shuffy._slow()) == 0 and not shuffy.pi_speed and "full speed" in said[0]
+    assert asyncio.run(shuffy._slow()) == 0 and len(said) == 1

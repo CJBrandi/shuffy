@@ -75,7 +75,7 @@ def guest(root: Path, port: int, token: str, mpd_port: int, bus: str, slow: floa
             "DBUS_SYSTEM_BUS_ADDRESS": bus}
     if slow:
         env["SHUFFY_EMU_SLOW"] = str(slow)
-    for name in ("SHUFFY_EMU_LAYER", "SHUFFY_CATALOG"):     # another app list, to try one before it is online
+    for name in ("SHUFFY_EMU_LAYER", "SHUFFY_EMU_NO_COUNTER", "SHUFFY_CATALOG"):     # another app list, to try one before it is online
         if os.environ.get(name):
             env[name] = os.environ[name]
     return program, env
@@ -373,6 +373,9 @@ class Device:
         """What a Pi computes in a second, or 0 for as fast as this computer."""
         if self.pi_speed and not self._pi_second:
             self._pi_second = await asyncio.to_thread(pi_pace.measure)
+            if not self._pi_second:
+                self.pi_speed = False
+                self.say("--- this computer does not tell how much a program computes: full speed, and no limit for memory")
         return self._pi_second if self.pi_speed else 0
 
     def memory(self) -> dict[int, int]:

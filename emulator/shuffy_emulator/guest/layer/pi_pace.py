@@ -53,7 +53,8 @@ def _meters():
         libc, info, pid = ctypes.PyDLL(None), (ctypes.c_uint64 * 64)(), os.getpid()
 
         def rusage(field):
-            libc.proc_pid_rusage(pid, 4, info)      # rusage_info_v4: 16 bytes of uuid, then these
+            if libc.proc_pid_rusage(pid, 4, info):      # rusage_info_v4: 16 bytes of uuid, then these
+                return 0
             return info[field]
 
         class Event(ctypes.Structure):
@@ -69,7 +70,9 @@ def _meters():
                 if libc.kevent(queue, ctypes.byref(timer), 1, ctypes.byref(came), 1, None) < 0:
                     libc.usleep(int(min(seconds, 0.9) * 1e6))
             return sleep
-        return lambda: rusage(31), lambda: rusage(9), exact(libc), exact(ctypes.CDLL(None))      # PyDLL keeps Python's lock, CDLL does not
+        # A Mac in a virtual machine, such as GitHub's, may not count instructions. Then it is time after all.
+        counts = rusage(31) > 0 and "SHUFFY_EMU_NO_COUNTER" not in os.environ
+        return (lambda: rusage(31)) if counts else time.process_time_ns, lambda: rusage(9), exact(libc), exact(ctypes.CDLL(None))      # PyDLL keeps Python's lock, CDLL does not
     if sys.platform == "win32":
         # Windows counts processor time in steps of 16 ms, but cycles exactly.
         kernel, cycles = ctypes.PyDLL("kernel32"), ctypes.c_uint64()
@@ -98,11 +101,12 @@ def _meters():
 
 
 def measure(seconds: float = 0.1) -> float:
-    """How much a Pi computes in a second, in this computer's unit. The best of several tries: other programs are in the way."""
+    """How much a Pi computes in a second, in this computer's unit. The best of several tries: other programs are in the way.
+    0 if this computer does not tell."""
     used, *_ = _meters()
     best, until = 0.0, time.perf_counter() + seconds
     work(1000)
-    while not best or time.perf_counter() < until:
+    while time.perf_counter() < until or (not best and time.perf_counter() < until + 2):
         start = used()
         work(1000)
         spent = used() - start
