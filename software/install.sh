@@ -105,8 +105,9 @@ if [ -d "$HOME_DIR" ] && [ ! -e "$HOME_DIR/Music" ] && [ ! -L "$HOME_DIR/Music" 
 fi
 
 # apps with files-write add and replace files: they may write into the folders, old files stay as they are
-find -H "$MUSIC" -type d -exec chgrp "$FILES_GROUP" {} +
-find -H "$MUSIC" -type d -exec chmod g+ws {} +      # after chgrp, which may take the s away
+# (not on another disk below it, and a card without rights must not stop the installation)
+find -H "$MUSIC" -xdev -type d -exec chgrp "$FILES_GROUP" {} + && find -H "$MUSIC" -xdev -type d -exec chmod g+ws {} + ||     # after chgrp, which may take the s away
+    echo "Apps cannot save into every folder of $MUSIC." >&2
 mkdir -p "$SHARED"
 chown "$OWNER:$FILES_GROUP" "$SHARED"
 chmod 2775 "$SHARED"

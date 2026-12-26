@@ -60,7 +60,7 @@ if "SHUFFY_EMU_CARD" in os.environ:
 
     _HERE = {"/run/shuffy": os.path.join(os.environ["SHUFFY_EMU_RUN"], "shuffy"), "/opt/shuffy": os.environ["SHUFFY_EMU_ROOT"]}
     for _place in ("/etc/shuffy-device", "/etc/hostname", "/etc/os-release", "/etc/asound.conf", "/etc/mpd.conf",
-                   "/var/lib/shuffy", "/var/lib/mpd", "/var/tmp", "/srv/music", "/boot/firmware"):
+                   "/var/lib/shuffy", "/var/lib/mpd", "/var/tmp", "/srv/music", "/srv/shuffy", "/boot/firmware"):
         _HERE[_place] = os.path.join(os.environ["SHUFFY_EMU_CARD"], *_place.split("/")[1:])
 
     def on_card(path):

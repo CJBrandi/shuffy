@@ -495,8 +495,8 @@ class Core:
 
     # -- app.pick_file ------------------------------------------------------------
     def _shared(self) -> Files:
-        root = str(self.runner.files)
-        return Files(self.runner.files, music=config.MUSIC_DIR if root == config.SHARED_DIR else None)
+        root = Path(self.runner.files)
+        return Files(root, music=Path(config.MUSIC_DIR) if root == Path(config.SHARED_DIR) else None)
 
     def _pick_file(self, number: int, args: dict):
         suffix = args.get("suffix", "")
@@ -563,6 +563,10 @@ class Core:
 
     def _send_file(self, message: dict, fd: int):
         """A reply with an open file beside it."""
+        if not hasattr(socket, "SCM_RIGHTS"):       # the emulator on Windows
+            os.close(fd)
+            self._send({"type": "reply", "id": message["id"], "ok": False, "error": "Windows cannot do that"})
+            return
         self._pack_move()
         self._files.append([len(self._out), fd])
         self._send(message)

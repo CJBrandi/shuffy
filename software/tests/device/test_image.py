@@ -48,4 +48,4 @@ def test_shuffy_is_there():
     assert (AT / "opt/shuffy/current/shuffy/core/__main__.py").exists() and (AT / "usr/local/bin/shuffy").exists() and (AT / "etc/shuffy-device").exists()
     assert not list((AT / "var/lib").glob("shuffy")) or not list((AT / "var/lib/shuffy").iterdir())
     music = (AT / "srv/music").stat()
-    assert music.st_mode & 0o7777 == 0o2775 and f"shuffy:x:{music.st_gid}:" in read("etc/group")
+    assert music.st_mode & 0o7777 == 0o2775 and f"shuffy-files:x:{music.st_gid}:" in read("etc/group")

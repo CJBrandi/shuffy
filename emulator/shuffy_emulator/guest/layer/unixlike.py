@@ -76,9 +76,16 @@ class Socket(_Base):
         finally:
             self.settimeout(before)
 
+    def recvmsg(self, size, extra=0, flags=0):
+        return self.recv(size, flags), [], 0, None
+
 
 socket.socket = Socket
 socket.AF_UNIX = UNIX
+if hasattr(socket, "SCM_RIGHTS"):       # Windows cannot hand an open file to another program: no app sounds, no file picker
+    del socket.SCM_RIGHTS
+if not hasattr(socket, "CMSG_SPACE"):
+    socket.CMSG_SPACE = lambda size: size
 if _WINDOWS:
     socket.SO_PEERCRED = PEERCRED
     socket.MSG_DONTWAIT = DONTWAIT

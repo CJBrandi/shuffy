@@ -13,6 +13,7 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
+from .. import config
 from ..manifest import Manifest
 
 LOG_LINES = 200
@@ -59,7 +60,8 @@ class ProcessRunner:
         data.mkdir(parents=True, exist_ok=True)
         # shuffy's own library first, so that no app can bring another one
         path = os.pathsep.join(str(p) for p in (PACKAGE_ROOT, manifest.packages, os.environ.get("PYTHONPATH")) if p)
-        shared = files_env(manifest.permissions, self.files.resolve())
+        music = Path(config.MUSIC_DIR) if self.files == Path(config.SHARED_DIR) else None      # as in the emulator
+        shared = files_env(manifest.permissions, self.files.resolve(), music)
         if shared:
             (self.files / "music").mkdir(parents=True, exist_ok=True)
         inherited = {k: v for k, v in os.environ.items() if k not in FILE_ENV}

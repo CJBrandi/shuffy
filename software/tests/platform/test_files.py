@@ -5,7 +5,14 @@ import os
 
 import pytest
 
-from shuffy.files import Files, FilesError, clean
+import shuffy.files
+from shuffy.files import Files, FilesError, FileTaken, clean
+
+
+@pytest.fixture(params=["_FdFolder", "_PathFolder"], autouse=True)
+def way(request, monkeypatch):
+    """Both ways of getting at a folder, also the one for Windows."""
+    monkeypatch.setattr(shuffy.files, "_Folder", getattr(shuffy.files, request.param))
 
 
 @pytest.fixture
@@ -127,9 +134,50 @@ def test_music_is_another_folder(tmp_path, folder):
     assert [e.name for e in files.list("music")] == ["song.mp3"]
 
 
-def test_leftovers_are_removed(files, folder):
-    f = files.open("notes/x", "wb")
-    f.write(b"1")
-    assert len(os.listdir(folder / "notes")) == 2
-    clean(folder)
-    assert os.listdir(folder / "notes") == ["a.txt"]
+def test_leftovers_are_removed_but_not_what_is_being_written(files, folder):
+    (folder / "notes" / ".shuffy-part-old").write_text("half")
+    with files.open("notes/x", "wb") as f:
+        f.write(b"1")
+        clean(folder)
+    assert sorted(os.listdir(folder / "notes")) == ["a.txt", "x"]
+
+
+def test_new_files_only(files, folder, tmp_path):
+    os.symlink(tmp_path / "secret.txt", folder / "link")
+    for name in ("notes/a.txt", "notes", "link"):
+        with pytest.raises(FileTaken):
+            files.open(name, "xb")
+    with files.open("new", "xb") as f:
+        f.write(b"mine")
+        (folder / "new").write_text("came by SSH meanwhile")
+        (folder / "new 2").write_text("this one too")
+        for close in (f.close, lambda: f.save_as("new 2")):
+            with pytest.raises(FileTaken):
+                close()
+        for outside in ("../x", "..", ""):
+            with pytest.raises(FilesError):
+                f.save_as(outside)
+        f.save_as("new 3")
+    assert {p.name: p.read_text() for p in folder.glob("*new*")} == {
+        "new": "came by SSH meanwhile", "new 2": "this one too", "new 3": "mine"}
+    assert not list(folder.glob(".*"))
+
+
+def test_a_taken_name_leaves_nothing(files, folder):
+    with pytest.raises(FileTaken):
+        with files.open("new", "xb") as f:
+            (folder / "new").write_text("theirs")
+    assert (folder / "new").read_text() == "theirs" and not list(folder.glob(".*"))
+
+
+def test_a_card_without_rights_and_links(files, folder, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise PermissionError(errno.EPERM, "Operation not permitted")
+    monkeypatch.setattr(os, "fchmod", refuse)
+    monkeypatch.setattr(os, "link", refuse)
+    before = len(os.listdir("/dev/fd"))
+    for mode, name in (("wb", "one"), ("xb", "two")):
+        with files.open(name, mode) as f:
+            f.write(b"x")
+    assert (folder / "one").exists() and (folder / "two").exists() and not list(folder.glob(".*"))
+    assert len(os.listdir("/dev/fd")) == before

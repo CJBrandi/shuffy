@@ -105,6 +105,7 @@ def prepare_card():
     """What the installer and Linux have made before the firmware starts."""
     shutil.rmtree(paths.RUN, ignore_errors=True)
     music.fill(paths.CARD / "srv" / "music")
+    (paths.CARD / "srv" / "shuffy").mkdir(exist_ok=True)       # the shared folder of apps
     for folder in (paths.RUN, paths.RUN / "memory", *(paths.CARD / f for f in ("etc", "var/lib", "var/tmp", "boot/firmware"))):
         folder.mkdir(parents=True, exist_ok=True)
     (paths.CARD / "etc" / "shuffy-device").touch()

@@ -40,7 +40,7 @@ emu shuffy install my-game --yes                    # the shuffy command, as if 
 - Two at once: give each its own `SHUFFY_EMU_HOME`. Without use for 30 minutes it ends itself.
 
 ## Firmware
-A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, whether `shuffy.service` names it or the old player; as long as both are there, `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; what is on the card is shared by all of them, like on one SD card. The card is the folder `~/.shuffy-emulator/card`, with places as on Linux: `/var/lib/shuffy`, `/srv/music`, `/etc/shuffy-device`. Firmware that opens those with `Path` or `open` gets the ones on the card.
+A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit>` of this repository. If it has Shuffy OS (`shuffy/core/__main__.py`), that is started, whether `shuffy.service` names it or the old player; as long as both are there, `emu boot player` and the button in the window change that. Otherwise the program is the one its `shuffy.service` names. Each version is kept; what is on the card is shared by all of them, like on one SD card. The card is the folder `~/.shuffy-emulator/card`, with places as on Linux: `/var/lib/shuffy`, `/srv/music`, `/srv/shuffy`, `/etc/shuffy-device`. Firmware that opens those with `Path` or `open` gets the ones on the card.
 
 ## Like the real one
 - The display gets the real bytes and is mounted upside down, as on board rev 0.6: the wrong driver or rotation shows.
@@ -60,7 +60,7 @@ A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit
 | Wi-Fi | NetworkManager on a D-Bus system bus: search, join, wrong password, saved networks, on and off |
 | Bluetooth | BlueZ and BlueALSA on the same bus: search, pair, connect, headphones that come back by themselves |
 | Name | hostnamed |
-| Folders | `/var/lib/shuffy`, `/run/shuffy`, `/srv/music`, `/etc/shuffy-device` and a few more, for programs that use `Path` or `open` |
+| Folders | `/var/lib/shuffy`, `/run/shuffy`, `/srv/music`, `/srv/shuffy`, `/etc/shuffy-device` and a few more, for programs that use `Path` or `open` |
 
 ## Speed and memory of the Pi
 Programs of the shuffy run as slowly as on a Pi Zero 2 W and get as little memory. `emu speed full`, or the button in the window, switches that off; `emu speed pi` switches it on. Both start the firmware again, and the choice is kept.
@@ -97,7 +97,7 @@ Nothing here was ever compared with a real shuffy: none has been built. The part
 - **Python packages of apps** are fetched for this computer, not for the Pi: one may exist for the one and not for the other.
 - **The Python** is this computer's, 3.11 or newer; the Pi has 3.11 or 3.13.
 - **`install.sh` and the SD card image** are not tried here.
-- **On Windows** the shutdown hook only runs if Git is installed; otherwise its effect is assumed. Links, file locks and Unix sockets are replaced by what Windows has.
+- **On Windows** the shutdown hook only runs if Git is installed; otherwise its effect is assumed. Links, file locks and Unix sockets are replaced by what Windows has. Sounds of apps and the file picker say that Windows cannot do that.
 
 **Passing here does not mean it works on hardware.**
 

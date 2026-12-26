@@ -115,7 +115,6 @@ def main(argv: list[str] | None = None):
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
 
     pins = hw.Pins()
-    files.clean(Path(config.SHARED_DIR), Path(config.MUSIC_DIR))     # no app runs yet
     knob = RealKnob(pins)
     try:
         surface = hw.OledSurface(pins.oled_pins())
@@ -135,6 +134,8 @@ def main(argv: list[str] | None = None):
     runner = (SandboxRunner if args.sandbox else ProcessRunner)(saved, on_line=lambda line: log.info("app: %s", line))
     if Path(config.SHARED_DIR).is_dir():
         runner.files = Path(config.SHARED_DIR)
+    # beside the rest: with much music this takes a while
+    threading.Thread(target=files.clean, args=(Path(config.SHARED_DIR), Path(config.MUSIC_DIR)), daemon=True).start()
     with tempfile.TemporaryDirectory(prefix="shuffy-") if not args.sandbox else contextlib.nullcontext("/run/shuffy") as folder:
         socket_path = Path(folder) / "app.sock"
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps, store), poweroff=poweroff,
