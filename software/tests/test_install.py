@@ -45,7 +45,7 @@ def test_it_never_restarts_and_never_touches_the_latch():
 
 
 def test_the_service_starts_shuffy_os():
-    assert "ExecStart=/usr/bin/python3 -m shuffy.core\n" in UNIT and "mpd" not in UNIT
+    assert "ExecStart=/usr/bin/python3 -m shuffy.core --sandbox\n" in UNIT and "mpd" not in UNIT
     assert "Type=notify" in UNIT and "StartLimitIntervalSec=0" in UNIT and "KillMode=mixed" in UNIT
     seconds = float(UNIT.split("WatchdogSec=")[1].split()[0])
     from shuffy.core.__main__ import WATCHDOG_S

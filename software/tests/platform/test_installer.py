@@ -409,3 +409,22 @@ def test_name_must_be_the_one_in_the_list(shop):
     shop.list_app(shop.app(), name="Friendly")
     with pytest.raises(InstallError, match="app list"):
         shop.installer.look("friendly")
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_saved_data_behind_a_link_is_deleted_too(shop, installed):
+    """On the device systemd keeps it in /var/lib/private and makes a link."""
+    app = shop.install(shop.app())
+    behind = shop.tmp / "private" / app.manifest.id
+    behind.mkdir(parents=True)
+    (behind / "best.txt").write_text("7")
+    shop.data.mkdir(exist_ok=True)
+    (shop.data / app.manifest.id).symlink_to(behind)
+    assert shop.installer.saved(app.manifest.id)
+    if installed:
+        shop.installer.remove(app.manifest.id, data=True)
+    else:
+        shop.installer.remove(app.manifest.id, data=False)
+        assert (behind / "best.txt").exists()
+        shop.installer.forget(app.manifest.id)
+    assert not behind.exists() and not (shop.data / app.manifest.id).is_symlink()

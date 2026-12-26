@@ -9,7 +9,7 @@ NotifyAccess=main
 Environment=PYTHONPATH=/opt/shuffy/current
 WorkingDirectory=/opt/shuffy/current
 RuntimeDirectory=shuffy
-ExecStart=/usr/bin/python3 -m shuffy.core
+ExecStart=/usr/bin/python3 -m shuffy.core --sandbox
 Restart=on-failure
 RestartSec=2
 WatchdogSec=20

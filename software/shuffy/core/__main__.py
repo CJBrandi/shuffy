@@ -1,6 +1,6 @@
 """Runs the core on the real screen, knob and button: `python -m shuffy.core`.
 
-Meant for shuffy.service, in place of `shuffy.app`. Nothing starts it by itself yet.
+shuffy.service starts it with --sandbox: then systemd locks the apps in (sandbox.py).
 
 Failure rules, the same as in shuffy.app:
   - A missing display or encoder is logged, and shuffy runs without it: the button must
@@ -15,6 +15,7 @@ at all, never a loud one. A part of Linux that is missing makes its screen say s
 """
 
 import argparse
+import contextlib
 import logging
 import os
 import queue
@@ -29,12 +30,13 @@ from pathlib import Path
 from .. import hw, sdnotify
 from ..installer import Installer
 from ..services import real_services
-from ..store import Store, find_apps
+from ..store import APPS_DATA, Store, find_apps
 from .app_service import AppService
 from .command import CommandServer, command_path
 from .controls import Input, KnobControls
 from .core import Core
 from .runner import ProcessRunner
+from .sandbox import SandboxRunner
 from .settings import Settings
 
 log = logging.getLogger("shuffy")
@@ -107,7 +109,8 @@ def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(prog="python -m shuffy.core", description="Shuffy OS on the real hardware.")
     parser.add_argument("--apps", type=Path, default=APPS, help="folder with the app folders (default: %(default)s)")
     parser.add_argument("--data", type=Path, default=Path(os.environ.get("STATE_DIRECTORY", "").split(":")[0] or DATA),
-                        help="folder for what apps save (default: %(default)s)")
+                        help="folder for installed apps and settings, and for what apps save (default: %(default)s)")
+    parser.add_argument("--sandbox", action="store_true", help=f"lock apps in with systemd; what they save is in {APPS_DATA} then")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -125,14 +128,18 @@ def main(argv: list[str] | None = None):
 
     stop = threading.Event()
     store = Store(args.data)
-    app_service = AppService(Installer(store, args.apps, args.data / "data"))
+    saved = APPS_DATA if args.sandbox else args.data / "data"
+    app_service = AppService(Installer(store, args.apps, saved))
     settings = Settings(args.data / "device")
-    runner = ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line))
-    with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
+    runner = (SandboxRunner if args.sandbox else ProcessRunner)(saved, on_line=lambda line: log.info("app: %s", line))
+    with tempfile.TemporaryDirectory(prefix="shuffy-") if not args.sandbox else contextlib.nullcontext("/run/shuffy") as folder:
+        socket_path = Path(folder) / "app.sock"
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps, store), poweroff=poweroff,
-                    runner=runner, socket_path=Path(folder) / "app.sock", services=[app_service, *real_services(settings, lambda: core.apps)],
+                    runner=runner, socket_path=socket_path, services=[app_service, *real_services(settings, lambda: core.apps)],
                     own=lambda app: app.folder.resolve().parent == args.apps.resolve(),     # its place, not its id
                     boot=settings.start_app)
+        if args.sandbox:
+            socket_path.chmod(0o666)        # each app has another user. The core looks where a caller belongs
         commands = CommandServer(command_path(args.data), core, runner, lambda: find_apps(args.apps, store))
         app_service.installer.changed = commands.tell
         try:

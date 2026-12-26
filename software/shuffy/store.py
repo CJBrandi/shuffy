@@ -27,7 +27,9 @@ from .manifest import Manifest, ManifestError, load_manifest
 log = logging.getLogger("shuffy")
 
 _ID = re.compile(r"[a-z0-9-][a-z0-9.-]*")       # no paths
-DEVICE = Path("/etc/shuffy-device")     # this file exists on a real shuffy only
+DEVICE = Path("/etc/shuffy-device")     # this file exists on a real shuffy only (and in the emulator)
+APPS_DATA = Path("/var/lib/shuffy-apps")    # what apps save, when they are locked in: systemd gives each one its folder
+SYSTEMD = Path("/run/systemd/system")
 
 
 class Busy(Exception):
@@ -44,6 +46,11 @@ def default_root() -> Path:
     if root := os.environ.get("SHUFFY_ROOT"):
         return Path(root)
     return Path("/var/lib/shuffy") if DEVICE.exists() else Path.home() / ".cache" / "shuffy-sim" / "installed"
+
+
+def locked_in() -> bool:
+    """Are apps locked in here? In the simulator and the emulator they are not."""
+    return DEVICE.exists() and SYSTEMD.is_dir()
 
 
 def own_apps(folder: Path) -> list[Manifest]:

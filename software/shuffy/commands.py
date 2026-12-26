@@ -10,7 +10,7 @@ from .core.command import ask, command_path
 from .installer import EXPECTED, Installer, InstallError, Offer, problem
 from .manifest import PERMISSION_WORDS, load_manifest
 from .package import PackageError, pack as pack_app
-from .store import DEVICE, Store, default_root
+from .store import APPS_DATA, DEVICE, Store, default_root, locked_in
 
 log = logging.getLogger("shuffy")
 log.addHandler(logging.NullHandler())       # what only helps to find mistakes is shown with --verbose
@@ -20,7 +20,7 @@ SYSTEM = Path(__file__).resolve().parents[1] / "apps"       # shuffy's own apps
 
 def make_installer() -> Installer:
     root = default_root()
-    data = root / "data" if DEVICE.exists() else Path.home() / ".cache" / "shuffy-sim"
+    data = APPS_DATA if locked_in() else root / "data" if DEVICE.exists() else Path.home() / ".cache" / "shuffy-sim"
     installer = Installer(Store(root), SYSTEM, data)
     installer.changed = _tell
     return installer
@@ -76,7 +76,8 @@ def _describe(offer: Offer):
         print(f"It brings Python packages: {', '.join(m.requires)}")
     if not offer.checked:
         print("It is not from the app list: nobody has looked at it. Install only what you trust.")
-    print("Apps are not locked in yet: it can do whatever you can on this computer.")
+    if not locked_in():
+        print("Apps are not locked in here: it can do whatever you can on this computer.")
 
 
 def install(what: str, yes: bool) -> int:

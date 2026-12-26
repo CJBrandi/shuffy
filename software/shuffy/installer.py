@@ -216,7 +216,7 @@ class Installer:
                 raise InstallError(f"{app_id} is not installed") from None
         self.changed()      # an open app saves once more when it ends
         if data and self.saved(app_id):
-            shutil.rmtree(self.data / app_id)
+            _delete(self.data / app_id)
         if not self.saved(app_id) and app_id not in self.store.ids():
             self.store.forget_source(app_id)        # nothing left to protect
 
@@ -229,13 +229,20 @@ class Installer:
             raise InstallError(f"{_short(app_id)} is not installed, and nothing is known of it")
         with self.store.changing():
             if self.saved(app_id):
-                shutil.rmtree(self.data / app_id)
+                _delete(self.data / app_id)
             self.store.forget_source(app_id)
 
     def saved(self, app_id: str) -> Path | None:
         """The folder with what this app saved, if there is anything."""
         folder = self.data / app_id
         return folder if folder.is_dir() and any(folder.iterdir()) else None
+
+
+def _delete(folder: Path):
+    """On the device it is a link to where systemd keeps it."""
+    shutil.rmtree(folder.resolve())
+    if folder.is_symlink():
+        folder.unlink()
 
 
 def _copy(folder: Path, to: Path):

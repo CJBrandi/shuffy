@@ -1,6 +1,6 @@
-"""Starts and stops one app as an ordinary process. The simulator uses this one.
+"""Starts and stops one app as an ordinary process. The simulator and the emulator use this one.
 
-On the Pi a runner with the same methods will start apps through systemd, sandboxed.
+On the device sandbox.py takes its place: the same methods, but systemd locks the app in.
 """
 
 import os
@@ -17,7 +17,7 @@ from ..manifest import Manifest
 
 LOG_LINES = 200
 LINE_BYTES = 4096
-_PACKAGE_ROOT = str(Path(__file__).resolve().parents[2])
+PACKAGE_ROOT = str(Path(__file__).resolve().parents[2])
 
 
 class ProcessRunner:
@@ -41,7 +41,7 @@ class ProcessRunner:
         data = self.data_root / manifest.id
         data.mkdir(parents=True, exist_ok=True)
         # shuffy's own library first, so that no app can bring another one
-        path = os.pathsep.join(str(p) for p in (_PACKAGE_ROOT, manifest.packages, os.environ.get("PYTHONPATH")) if p)
+        path = os.pathsep.join(str(p) for p in (PACKAGE_ROOT, manifest.packages, os.environ.get("PYTHONPATH")) if p)
         process = subprocess.Popen(
             [sys.executable, str(program)] if program.suffix == ".py" else [str(program)],
             cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
