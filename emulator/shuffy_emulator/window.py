@@ -303,9 +303,9 @@ class Window:
             says += f", started {st['starts']} times"
         if self.lost:
             says = "The emulator has stopped. Close this window and open it again"
-        self._text(self.notice or says, there + 8, y + 5, WARN if self.notice or self.lost or state == "stopped" else SOFT,
-                   width=SIZE[0] - MARGIN - there - 8)
         y += 40
+        left = x + 290
+        self._text(self.notice or says, left, y, WARN if self.notice or self.lost or state == "stopped" else INK, width=SIZE[0] - MARGIN - left)
         self.list_area = pygame.Rect(x, y, 270, PANEL - 48)
         self.first = max(0, min(self.first, len(self.versions) - 6))
         self._text("Firmware (or drop a folder or zip here)", x, y, SOFT, width=270)
@@ -315,9 +315,8 @@ class Window:
             self._text(("● " if current else "○ ") + name, x, row.y, INK if current else SOFT, width=270)
             if not current:
                 self.buttons.append((row, lambda name=name: self.slow.send("use", name=name)))
-        left = x + 290
-        for i, line in enumerate(self.log[-8:]):
-            self._text(line, left, y + i * 15, WARN if "WARNING" in line or "Error" in line else SOFT, self.small, SIZE[0] - MARGIN - left)
+        for i, line in enumerate(self.log[-7:]):
+            self._text(line, left, y + 22 + i * 15, WARN if "WARNING" in line or "Error" in line else SOFT, self.small, SIZE[0] - MARGIN - left)
 
     def _load(self, source: str):
         self.notice = "Loading…"
