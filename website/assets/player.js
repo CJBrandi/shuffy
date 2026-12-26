@@ -326,26 +326,38 @@
   function wifi(at = 0) {
     const rows = networks.map(n => row((n.name === network ? '*' : ' ') + n.name + (n.locked ? '' : ' (open)'), '|'.repeat(n.bars)));
     list('Wi-Fi', [...rows, 'Other network', 'Search again', 'Turn Wi-Fi off'], n => {
-      const one = networks[n], back = () => wifi(n);
-      if (n === rows.length) return typing('Network name', s => {
-        if (!s || !s.trim()) return back();
-        typing('Password for ' + s.trim(), p => p === null ? back() : busy('Connecting to ' + s.trim() + '...', back, () => message('No answer', back)));
-      }, '', 32);
-      if (n === rows.length + 1) return search();
-      if (!one) return confirm('Turn Wi-Fi off?' + ENDS, yes => { if (yes) { wifiOn = false; network = ''; wifiOff(); } else back(); });
-      const join = () => busy('Connecting to ' + one.name + '...', back, () => { network = one.name; one.known = true; message('Connected to ' + one.name + '.', back); });
-      const password = start => typing('Password for ' + one.name, s => {
-        if (s === null) back();
-        else if (s.length < 8) message('A Wi-Fi password has 8 to 63 characters.', () => password(s));
-        else join();
-      }, start);
-      const go = () => one.locked && !one.known ? password('') : join();
-      const connect = () => network ? confirm('Leave ' + network + '?' + ENDS, yes => yes ? go() : back()) : go();
-      const forget = () => confirm('Forget ' + one.name + '?' + (network === one.name ? ENDS : ''), yes => { if (yes) { one.known = false; if (network === one.name) network = ''; } back(); });
-      if (network === one.name) list(one.name, ['Forget'], forget, back);
-      else if (one.known) list(one.name, ['Connect', 'Forget'], k => k ? forget() : connect(), back);
-      else connect();
+      if (n < rows.length) nearby(n);
+      else if (n === rows.length) otherNetwork();
+      else if (n === rows.length + 1) search();
+      else confirm('Turn Wi-Fi off?' + ENDS, yes => { if (yes) { wifiOn = false; network = ''; wifiOff(); } else wifi(n); });
     }, settingsAt(1), at);
+  }
+  // one that is not in the list. None of these exist here, so there is never an answer
+  function otherNetwork(name = '', password = '') {
+    const back = () => wifi(networks.length);
+    typing('Network name', s => {
+      const n = networks.findIndex(o => o.name === s);
+      if (!s) back();
+      else if (n >= 0) nearby(n);
+      else leave(() => askPassword(s, password, back, p => busy('Connecting to ' + s + '...', back, () => message('No answer.\nCheck the name.', () => otherNetwork(s, p))), true), back);
+    }, name, 32);
+  }
+  const leave = (go, back) => network ? confirm('Leave ' + network + '?' + ENDS, yes => yes ? go() : back()) : go();
+  function askPassword(name, start, back, join, canBeOpen) {
+    typing('Password for ' + name, s => {
+      if (s === null) back();
+      else if (s.length < 8 && (s || !canBeOpen)) message('A Wi-Fi password has 8 to 63 characters.', () => askPassword(name, s, back, join, canBeOpen));
+      else join(s);
+    }, start);
+  }
+  function nearby(n) {
+    const one = networks[n], back = () => wifi(n);
+    const join = () => busy('Connecting to ' + one.name + '...', back, () => { network = one.name; one.known = true; message('Connected to ' + one.name + '.', back); });
+    const connect = () => leave(() => one.locked && !one.known ? askPassword(one.name, '', back, join) : join(), back);
+    const forget = () => confirm('Forget ' + one.name + '?' + (network === one.name ? ENDS : ''), yes => { if (yes) { one.known = false; if (network === one.name) network = ''; } back(); });
+    if (network === one.name) list(one.name, ['Forget'], forget, back);
+    else if (one.known) list(one.name, ['Connect', 'Forget'], k => k ? forget() : connect(), back);
+    else connect();
   }
 
   function bluetooth(row = 0) {

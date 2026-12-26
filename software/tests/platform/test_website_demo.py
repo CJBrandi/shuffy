@@ -126,6 +126,21 @@ def test_wifi(real, demo):
             ("turn", -1), ("click",), BACK, ("turn", 9), ("click",), ("turn", 1), ("click",), BACK, ("turn", -9))
 
 
+LETTER, DONE = (("click",), ("click",)), (("turn", -1), ("click",))
+TO_WIFI = (("turn", 2), ("click",), ("turn", 1), ("click",), BUSY)
+
+
+def test_network_that_is_not_in_the_list(real, demo):
+    """There is no answer, and what was typed is still there. Without a password, with a short one, with a long one."""
+    in_menu(real, demo, *TO_WIFI, ("turn", 3), ("click",), *LETTER, *DONE, *DONE, BUSY, ("click",), *DONE, *LETTER, *DONE, ("click",), *LETTER * 7,
+            *DONE, BUSY, ("click",), *DONE, BACK, *LETTER, *DONE, BUSY, ("click",), BACK, BACK)
+
+
+def test_forgotten_network_asks_again(real, demo):
+    in_menu(real, demo, *TO_WIFI, ("click",), *LETTER * 8, *DONE, BUSY, ("click",), ("turn", 3), ("click",), *LETTER, *DONE, ("click",), ("click",),
+            *LETTER, *DONE, ("turn", 1), ("click",), BACK, ("turn", -3), ("click",), ("click",), ("turn", 1), ("click",), ("click",), *DONE)
+
+
 def test_bluetooth(real, demo):
     in_menu(real, demo, ("turn", 2), ("click",), ("click",), ("click",), BUSY, ("turn", 1), ("click",), BUSY, ("click",), BACK, ("turn", 2), ("click",),
             ("turn", 3), ("click",), ("turn", -2), ("click",), ("click",), ("click",), ("click",), ("turn", 1), ("click",), ("turn", 1), ("click",))
