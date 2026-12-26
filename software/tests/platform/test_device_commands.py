@@ -3,6 +3,7 @@
 import json
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -111,7 +112,7 @@ def test_a_computer_needs_no_root(computer, monkeypatch):
 def test_update_system(computer):
     computer.be_a_shuffy()
     assert "off and on" in computer("update", "--system")
-    assert [c[:2] for c in computer.ran] == [["dpkg", "--configure"], ["apt-get", "update"], ["apt-get", "-y"]] and computer.ran[-1][-1] == "full-upgrade"
+    assert [c[:2] for c in computer.ran] == [["dpkg", "--force-confold"], ["apt-get", "update"], ["apt-get", "-y"]] and computer.ran[-1][-1] == "full-upgrade"
     computer.fails = ("apt-get",)
     computer("update", "--system", ok=False)
     assert len(computer.ran) == 2
@@ -173,6 +174,7 @@ def test_uninstall_asks_and_no_changes_nothing(shuffy):
 ])
 def test_uninstall(shuffy, line, answers, stays):
     out = shuffy("uninstall", *line, answers=answers)
+    assert "sudo reboot" in out and "poweroff" not in out        # what lets go of the power at a shutdown is gone too
     assert shuffy.did == ["restore"] and there(shuffy) == stays
     assert ["systemctl", "stop", "shuffy.service"] in shuffy.ran
     assert "/etc/mpd.conf" in out and "/srv/music" in out and "off" in out      # it says what stays, and that it has to be switched off
@@ -193,3 +195,10 @@ def test_check_update(web, monkeypatch, tmp_path, answer, words):
     text = system_module.look_for_update()
     assert words.lower() in text.lower().replace("\n", " ")
     assert len(text.split("\n")) <= 5 and all(len(line) <= 21 for line in text.split("\n"))
+
+
+def test_the_command_starts_where_there_are_no_unix_users():
+    """Windows has no grp and pwd. The emulator runs this command there."""
+    code = "import sys; sys.modules['grp'] = sys.modules['pwd'] = None; from shuffy.cli import main; main(['--help'])"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parents[2])
+    assert done.returncode == 0, done.stderr

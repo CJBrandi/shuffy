@@ -49,4 +49,4 @@ It is `shuffy.local` unless you gave it another name. The Music app finds new so
 **On a shuffy, the power is only held on by this program.** Without it, a shuffy goes off as soon as you let go of the knob.
 
 ## What it changes
-Everything is in [system_setup.py](../software/shuffy/system_setup.py): the display, sound card and knob in `config.txt`, MPD only for this device and only when music is needed, and the services a shuffy has no use for are off. Bluetooth is only for headphones and speakers. No port is open to the network, except SSH if you switched it on.
+Everything is in [system_setup.py](../software/shuffy/system_setup.py): the display, sound card and knob in `config.txt`, MPD only for this device and only when music is needed, and the services a shuffy has no use for are off. Bluetooth is only for headphones and speakers. From the network, shuffy only answers to its name (`shuffy.local`), and to SSH if you switched it on.

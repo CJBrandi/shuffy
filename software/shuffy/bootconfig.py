@@ -1,7 +1,7 @@
 """Edit /boot/firmware/config.txt between marker lines. Idempotent.
 
 apply(text) returns the new file text: any old shuffy block is removed and a
-fresh one is appended at the end, starting with [all] so the lines are not
+fresh one is appended at the end (with the old line for the knob), starting with [all] so the lines are not
 inside a conditional filter from earlier in the file. Running it twice gives
 the same text.
 
@@ -30,12 +30,15 @@ BLOCK = [
 ]
 
 
-def block_text() -> str:
-    return "\n".join([BEGIN] + BLOCK + [END]) + "\n"
+KNOB = "dtoverlay=rotary-encoder,"
+
+
+def block_text(knob: str = "") -> str:
+    return "\n".join([BEGIN] + [knob if knob and line.startswith(KNOB) else line for line in BLOCK] + [END]) + "\n"
 
 
 def apply(text: str) -> str:
-    lines = text.splitlines()
+    lines, knob = text.splitlines(), ""
     begins = [i for i, l in enumerate(lines) if l.strip() == BEGIN]
     ends = [i for i, l in enumerate(lines) if l.strip() == END]
     if len(begins) != len(ends) or len(begins) > 1:
@@ -44,13 +47,15 @@ def apply(text: str) -> str:
         b, e = begins[0], ends[0]
         if e < b:
             raise ValueError("shuffy end marker before begin marker")
+        # the one line people change, if their knob turns the wrong way
+        knob = next((line for line in lines[b:e] if line.startswith(KNOB)), "")
         lines = lines[:b] + lines[e + 1:]
     while lines and lines[-1].strip() == "":
         lines.pop()
     out = "\n".join(lines)
     if out:
         out += "\n"
-    return out + block_text()
+    return out + block_text(knob)
 
 
 def remove(text: str) -> str:

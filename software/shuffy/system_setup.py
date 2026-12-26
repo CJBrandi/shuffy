@@ -12,11 +12,9 @@ move, and doing everything again finishes what was cut off.
 """
 
 import argparse
-import grp
 import hashlib
 import json
 import os
-import pwd
 import shutil
 import stat
 import subprocess
@@ -305,6 +303,8 @@ def install(setup: SystemSetup, etc: Path, brought: list[str]):
 
 
 def sudo_users() -> list:
+    import grp      # not on Windows, where the emulator runs the shuffy command
+    import pwd
     out = []
     for name in grp.getgrnam("sudo").gr_mem:
         try:

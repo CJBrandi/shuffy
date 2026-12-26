@@ -257,7 +257,7 @@ permissions = []                    # what it needs, see below
 requires = []                       # Python packages, like ["requests>=2.31"]
 ```
 
-Permissions are `sound`, `music`, `network`, `wifi`, `files` and `files-write`. **On a shuffy they are enforced**: Linux locks each app in while it runs. **The simulator does not enforce them**, there an app can do whatever you can. So try it with `shuffy push` too.
+Permissions are `sound`, `music`, `network`, `wifi`, `files` and `files-write`. `sound` and `files-write` do nothing yet: apps cannot make sounds, and songs can only be read. **On a shuffy permissions are enforced**: Linux locks each app in while it runs. **The simulator does not enforce them**, there an app can do whatever you can. So try it with `shuffy push` too.
 
 What every app has on a shuffy:
 - its own folder, `app.data.folder`, which no other app can read. Everything else on the card is read-only or hidden, and `/tmp` is empty at each start

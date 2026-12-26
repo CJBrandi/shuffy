@@ -60,7 +60,10 @@ def test_every_link_leads_somewhere(guide):
 def test_every_command_in_the_guides_exists(guide, capsys):
     """Also its options. Nothing is run: --help comes first."""
     from shuffy.cli import main
-    for line in re.findall(r"(?:`|^)(?:sudo )?(?:\.venv/bin/)?shuffy ([a-z][^`\n]*)", guide.read_text(), re.M):
+    text = guide.read_text()
+    blocks = re.findall(r"^```[a-z]*\n(.*?)^```", text, re.M | re.S)
+    written = re.findall(r"`([^`\n]+)`", text) + [line for block in blocks for line in block.splitlines()]
+    for line in [found[1] for w in written if (found := re.match(r"(?:sudo )?(?:\.venv/bin/)?shuffy ([a-z].*)", w))]:
         command, *rest = line.split()
         with pytest.raises(SystemExit) as end:
             main([command, "--help"])

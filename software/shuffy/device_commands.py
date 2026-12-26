@@ -65,7 +65,7 @@ def update_system() -> int:
         return code
     env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
     # --configure: after an update that was cut off
-    for command in (["dpkg", "--configure", "-a"], ["apt-get", "update"], ["apt-get", "-y", "-o", "Dpkg::Options::=--force-confold", "full-upgrade"]):
+    for command in (["dpkg", "--force-confold", "--configure", "-a"], ["apt-get", "update"], ["apt-get", "-y", "-o", "Dpkg::Options::=--force-confold", "full-upgrade"]):
         if run(command, env=env).returncode:
             return commands._fail("The system could not be updated. Shuffy itself was not changed.")
     print("The system is up to date. Switch shuffy off and on to use it.")
@@ -108,7 +108,8 @@ def uninstall(yes: bool, delete_data: bool | None) -> int:
     for path in changed:
         print(f"{path} was changed after shuffy was installed, so it stays. If there was one before shuffy, it is now {path}.before-shuffy")
     print("Shuffy OS is removed. Music in /srv/music and the Debian packages stay"
-          f"{'' if delete_data else ', and so do the installed apps with what they saved'}.\nTo switch off now: sudo poweroff")
+          f"{'' if delete_data else ', and so do the installed apps with what they saved'}.\n"
+          "To switch a shuffy off now: sudo reboot. That lets go of its power; a shutdown no longer does.")
     return 0
 
 

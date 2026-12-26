@@ -45,7 +45,7 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 PACKAGES="python3-pil python3-luma.oled python3-jeepney python3-spidev python3-lgpio python3-evdev python3-pip
     mpd alsa-utils bluez bluez-alsa-utils libasound2-plugin-bluez raspi-utils network-manager"
-dpkg --configure -a                     # an installation that was cut off
+dpkg --force-confold --configure -a     # an installation that was cut off
 MISSING=
 for p in $PACKAGES; do
     [ "$(dpkg-query -W -f '${db:Status-Status}' $p 2>/dev/null)" = installed ] || MISSING="$MISSING $p"
@@ -91,9 +91,10 @@ MUSIC=/srv/music
 HOME_DIR="$([ -z "$OWNER" ] || getent passwd "$OWNER" | cut -d: -f6)"
 say "Music: $MUSIC"
 if [ ! -d "$MUSIC" ]; then
-    mkdir -p "$MUSIC"
-    chown "$OWNER:$GROUP" "$MUSIC"
-    chmod 2775 "$MUSIC"                 # last: a chown may take the 2 away
+    mkdir -p "$MUSIC.new"
+    chown "$OWNER:$GROUP" "$MUSIC.new"
+    chmod 2775 "$MUSIC.new"             # after chown, which may take the 2 away
+    mv "$MUSIC.new" "$MUSIC"            # last, so that a power cut leaves nothing half done
 fi
 if [ -d "$HOME_DIR" ] && [ ! -e "$HOME_DIR/Music" ] && [ ! -L "$HOME_DIR/Music" ]; then
     ln -s "$MUSIC" "$HOME_DIR/Music"

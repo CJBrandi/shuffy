@@ -36,7 +36,7 @@ def test_everything_the_code_imports_is_installed():
 
 
 def test_nothing_is_changed_before_the_checks():
-    first_change = min(CODE.index(word) for word in ("mkdir", "rm -rf", "apt-get", "dpkg --configure"))
+    first_change = min(CODE.index(word) for word in ("mkdir", "rm -rf", "apt-get", "dpkg --force-confold"))
     assert max(CODE.index(word) for word in ("Nothing was changed.\"\nfi", "1 GB of free space", "is not complete")) < first_change
 
 
@@ -80,13 +80,15 @@ def test_version(tmp_path, monkeypatch):
     assert shuffy.version() == "7.8.9"
 
 
-def run_music_section(tmp_path, owner=True):
+def run_music_section(tmp_path, owner=True, path=None, check=True):
     section = "set -eu\n" + INSTALL[INSTALL.index('if [ ! -d "$MUSIC" ]'):INSTALL.index("# -- what is not needed")]
     env = dict(os.environ, GROUP=grp.getgrgid(os.getgid()).gr_name, MUSIC=str(tmp_path / "srv/music"), HOME_DIR=str(tmp_path / "home") if owner else "",
                OWNER=pwd.getpwuid(os.getuid()).pw_name if owner else "")
     (tmp_path / "srv").mkdir(exist_ok=True)
     (tmp_path / "home").mkdir(exist_ok=True)
-    subprocess.run(["sh", "-c", section], env=env, check=True, capture_output=True)
+    if path:
+        env["PATH"] = f"{path}:{env['PATH']}"
+    subprocess.run(["sh", "-c", section], env=env, check=check, capture_output=True)
     return tmp_path / "srv/music", tmp_path / "home/Music"
 
 
@@ -94,6 +96,22 @@ def test_music_folder_is_for_the_group_and_linked(tmp_path):
     music, link = run_music_section(tmp_path)
     assert stat.S_IMODE(music.stat().st_mode) == 0o2775       # who copies music by SSH need not be root
     assert os.readlink(link) == str(music)
+
+
+@pytest.mark.parametrize("cut", ["chown", "chmod"])
+def test_music_folder_after_a_power_cut(tmp_path, cut):
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / cut).write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "bin" / cut).chmod(0o755)
+    run_music_section(tmp_path, path=tmp_path / "bin", check=False)
+    music, _ = run_music_section(tmp_path)
+    assert stat.S_IMODE(music.stat().st_mode) == 0o2775 and os.listdir(tmp_path / "srv") == ["music"]
+
+
+def test_a_cut_off_installation_never_waits_for_an_answer():
+    """dpkg asks about settings somebody has changed, and nobody is there to answer."""
+    lines = [line for line in CODE.splitlines() if "dpkg" in line and "--configure" in line]
+    assert lines and all("--force-confold" in line for line in lines)
 
 
 def test_music_folder_without_a_user(tmp_path):

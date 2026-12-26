@@ -361,7 +361,7 @@ def test_the_user_from_imager_may_use_shuffy(system, tmp_path):
 
 def test_who_is_a_user(monkeypatch):
     """Those who may use sudo. No system accounts."""
-    monkeypatch.setattr(system_setup.grp, "getgrnam", lambda name: {"sudo": SimpleNamespace(gr_mem=["pi", "ann", "gone"])}[name])
+    monkeypatch.setattr("grp.getgrnam", lambda name: {"sudo": SimpleNamespace(gr_mem=["pi", "ann", "gone"])}[name])
     known = {"pi": User("pi", "/home/pi", 1000), "ann": User("ann", "/home/ann", 1001)}
-    monkeypatch.setattr(system_setup.pwd, "getpwnam", lambda name: known[name])
+    monkeypatch.setattr("pwd.getpwnam", lambda name: known[name])
     assert [u.pw_name for u in system_setup.sudo_users()] == ["pi", "ann"]

@@ -93,3 +93,10 @@ def test_cmdline_stays_one_line_and_keeps_every_word(text):
 def test_cmdline_keeps_words_that_came_later():
     put, take = bootconfig.EDITS["cmdline.txt"]
     assert take(put(LINE).replace("\n", " quiet\n")).split() == LINE.split() + ["quiet"]
+
+
+def test_a_turned_round_knob_stays_turned_round():
+    """software/README.md tells people to swap the two numbers if the knob turns the wrong way. Updates come later."""
+    swapped = apply(ORIGINAL).replace("pin_a=17,pin_b=27", "pin_a=27,pin_b=17")
+    assert apply(swapped) == swapped
+    assert bootconfig.remove(swapped) == ORIGINAL
