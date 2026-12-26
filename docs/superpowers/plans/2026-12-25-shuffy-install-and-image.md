@@ -17,7 +17,7 @@ Approving the plan approves these. 1 and 3 differ from the design.
 1. **Trixie only, no Bookworm.** Shuffy OS was tested with the MPD, NetworkManager, BlueZ and BlueALSA of Trixie. On Bookworm the installer stops and says so, before it changes anything.
 2. **Everything comes from Debian and Raspberry Pi packages.** `python3-luma.oled` and `python3-jeepney` exist there, so there is no venv and nothing from PyPI. Only apps with `requires` still use pip.
 3. **MPD and Bluetooth start when they are needed, and then stay.** Stopping them again saves only memory and costs waiting time. The Bluetooth radio itself is off while no headphones are known, as today.
-4. **The old player is no longer installed.** `shuffy.app` and its two sound files stay in the repository until Shuffy OS has run on a real board, then they go.
+4. **The old player is no longer installed.** `shuffy.app` and its two sound files stay in the repository until Shuffy OS has run on a real board. The emulator's tests still use them: before they go, tell the emulator chat and the overview chat.
 5. **Hidden Wi-Fi networks** can be joined: "Other network" in the Wi-Fi list.
 6. **The Wi-Fi country is asked once**, the first time Wi-Fi is used and none is set. A fresh Raspberry Pi OS blocks Wi-Fi until then.
 7. **The app list stays empty.** It is served from `catalog/index.json` on `main`, which is online. The Apps screen already says when there is nothing in it.
