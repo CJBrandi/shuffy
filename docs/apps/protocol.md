@@ -42,7 +42,7 @@ JSON is one UTF-8 object with a text `"type"`. A picture is always 1024 bytes: 1
 | `{"type": "input", "name": "move", "value": -2}` | An input. `move` counts steps, the others are 1: `select` (click), `back` (held for a moment), and with `multi` also `double` and `triple`. Ignore names you do not know |
 | `{"type": "reply", "id": 7, "ok": true, "result": ...}` | The answer to your request. If it did not work: `"ok": false` and `"error"` with a text for the user |
 | `{"type": "event", "name": "music", "value": {...}}` | Something you watch has changed |
-| `{"type": "event", "name": "music", "error": "..."}` | Something you watch has stopped working, with a text for the user. Comes once. A `value` follows when it works again |
+| `{"type": "event", "name": "music", "error": "Music is not available"}` | Something you watch does not work any more, with a text for the user. Comes once, and again if the text changes. When it works again, there is an ordinary `event` |
 | `{"type": "close"}` | Your screen is gone. Save and end within 2 seconds. It can come right after `welcome` |
 
 Ignore message types you do not know: later versions may add some.
