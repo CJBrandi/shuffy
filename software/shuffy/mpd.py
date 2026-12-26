@@ -140,7 +140,13 @@ class MPDClient:
     def playlists(self) -> dict[str, list[str]]:
         """Name -> files, also those that are not there."""
         out = {}
-        for line in self.command("listplaylists"):
+        try:
+            lines = self.command("listplaylists")
+        except MPDError as exc:
+            if exc.code is None:
+                raise           # the connection
+            return out          # there is no folder for them
+        for line in lines:
             if line.startswith("playlist: "):
                 name = line.removeprefix("playlist: ")
                 try:

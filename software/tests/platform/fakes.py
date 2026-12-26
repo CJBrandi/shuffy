@@ -205,6 +205,8 @@ class FakeMPD:
         return out
 
     def _do_listplaylists(self):
+        if self.playlists is None:
+            raise Ack("Failed to open /srv/music/playlists: No such file or directory")
         return [line for n in self.playlists for line in (f"playlist: {n}", "Last-Modified: 2026-01-01T00:00:00Z")]
 
     def _do_listplaylist(self, name):
@@ -354,6 +356,7 @@ class FakeNM:
         self.count, self.joins = 0, 0
         self.scan_refused = False
         self.silent = False                     # joining never ends
+        self.warm = True                        # False: the radio was just switched on, and finds nothing yet
         for name, password in saved:
             self._save(name, password)
 
@@ -364,7 +367,7 @@ class FakeNM:
         return path
 
     def _points(self):
-        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on else []
+        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on and self.warm else []
         return {f"{self.ROOT}/AccessPoint/{i}": point for i, point in enumerate(points)}
 
     def objects(self):
@@ -373,7 +376,7 @@ class FakeNM:
         now = next((p for p, (s, _) in points.items() if s == ssid), "/")
         out = {self.ROOT: {self.NM: {"WirelessEnabled": self.on}},
                self.ROOT + "/Devices/1": {self.NM + ".Device": {"DeviceType": 14, "State": 100}},
-               self.RADIO: {self.NM + ".Device": {"DeviceType": 2, "State": self.state if self.on else 20,
+               self.RADIO: {self.NM + ".Device": {"DeviceType": 2, "State": self.state if self.on and self.warm else 20,
                                                   "ActiveConnection": self.ROOT + "/ActiveConnection/1" if self.active else "/",
                                                   "Ip4Config": self.ROOT + "/IP4Config/1" if self.state == 100 else "/"},
                             self.NM + ".Device.Wireless": {"ActiveAccessPoint": now, "LastScan": self.scans}},
@@ -442,7 +445,10 @@ class FakeNM:
         if net is None or not net.answers:
             go(120, 53), go(30)
         elif net.password is not None and settings["secret"] != net.password:
-            go(60, 8), go(120, 7), go(30)
+            if net.flags[2] & 0x400:        # WPA3: it says that the network was not found. Seen with NetworkManager 1.52
+                go(60), go(40), go(50), go(120, 53), go(30)
+            else:
+                go(60, 8), go(120, 7), go(30)
         else:
             go(70), go(100)
             return
@@ -486,7 +492,8 @@ class FakeBluez:
         self.around, self.on, self.searching = around, False, False
         self.found, self.paired, self.trusted, self.connected = set(paired), set(paired), set(paired), set()
         self.alsa = FakeBluealsa()
-        self.radio = True
+        self.radio, self.stick = True, False        # the built-in one, and one in the USB socket
+        self.switching, self.switch_s, self.busy = threading.Lock(), 0.0, 0     # busy: so often somebody else is switching
 
     def path(self, address):
         return f"{self.RADIO}/dev_{address.replace(':', '_')}"
@@ -496,6 +503,8 @@ class FakeBluez:
 
     def objects(self):
         out = {"/org/bluez": {"org.bluez.AgentManager1": {}}}
+        if self.stick:      # BlueZ lists them in any order
+            out["/org/bluez/hci1"] = {"org.bluez.Adapter1": {"Powered": False, "Discovering": False, "Address": "00:00:00:00:00:02"}}
         if self.radio:
             out[self.RADIO] = {"org.bluez.Adapter1": {"Powered": self.on, "Discovering": self.searching, "Address": "00:00:00:00:00:01"}}
         for a in sorted(self.found | self.paired):
@@ -514,7 +523,12 @@ class FakeBluez:
 
     def set(self, path, name, value):
         if name == "Powered":
+            if self.busy or not self.switching.acquire(blocking=False):
+                self.busy = max(0, self.busy - 1)
+                raise BusError("org.bluez.Error.Busy")      # seen with BlueZ 5.82
+            time.sleep(self.switch_s)
             self.on = value
+            self.switching.release()
             if not value:
                 for a in list(self.connected):
                     self.lose(a)

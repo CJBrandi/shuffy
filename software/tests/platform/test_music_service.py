@@ -339,6 +339,15 @@ def test_new_songs_are_found(real):
     assert w.do("list", what="playlist", id="Late")["total"] == 1
 
 
+def test_without_a_folder_for_playlists(real):
+    """The one of a new shuffy. MPD answers with an error then."""
+    w = real()
+    w.mpd.playlists = None
+    assert w.do("list", what="songs")["total"] == 8 and w.do("list", what="playlists")["total"] == 0
+    w.do("play", what="songs")
+    assert w.state()["playing"]
+
+
 def test_first_search_for_music_is_still_going_on(real):
     w = real([])
     w.mpd.updating = True
