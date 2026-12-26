@@ -38,11 +38,22 @@ class FilesError(Exception):
     pass
 
 
+class FileTaken(FilesError):
+    pass
+
+
 class _Writing:
-    def __init__(self, target, files):
-        self.target, self.files = target, files
-        self.part = target.with_name("." + target.name + ".part")
+    def __init__(self, target, files, exclusive):
+        self.target, self.files, self.exclusive = target, files, exclusive
+        if exclusive and self._there():
+            raise FileTaken("There is a file of that name")
+        files.parts += 1
+        self.part = target.with_name(f".part-{files.parts}")
         self.file = self.part.open("wb")
+        self.closed = False
+
+    def _there(self):
+        return self.target.exists() or self.target.is_symlink()
 
     def write(self, data):
         self.files.writes.append(len(data))
@@ -50,18 +61,34 @@ class _Writing:
             raise self.files.broken
         return self.file.write(data)
 
+    def close(self):
+        if self.closed:
+            return
+        self.file.close()
+        if self.exclusive and self._there():
+            raise FileTaken("There is a file of that name")       # the part stays, for save_as
+        os.replace(self.part, self.target)
+        self.closed = True
+
+    def save_as(self, name):
+        self.target = self.target.with_name(name)
+        self.close()
+
+    def discard(self):
+        if not self.closed:
+            self.file.close()
+            self.part.unlink()
+            self.closed = True
+
     def __enter__(self):
         return self
 
     def __exit__(self, kind, value, trace):
-        self.file.close()
-        if kind is None:
-            os.replace(self.part, self.target)
-        else:
-            self.part.unlink()
-
-    def close(self):
-        self.__exit__(None, None, None)
+        try:
+            if kind is None:
+                self.close()
+        finally:
+            self.discard()
 
 
 class Files:
@@ -71,6 +98,7 @@ class Files:
         self.room = 10 ** 9         # what free() says
         self.broken = None          # raised by write()
         self.writes = []            # sizes
+        self.parts = 0
 
     def _path(self, path):
         target = (self.root / path).resolve()
@@ -83,14 +111,17 @@ class Files:
             found = sorted(self._path(folder).iterdir())
         except OSError:
             raise FilesError("There is no such folder") from None
-        return [Entry(p.name, p.stat().st_size, p.is_dir()) for p in found if not p.name.startswith(".")]
+        return [Entry(p.name, p.stat().st_size, p.is_dir()) for p in found if not p.name.startswith(".") and not p.is_symlink()]
 
     def open(self, path, mode="rb"):
-        target = self._path(path)
-        if mode != "wb":
-            return target.open(mode)
+        if mode not in ("wb", "xb"):
+            return self._path(path).open(mode)
+        folder, _, name = path.rpartition("/")
+        target = self._path(folder) / name          # the name itself, also if it is a link
         target.parent.mkdir(parents=True, exist_ok=True)
-        return _Writing(target, self)
+        if mode == "wb" and target.is_symlink():
+            raise FilesError("That is not a file")
+        return _Writing(target, self, mode == "xb")
 
     def free(self):
         return self.room
@@ -244,13 +275,48 @@ def test_never_overwrites(server, files):
 
 def test_several_at_once_also_with_the_same_name(server, files):
     one, two = start_upload(server, "s.mp3", 4, b"aa"), start_upload(server, "s.mp3", 4, b"bb")
-    until(lambda: server.status().active == 2 and server.status().received == 4)
-    assert server.status().total == 8
+    until(lambda: server.status().active == 2 and sum(u.received for u in server._uploads) == 4)
     one.sendall(b"aa"), two.sendall(b"bb")
     assert b" 200 " in reply(one) and b" 200 " in reply(two)
     assert sorted((files.root / "music" / n).read_bytes() for n in ("s.mp3", "s (2).mp3")) == [b"aaaa", b"bbbb"]
     s = server.status()
     assert (s.active, s.done, s.failed) == (0, 2, 0)
+
+
+def test_progress_is_that_of_the_file_that_is_named(server):
+    upload(server, "done.txt", b"d" * 500)
+    one = start_upload(server, "one.txt", 1000, b"a" * 900)
+    until(lambda: server.status().received == 900)
+    two = start_upload(server, "two.txt", 5000, b"b" * 100)
+    until(lambda: server.status().active == 2 and sum(u.received for u in server._uploads) == 1000)
+    s = server.status()
+    assert (s.name, s.received, s.total, s.done) == ("one.txt", 900, 1000, 1)
+    one.sendall(b"a" * 100)
+    reply(one)
+    s = server.status()
+    assert (s.name, s.received, s.total) == ("two.txt", 100, 5000)
+    two.close()
+
+
+@pytest.mark.parametrize("appear", [1, 2])
+def test_a_file_that_appears_while_sending_is_not_replaced(server, files, appear):
+    s = start_upload(server, "s.mp3", 4, b"aa")
+    until(lambda: server.status().received == 2)
+    for name in ("s.mp3", "s (2).mp3")[:appear]:
+        (files.root / "music" / name).write_bytes(b"by SSH")
+    s.sendall(b"aa")
+    assert f's ({appear + 1}).mp3'.encode() in reply(s)
+    assert (files.root / "music" / "s.mp3").read_bytes() == b"by SSH"
+    assert (files.root / "music" / f"s ({appear + 1}).mp3").read_bytes() == b"aaaa"
+    assert len(everything(files)) == appear + 1 and server.status().failed == 0
+
+
+def test_a_name_taken_by_a_link_gets_a_number(server, files, tmp_path):
+    (tmp_path / "other").write_bytes(b"keep")
+    (files.root / "music").mkdir()
+    (files.root / "music" / "a.mp3").symlink_to(tmp_path / "other")
+    assert upload(server, "a.mp3", b"new") == (200, {"name": "a (2).mp3"})
+    assert (tmp_path / "other").read_bytes() == b"keep" and (files.root / "music" / "a.mp3").is_symlink()
 
 
 def test_counting_starts_again_after_it_was_seen(server):
@@ -386,12 +452,61 @@ def test_stopping_leaves_nothing_half(files):
     s.close()
 
 
-def test_not_endlessly_many_connections(server):
-    idle = [socket.create_connection(("127.0.0.1", server.port), timeout=5) for _ in range(receive.CONNECTIONS)]
-    extra = socket.create_connection(("127.0.0.1", server.port), timeout=5)
-    assert extra.recv(1) == b""
+def connect(server):
+    return socket.create_connection(("127.0.0.1", server.port), timeout=5)
+
+
+def closed(s) -> bool:
+    try:
+        return s.recv(1) == b""
+    except ConnectionResetError:
+        return True
+
+
+def test_not_endlessly_many_connections(server, monkeypatch):
+    monkeypatch.setattr(receive, "PER_ADDRESS", 100)
+    idle = [connect(server) for _ in range(receive.CONNECTIONS)]
+    extra = connect(server)
+    assert closed(extra)
     for s in (*idle, extra):
         s.close()
+
+
+def test_one_address_cannot_take_all_connections(server):
+    idle = [connect(server) for _ in range(receive.PER_ADDRESS)]
+    extra = connect(server)
+    assert closed(extra) and 6 <= receive.PER_ADDRESS <= receive.CONNECTIONS // 2
+    for s in (*idle, extra):
+        s.close()
+    until(lambda: upload(server, "a.mp3")[0] == 200)
+
+
+@pytest.mark.parametrize("sent", [b"G", b"POST /check HTTP/1.1\r\nX: "])
+def test_one_byte_now_and_then_does_not_keep_a_connection(server, monkeypatch, sent):
+    monkeypatch.setattr(receive, "HEADERS_S", 0.5)
+    s = connect(server)
+    s.sendall(sent)
+    begun = time.monotonic()
+    s.settimeout(0.1)
+    while True:
+        assert time.monotonic() - begun < 2, "still open"
+        try:
+            s.sendall(b"a")
+            if closed(s):
+                break
+        except TimeoutError:
+            pass
+        except OSError:
+            break
+    s.close()
+
+
+def test_a_long_upload_is_not_cut_off(server, files, monkeypatch):
+    monkeypatch.setattr(receive, "HEADERS_S", 0.3)
+    s = start_upload(server, "a.mp3", 4, b"aa")
+    time.sleep(0.6)
+    s.sendall(b"aa")
+    assert b" 200 " in reply(s)
 
 
 # -- other websites, and only uploading ------------------------------------------------------------
