@@ -45,3 +45,25 @@ def test_example_runs(rig, tmp_path, code):
     r.controls.push("home")
     r.until(lambda: not r.runner.running(), seconds=1.5)
     assert r.core.menu.notice == ""
+
+
+GUIDES = [DOCS.parent / "install.md", DOCS.parent / "hardware-test.md", *sorted(DOCS.glob("*.md")), DOCS.parents[1] / "README.md", DOCS.parents[1] / "software/README.md"]
+
+
+@pytest.mark.parametrize("guide", GUIDES, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_every_link_leads_somewhere(guide):
+    links = [link.partition("#")[0] for link in re.findall(r"\]\(([^)\s]+)\)", guide.read_text())]
+    assert [link for link in links if link and "://" not in link and not (guide.parent / link).exists()] == []
+
+
+@pytest.mark.parametrize("guide", GUIDES, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_every_command_in_the_guides_exists(guide, capsys):
+    """Also its options. Nothing is run: --help comes first."""
+    from shuffy.cli import main
+    for line in re.findall(r"(?:`|^)(?:sudo )?(?:\.venv/bin/)?shuffy ([a-z][^`\n]*)", guide.read_text(), re.M):
+        command, *rest = line.split()
+        with pytest.raises(SystemExit) as end:
+            main([command, "--help"])
+        shown = capsys.readouterr().out
+        assert end.value.code == 0, line
+        assert [w for w in rest if w.startswith("--") and w not in shown] == [], line

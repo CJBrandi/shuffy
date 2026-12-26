@@ -9,66 +9,36 @@ with fake parts and a simple model of the board. Expect to fix some things.
 the shuffy board. Later its own power port must never be used again, and without
 this software shuffy switches off as soon as you let go of the knob.
 
-**Want to write an app or a game?** You do not need a shuffy: [docs/apps/README.md](../docs/apps/README.md). The steps below
-still install the music player. The new core has a start program for the real screen, knob and button, `python -m shuffy.core`,
-but no service starts it yet, and it was only run in the emulator, never on a board. To try it on an installed shuffy:
-
-```
-sudo systemctl stop shuffy
-cd /opt/shuffy && sudo venv/bin/python -m shuffy.core --apps ~/software/apps
-```
-
-Apps then run as root, without a sandbox: only start apps you trust. `sudo systemctl start shuffy` brings the player back.
+**Want to write an app or a game?** You do not need a shuffy: [docs/apps/README.md](../docs/apps/README.md).
 
 ## 1. Prepare the SD card
 
-Use Raspberry Pi Imager on your computer.
+Two ways, both in [docs/install.md](../docs/install.md): a finished card, or one command on Raspberry Pi OS Lite.
+While the Pi is a loose board, plug a USB charger into the Pi's own **power** port (micro-USB).
 
-- Device: Raspberry Pi Zero 2 W.
-- System: **Raspberry Pi OS Lite (64-bit)**, Trixie or Bookworm.
-- In the settings: hostname `shuffy`, a user name and password, your Wi-Fi,
-  and turn SSH on.
+## 2. Install from this folder instead
 
-Put the card in the loose Pi. Plug a USB charger into the Pi's own **power** port
-(micro-USB) and wait a few minutes for the first boot.
-
-## 2. Copy this folder to the Pi
-
-In the examples, replace `pi` with your user name. Run this on your computer,
-from the folder that contains `software`:
+If you have changed something here, copy the folder to a Pi with Raspberry Pi OS Lite (64-bit), Trixie, and install that.
+Replace `pi` with your user name. Run this on your computer, from the folder that contains `software`:
 
 ```
 scp -r software pi@shuffy.local:shuffy-software
 ```
 
-## 3. Install
-
 ```
-ssh pi@shuffy.local
+ssh -t pi@shuffy.local sudo sh shuffy-software/install.sh
 ```
 
-```
-cd shuffy-software
-```
+## 3. Check it
 
-```
-sudo sh install.sh
-```
-
-It needs internet. It does not reboot by itself. When it says "done":
-
-```
-sudo reboot
-```
-
-Log in again after a minute. GPIO24 should be an output and high
-(`op`, `hi`); this only reads it:
+Shuffy starts when the Pi starts the next time. On a loose Pi, `sudo reboot` is fine. Log in again after a minute.
+GPIO24 should be an output and high (`op`, `hi`); this only reads it:
 
 ```
 pinctrl get 24
 ```
 
-Now is a good time to add music (below). Then switch the Pi off, unplug it, and
+Now is a good time to add music, see [docs/install.md](../docs/install.md). Then switch the Pi off, unplug it, and
 build shuffy with `outputs/BUILD.md`:
 
 ```
@@ -106,17 +76,8 @@ the end. Then the knob can switch shuffy on and it stays on, so you can do steps
 gpio=24=op,dh
 ```
 
-## Controls
+## Sound level
 
-| What you do | What happens |
-|---|---|
-| Off: hold the knob about 5 seconds | Starts. Then the Pi needs a while to boot before you see or hear anything |
-| Turn the knob | Volume (player screen only) |
-| Click | Play or pause |
-| Double click | Next song |
-| Hold 2 seconds | Power off, also on the charger |
-
-It plays all songs in random order. At power-on the volume is 30 %.
 **Try it with the headphones off your ears first.** 100 % on the screen is 9 dB below
 the loudest the board can do. Too quiet for your headphones? Raise `VOLUME_LIMIT` in
 `shuffy/config.py` in small steps.
@@ -130,32 +91,11 @@ lights show through the slot in the back: red while it charges, green when it is
 **There is no battery percentage and no warning.** When the battery is empty the
 power just goes. That can now and then damage files on the SD card. Once your music
 is on it you can make the card read-only: run the command below, then
-Performance Options, Overlay File System. Turn it off again to add music.
+Performance Options, Overlay File System. Turn it off again to add music, apps or settings: with it, nothing is kept.
 
 ```
 sudo raspi-config
 ```
-
-## Adding music
-
-Music lives in `/srv/music` on the Pi (also reachable as `~/Music`, unless you
-already had a `Music` folder). Copy from your computer:
-
-```
-scp -r "My Album" pi@shuffy.local:/srv/music/
-```
-
-On the Pi, make sure the music program can read the files:
-
-```
-chmod -R a+rX /srv/music
-```
-
-```
-mpc update
-```
-
-New songs are included the next time the player starts.
 
 ## Settings
 
@@ -165,7 +105,7 @@ If the picture is shifted by a couple of pixels, has noise at one edge, or stays
 blank, try the other type. On the Pi:
 
 ```
-sudo nano /opt/shuffy/shuffy/config.py
+sudo nano /opt/shuffy/current/shuffy/config.py
 ```
 
 Change `OLED_DRIVER = "sh1106"` to `"ssd1306"`. Upside down? Change
@@ -175,24 +115,14 @@ Change `OLED_DRIVER = "sh1106"` to `"ssd1306"`. Upside down? Change
 sudo systemctl restart shuffy
 ```
 
-Running `install.sh` again puts back the values from your copied folder, so
-change them there too.
+An update brings back the values from the release.
 
 ### Knob turns the wrong way
 
-In the copied folder, edit `shuffy/bootconfig.py` and swap the numbers so the
-line reads `pin_a=27,pin_b=17`:
+In the shuffy block at the end of `config.txt`, swap the numbers so that the line has `pin_a=27,pin_b=17`. Then `sudo poweroff`, and start it again:
 
 ```
-nano ~/shuffy-software/shuffy/bootconfig.py
-```
-
-```
-sudo sh ~/shuffy-software/install.sh
-```
-
-```
-sudo reboot
+sudo nano /boot/firmware/config.txt
 ```
 
 ## Troubleshooting
@@ -206,7 +136,7 @@ of the boost board, and that the stripes of D2 and D3 are at the square pads.
 **It switches off when you let go of the knob.** Hold it longer. If that does not
 help, the software is not installed: see the end of step 4.
 
-**No screen.** The player still works without it. Check the two
+**No screen.** Check the two
 solder blobs, the seven display joints and the display type. The display must be set
 to 4-wire SPI, see `outputs/BUILD.md`. This should list `spidev0.0`:
 
@@ -221,7 +151,7 @@ amplifier chip and C3, C4. Then look at the logs:
 journalctl -u shuffy -u mpd -b
 ```
 
-**"(nothing playing)".** Check that there are songs, then click the knob:
+**No songs.** Open Music once, then look what it has found:
 
 ```
 mpc listall

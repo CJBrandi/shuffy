@@ -1,0 +1,52 @@
+# Putting Shuffy OS on a shuffy
+
+**Nobody has done this on a real shuffy yet.** It was tested with Raspberry Pi's own system in a virtual machine. The points that only the real thing can show are in [hardware-test.md](hardware-test.md).
+
+There are two ways. Both end with the same system: Raspberry Pi OS Lite, without a desktop, and shuffy as the only program that is always running. It starts by itself whenever the shuffy is switched on.
+
+## A finished SD card
+You need a card with 8 GB or more, and [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2 or newer.
+
+1. Download `shuffy.json` from the [newest release](https://github.com/CJBrandi/shuffy/releases/latest).
+2. In Imager, open **App options**, and choose the file under **Content repository**. "Shuffy OS" is the system to choose now.
+3. Set the name, Wi-Fi, your user and SSH when Imager asks. **Leave the interfaces (SPI, I2C, serial) as they are**: they make the Pi restart once, and a restart switches a shuffy off. Shuffy sets what it needs itself.
+4. Write the card, put it in, and hold the knob until the screen lights up. The first start takes longer, because the system fills the card.
+
+Any other program that writes `.img.xz` files works too. Then there is no user and no SSH: set Wi-Fi in **Settings**, which asks for your country first. Without SSH there is no way to copy music to it yet.
+
+## One command
+For a Pi that runs Raspberry Pi OS Lite, 64-bit, Trixie already, with internet and 1 GB of free space:
+
+```
+curl -fsSL https://raw.githubusercontent.com/CJBrandi/shuffy/main/install.sh | sudo sh
+```
+
+It takes some minutes, and says when it is done. Then `sudo poweroff`, and hold the knob until the screen lights up. The Pi never restarts by itself for this. If the connection breaks or the power goes, run it again: it continues.
+
+The script checks that the download arrived whole. That is no protection from somebody who has taken over the GitHub account.
+
+## Music
+Copy it over SSH to the folder `Music` of your user, which is the same as `/srv/music`:
+
+```
+scp -r "My Album" you@shuffy.local:Music/
+```
+
+It is `shuffy.local` unless you gave it another name. The Music app finds new songs by itself.
+
+## Updating
+| | |
+|---|---|
+| `sudo shuffy update --shuffy` | The newest Shuffy OS. The version before stays on the card |
+| `sudo shuffy update --system` | Raspberry Pi OS itself. Nothing updates by itself in the background, so do this now and then |
+| `sudo shuffy update` | The apps you installed |
+
+**Settings**, **About**, **Check for updates** says whether there is a newer Shuffy OS.
+
+## Going back
+`sudo shuffy uninstall` removes Shuffy OS and puts back every system file it had changed. If you have changed one of them yourself since, yours stays, and it says so. Music, installed apps and Debian's packages stay. With `--delete-data`, the apps and what they saved go too.
+
+**On a shuffy, the power is only held on by this program.** Without it, a shuffy goes off as soon as you let go of the knob.
+
+## What it changes
+Everything is in [system_setup.py](../software/shuffy/system_setup.py): the display, sound card and knob in `config.txt`, MPD only for this device and only when music is needed, and the services a shuffy has no use for are off. Bluetooth is only for headphones and speakers. No port is open to the network, except SSH if you switched it on.

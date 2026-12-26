@@ -2,6 +2,19 @@
 
 Shuffy OS was tested with the real Linux programs, but on pretend radios and a pretend sound card. These points need the real thing. Do them in this order. **Put headphones on your ears only after point 3.**
 
+## Installing and starting
+Do this first, without headphones. Write down each number.
+
+- **A finished card**, see [install.md](install.md). Hold the knob, let go when the screen lights up. It stays on, does not restart, and the menu comes. How long did the first start take, and how long the second? The aim is 25 seconds.
+- The same with an interface like SPI switched on in Imager. It probably goes off once: write down what happens.
+- **The one command** on a card with Raspberry Pi OS Lite. Then `sudo poweroff`, and start it with the knob.
+- After 5 minutes in the menu, over SSH: `systemd-cgtop -b -n 2 -d 60`. `shuffy.service` should use less than 1 % of one core and less than 60 MB.
+- The limit for the memory of apps: `cat /sys/fs/cgroup/cgroup.controllers` has the word `memory`.
+- An app that crashes, and one that never answers: shuffy says so and goes back to the menu.
+- Switch off with the knob. Hold it, let go: the power is really off, not only the screen.
+- Pull the power while an app is being installed. After the next start the menu is there, and the app is there whole or not at all.
+- `sudo shuffy update --shuffy`, then off and on. Last of all `sudo shuffy uninstall`.
+
 ## Sound
 1. Without headphones: start shuffy, play a song, pause. No message appears.
 2. Headphones on the table, volume at its lowest. Turn it up slowly. It gets louder evenly, and at 0 % there is silence.

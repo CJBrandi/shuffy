@@ -123,7 +123,7 @@ docs/install.md                         (Task 8)
 - `put` on a file the user has changed since our last `put`: the user's file is kept as `<name>.before-shuffy-update`, ours is written, and one line says so.
 - Installations of the old player left `*.shuffy-orig` files. If one exists, it is the original.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_put_keeps_the_original_once(setup):            # put twice with different content; restore gives the first content back
@@ -138,10 +138,10 @@ def test_original_of_the_old_player_is_used(setup):     # /etc/mpd.conf.shuffy-o
 def test_restore_twice_and_without_record(setup):       # says nothing to do, no error
 ```
 
-- [ ] **Step 2:** `cd software && .venv/bin/python -m pytest -q tests/platform/test_system_setup.py`. Expected: fail, no module `system_setup`.
-- [ ] **Step 3:** Implement with the standard library only: it runs before any package is installed.
-- [ ] **Step 4:** Run the whole suite. Expected: pass.
-- [ ] **Step 5:** Commit: `Change system files so that they can be put back`.
+- [x] **Step 2:** `cd software && .venv/bin/python -m pytest -q tests/platform/test_system_setup.py`. Expected: fail, no module `system_setup`.
+- [x] **Step 3:** Implement with the standard library only: it runs before any package is installed.
+- [x] **Step 4:** Run the whole suite. Expected: pass.
+- [x] **Step 5:** Commit: `Change system files so that they can be put back`.
 
 ### Task 2: The installer installs Shuffy OS
 
@@ -170,7 +170,7 @@ def test_restore_twice_and_without_record(setup):       # says nothing to do, no
 
 **Tests on Linux:** `tests/device` runs only as root and only if `SHUFFY_THROWAWAY=1`, otherwise it skips. The machine script sets it. `~/.cache/shuffy-vm/tool/real.sh` gets a third disk for it, without the test packages.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/test_bootconfig.py
@@ -188,9 +188,9 @@ def test_uninstall_leaves_nothing():    # list of files and units in /etc, /usr/
 def test_wrong_system_changes_nothing():    # /etc/os-release says bookworm: exit 1, one plain line
 ```
 
-- [ ] **Step 2:** Run them on the Mac and on the machine. Expected: fail.
-- [ ] **Step 3:** Check whether the memory limit is there on Raspberry Pi OS (`/sys/fs/cgroup/cgroup.controllers` contains `memory` with its own start line). If it is not, `apply_cmdline` adds `cgroup_enable=memory`; if it is, `cmdline.txt` is left alone and `apply_cmdline` is not written.
-- [ ] **Step 4:** Implement. **Step 5:** All pass, Mac and machine. **Step 6:** Commit: `Install Shuffy OS instead of the old player`.
+- [x] **Step 2:** Run them on the Mac and on the machine. Expected: fail.
+- [x] **Step 3:** Check whether the memory limit is there on Raspberry Pi OS (`/sys/fs/cgroup/cgroup.controllers` contains `memory` with its own start line). If it is not, `apply_cmdline` adds `cgroup_enable=memory`; if it is, `cmdline.txt` is left alone and `apply_cmdline` is not written.
+- [x] **Step 4:** Implement. **Step 5:** All pass, Mac and machine. **Step 6:** Commit: `Install Shuffy OS instead of the old player`.
 
 ### Task 3: Apps run locked in
 
@@ -221,7 +221,7 @@ def test_wrong_system_changes_nothing():    # /etc/os-release says bookworm: exi
 
 The app's socket moves to `/run/shuffy/app.sock`, mode 0666: who may talk is decided by `owns`, as today. `commands.install` no longer says "Apps are not locked in yet" on the device; in the simulator it still does.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 # tests/platform/test_sandbox.py, on any computer
@@ -239,7 +239,7 @@ def test_remove_with_and_without_its_data():
 def test_start_time():                              # printed: from start to the first picture. Not a limit here
 ```
 
-- [ ] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** All pass; the whole suite too, in the simulator nothing changes. **Step 5:** Commit: `Lock apps in on the device`.
+- [x] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** All pass; the whole suite too, in the simulator nothing changes. **Step 5:** Commit: `Lock apps in on the device`.
 
 ### Task 4: `push`, `uninstall`, `update --system`, and the owner's rights
 
@@ -253,7 +253,7 @@ def test_start_time():                              # printed: from start to the
 - The command socket becomes mode 0660, group `shuffy`: `run`, `logs`, `status` work without sudo. `install`, `remove`, `update`, `uninstall` without root say `Run it with sudo` and change nothing.
 - `check_update` in Settings: asks GitHub for the newest release, at most 10 s: "This is the newest", or "0.3.0 is out. Over SSH: sudo shuffy update --shuffy". `update --shuffy` downloads and runs the one-line installer of Task 6; until that exists it is tested with a recorder. Without a network: "No answer".
 
-- [ ] **Step 1: Write the failing tests** (`run` is a recorder; `ssh` and `scp` are small scripts in a folder at the front of `PATH`)
+- [x] **Step 1: Write the failing tests** (`run` is a recorder; `ssh` and `scp` are small scripts in a folder at the front of `PATH`)
 
 ```python
 def test_push_order_and_quoting():          # folder and user with spaces, quotes, a leading dash: refused or quoted
@@ -266,7 +266,7 @@ def test_socket_belongs_to_the_group():
 def test_check_update(answer):              # newer, same, older, no release (404), rubbish, silence
 ```
 
-- [ ] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** Whole suite, Mac and machine: pass. **Step 5:** Commit: `Add push, uninstall and system updates`.
+- [x] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** Whole suite, Mac and machine: pass. **Step 5:** Commit: `Add push, uninstall and system updates`.
 
 ### Task 5: Wi-Fi on a fresh card: country and hidden networks
 
@@ -281,7 +281,7 @@ The screens belong to the controls chat: agree on the texts with it before Step 
 
 **Rules:** The country is asked before the first search if there is none, once. Pressing back leaves Wi-Fi off. Without `raspi-config` (test machine) the country counts as set. A hidden network that does not answer within the time of `join` says "No answer", and its profile is removed.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_country_is_asked_once(both):               # none -> countries -> set -> search works; next time not asked
@@ -294,7 +294,7 @@ def test_other_network_in_settings():               # name, then password, both 
 def test_real_hidden_network():
 ```
 
-- [ ] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** All pass, also `tests/real/test_wifi.py`. **Step 5:** Commit: `Ask for the Wi-Fi country and join hidden networks`.
+- [x] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** All pass, also `tests/real/test_wifi.py`. **Step 5:** Commit: `Ask for the Wi-Fi country and join hidden networks`.
 
 ### Task 6: The one-line installer and the release
 
@@ -307,7 +307,7 @@ def test_real_hidden_network():
 
 **Rules:** The whole script is one function that is called in the last line, so that half a script does nothing. It checks the system first, downloads to a fresh folder that is removed in every case, checks the sum, checks that every path in the archive stays inside, unpacks, and calls `software/install.sh`. The guide says what the sum protects from: a broken download, not a stolen GitHub account.
 
-- [ ] **Step 1: Write the failing tests** (with a small web server on localhost)
+- [x] **Step 1: Write the failing tests** (with a small web server on localhost)
 
 ```python
 def test_every_cut_of_the_script_does_nothing():    # first n bytes, for 50 values of n: no download, no change
@@ -318,7 +318,7 @@ def test_release_is_the_same_twice():
 def test_release_has_what_the_device_needs_and_no_private_files():
 ```
 
-- [ ] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** Pass; on the machine once for real, from a local folder. **Step 5:** Commit: `Add the one-line installer`.
+- [x] **Step 2:** Run. Expected: fail. **Step 3:** Implement. **Step 4:** Pass; on the machine once for real, from a local folder. **Step 5:** Commit: `Add the one-line installer`.
 
 ### Task 7: The SD card image
 
@@ -334,8 +334,16 @@ Needs the owner's yes to download the official image (about 530 MB, raspberrypi.
 
 **`release.yml`:** starts with a tag `v*` or by hand, on `ubuntu-24.04-arm`. By hand it only builds and tests. With a tag it also makes a **draft** release: the owner publishes it. On other branches than `main` it uses `continue-on-error`, so that a try sends no e-mail.
 
-- [ ] **Step 1: Look first.** Mount the official image and write down in this plan: what finishes the enlarging and whether anything restarts; the start line; which units are on; how a card without a user behaves (`userconfig.service`); whether the packages of Task 2 are there. Change Tasks 2 and 5 if they are wrong about it.
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 1: Look first.** Mount the official image and write down in this plan: what finishes the enlarging and whether anything restarts; the start line; which units are on; how a card without a user behaves (`userconfig.service`); whether the packages of Task 2 are there. Change Tasks 2 and 5 if they are wrong about it.
+**Found in the image of 2026-12-24 (3.1 GB, 301 MB free):**
+- The enlarging happens in the initramfs, without a restart. The word `resize` in `cmdline.txt` starts it, and the disk id is corrected there as well. A restart comes only with Imager's old `firstrun.sh` format, or if somebody turns on SPI, I2C or serial in Imager.
+- The device tree of the Zero 2 W switches the memory limit off; the Pi's kernel accepts `cgroup_enable=memory` in `cmdline.txt`.
+- The user `pi` exists and is locked. Imager's user is made by cloud-init at the first start, long after shuffy was installed, so `shuffy-first-start.service` gives that user its rights.
+- Without a user, `userconfig.service` asks on a monitor for ever and holds debconf's lock. Our drop-in lets it run only if the answer is on the card.
+- Debian runs `cloud-final.service` after `multi-user.target`. A service that waits for it must be wanted by it, not by the target.
+- `machine-id` contains `uninitialized`, and `/etc/resolv.conf` is `nameserver 8.8.8.8`.
+
+- [x] **Step 2: Write the failing tests**
 
 ```python
 def test_manifest_has_every_field():    # the nine required ones, sizes in bytes, sums of the right files
@@ -346,7 +354,7 @@ def test_no_restart_at_the_first_start():
 def test_built_twice_from_the_same_input():     # same list of files and contents
 ```
 
-- [ ] **Step 3:** Run. Expected: fail. **Step 4:** Implement; build on the machine. **Step 5:** All pass. Print the size of the image, and memory and number of processes of its idle Linux next to the official one's. **Step 6:** Commit: `Build the SD card image`.
+- [x] **Step 3:** Run. Expected: fail. **Step 4:** Implement; build on the machine. **Step 5:** All pass. Print the size of the image, and memory and number of processes of its idle Linux next to the official one's. **Step 6:** Commit: `Build the SD card image`.
 
 ### Task 8: Guide, checklist, and everything together
 
