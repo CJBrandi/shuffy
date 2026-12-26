@@ -1,0 +1,56 @@
+name: release
+# By hand it only builds and tests. With a tag like v0.2.0 it also makes a draft release: nobody sees that until the owner publishes it.
+on:
+  push:
+    tags: ["v[0-9]*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    # A try on a branch that fails must not send an e-mail. The job itself still shows red
+    continue-on-error: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The release file
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' software/pyproject.toml)"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then echo "The tag is $GITHUB_REF_NAME, but the version is $version"; exit 1; fi
+          python3 tools/make_release.py "$version" out
+      - name: The official image
+        run: curl -fsSL --retry 3 -o official.img.xz "$(head -1 image/base.txt)"
+      - name: The SD card image
+        run: sudo image/build.sh official.img.xz out/shuffy.tar.gz out
+      - name: Test it
+        run: |
+          sudo apt-get install -y -q python3-pytest >/dev/null
+          xz -dc out/*.img.xz > unpacked.img
+          disk="$(sudo losetup --show -rPf unpacked.img)"
+          sudo mkdir /at && sudo mount -o ro,noload "${disk}p2" /at && sudo mount -o ro "${disk}p1" /at/boot/firmware
+          sudo SHUFFY_IMAGE_AT=/at SHUFFY_IMAGE_DISK="$PWD/unpacked.img" python3 -m pytest -q -p no:cacheprovider software/tests/device
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shuffy-os
+          path: |
+            out/*.img.xz
+            out/shuffy.json
+            out/shuffy.tar.gz
+            out/SHA256SUMS
+          compression-level: 0
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shuffy-os
+          path: out
+      - run: gh release create "$GITHUB_REF_NAME" out/* --draft --title "Shuffy OS ${GITHUB_REF_NAME#v}" --notes "How to install it - docs/install.md in this repository"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

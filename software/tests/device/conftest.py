@@ -12,7 +12,13 @@ from pathlib import Path
 
 import pytest
 
-if os.environ.get("SHUFFY_THROWAWAY") != "1":
+if os.environ.get("SHUFFY_IMAGE_AT"):
+    collect_ignore_glob = ["test_[0-9]*.py", "test_image_started.py"]
+elif os.environ.get("SHUFFY_THROWAWAY") == "image":
+    collect_ignore_glob = ["test_[0-9]*.py", "test_image.py"]
+elif os.environ.get("SHUFFY_THROWAWAY") == "1":
+    collect_ignore_glob = ["test_image*.py"]
+else:
     collect_ignore_glob = ["test_*.py"]
 
 SOFTWARE = Path(__file__).parents[2]

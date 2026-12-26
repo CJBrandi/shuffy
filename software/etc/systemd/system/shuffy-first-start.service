@@ -10,4 +10,5 @@ Environment=PYTHONPATH=/opt/shuffy/current
 ExecStart=/bin/sh -c 'cloud-init status --wait | grep -q "status: done" && exec /usr/bin/python3 -m shuffy.system_setup first-start'
 
 [Install]
-WantedBy=multi-user.target
+# not multi-user.target: Debian runs cloud-final after that one, so systemd would leave this out
+WantedBy=cloud-final.service
