@@ -525,6 +525,9 @@ class Device:
         if not self.board.powered:
             self._knob(True, None)
             await asyncio.sleep(LATCH_S + 0.2)
+            end = time.monotonic() + 10         # a slow computer needs longer. Firmware that never takes over loses the power
+            while self.state == "starting" and not self.board.latch and time.monotonic() < end:
+                await asyncio.sleep(0.02)
             self._knob(False, None)
 
     async def _op(self, m: dict, by) -> dict:

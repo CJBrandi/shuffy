@@ -1,6 +1,7 @@
 """Display chip, power circuit and pretend MPD."""
 
 import random
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -131,3 +132,23 @@ def test_mpd_songs_go_on():
 def test_mpd_refuses(line):
     with pytest.raises(MpdError):
         PretendMpd().command(line)
+
+
+def test_switching_on_waits_for_a_slow_computer(tmp_path, monkeypatch):
+    """The knob is held until GPIO24 has taken over, however long the card takes to get ready."""
+    import asyncio
+    import time
+
+    from shuffy_emulator import device, firmware, paths
+    for name, value in {"HOME": tmp_path, "FIRMWARE": tmp_path / "firmware", "CARD": tmp_path / "card", "RUN": tmp_path / "run"}.items():
+        monkeypatch.setattr(paths, name, value)
+    monkeypatch.setattr(device, "prepare_card", lambda: time.sleep(0.6))
+
+    async def on():
+        d = device.Device()
+        d.version = firmware.install(str(Path(__file__).resolve().parents[2] / "software"))
+        monkeypatch.setattr(d, "_start_linux", lambda root: asyncio.sleep(60))
+        await d.switch_on()
+        assert d.board.powered and "--- power off" not in d.log, list(d.log)
+        d.board.set_battery(False)
+    asyncio.run(on())
