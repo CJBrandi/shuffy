@@ -5,6 +5,7 @@ after them, and only when the last picture has reached the screen, so an app can
 be more than one picture ahead.
 """
 
+import array
 import collections
 import contextlib
 import functools
@@ -19,10 +20,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..core.protocol import Decoder, encode_frame, encode_json
+from ..files import Files, FilesError
 from ..manifest import API
 from .data import Data
 from .screen import Screen
 from .services import Music, Volume, Wifi
+from .sound import Sound
 from .ui import MOVE_S, Ui
 
 NOT_STARTED = "Start this app with: shuffy sim <folder>"
@@ -32,6 +35,13 @@ LONGEST_STEP = 0.25     # seconds: after a pause a game goes on instead of jumpi
 
 class _Gone(Exception):
     """The core has closed the connection."""
+
+
+class _NoFiles:
+    def _refuse(self, *args, **more):
+        raise FilesError("This app needs the permission files")
+
+    list = open = free = _refuse
 
 
 class App:
@@ -48,6 +58,8 @@ class App:
         self.music = Music(self.request)
         self.volume = Volume(self.request)
         self.wifi = Wifi(self.request)
+        self.sound = Sound(self.request, self.ui.message)
+        self._files_came: collections.deque[int] = collections.deque()     # open files, for the replies that say so
 
         self._number = 0
         self._asked: dict[int, tuple] = {}              # number -> (done, failed)
@@ -122,6 +134,25 @@ class App:
         if not folder:
             sys.exit(NOT_STARTED)
         return Data(Path(folder))
+
+    @functools.cached_property
+    def files(self) -> Files:
+        """The shared folder. Needs the permission files, and files-write for writing."""
+        folder = os.environ.get("SHUFFY_FILES")
+        if not folder:
+            return _NoFiles()
+        return Files(Path(folder), music=os.environ.get("SHUFFY_MUSIC"), write=bool(os.environ.get("SHUFFY_FILES_WRITE")))
+
+    def pick_file(self, suffix: str = "", done: Callable[[object], None] | None = None,
+                  failed: Callable[[str], None] | None = None):
+        """shuffy shows the files of the shared folder that end in `suffix`. done(file) gets the chosen
+        one, open for reading as bytes, or None if the user went back. Needs no permission."""
+        def came(result: dict):
+            if done:
+                done(open(result["fd"], "rb") if "fd" in result else None)
+            elif "fd" in result:
+                os.close(result["fd"])
+        self.request("files.pick", {"suffix": suffix}, came, failed)
 
     def redraw(self):
         """Draw again. Only needed after a change that no input, tick or result caused."""
@@ -242,11 +273,16 @@ class App:
         messages: list[dict] = []
         while not (wait and messages):
             try:
-                data = self._socket.recv(65536, 0 if wait else socket.MSG_DONTWAIT)
+                data, extra, _, _ = self._socket.recvmsg(65536, socket.CMSG_SPACE(8 * 4), 0 if wait else socket.MSG_DONTWAIT)
             except BlockingIOError:
                 break
             except OSError as exc:
                 raise _Gone from exc
+            for level, kind, content in extra:
+                if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+                    for fd in array.array("i", content[:len(content) // 4 * 4]):
+                        os.set_inheritable(fd, False)
+                        self._files_came.append(fd)
             if not data:
                 raise _Gone
             messages += self._decoder.feed(data)
@@ -266,8 +302,15 @@ class App:
         elif message["type"] == "reply":
             done, failed = self._asked.pop(message["id"])
             if message["ok"]:
+                result = message["result"]
+                if message.get("file"):
+                    fd = self._files_came.popleft()
+                    if done:
+                        result = {**result, "fd": fd}
+                    else:
+                        os.close(fd)
                 if done:
-                    done(message["result"])
+                    done(result)
             else:
                 failed(message["error"])
             self._dirty = True

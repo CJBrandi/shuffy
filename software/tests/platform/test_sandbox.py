@@ -27,10 +27,14 @@ def test_always():
     ("network", "IPAddressDeny=localhost", "PrivateNetwork=yes"),
     ("files", None, "/srv/music"),
     ("files-write", None, "/srv/music"),
+    ("files", None, "/srv/shuffy"),
+    ("files-write", "SupplementaryGroups=shuffy-files", "/srv/shuffy"),
 ])
 def test_what_a_permission_changes(permission, there, gone):
     without, with_it = properties(app()), properties(app(permission))
-    assert any(gone in line for line in without) and not any(gone in line for line in with_it)
+    def shut(properties):
+        return [line for line in properties if not line.startswith("ReadWritePaths=")]
+    assert any(gone in line for line in shut(without)) and not any(gone in line for line in shut(with_it))
     assert there is None or there in with_it
 
 
@@ -44,7 +48,10 @@ def test_no_permission_opens_pins_devices_or_bluetooth():
         for some in combinations(PERMISSION_WORDS, n):
             p = properties(app(*some))
             text = " ".join(p)
-            assert "PrivateDevices=yes" in p and "DeviceAllow" not in text and "/dev" not in text and "SupplementaryGroups" not in text
+            assert "PrivateDevices=yes" in p and "DeviceAllow" not in text and "/dev" not in text
+            groups = [line for line in p if line.startswith("SupplementaryGroups=")]
+            assert groups == (["SupplementaryGroups=shuffy-files"] if "files-write" in some else [])    # never "shuffy"
+            assert ("ReadWritePaths=" in text) == ("files-write" in some)
             families = next(line for line in p if line.startswith("RestrictAddressFamilies="))
             assert "AF_BLUETOOTH" not in families and "AF_PACKET" not in families
 

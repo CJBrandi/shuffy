@@ -5,6 +5,8 @@ Pins and addresses come from docs/DESIGN.md (the source of truth).
 
 INSTALL_DIR = "/opt/shuffy"
 MUSIC_DIR = "/srv/music"   # mode 0755, owned by the login user; ~/Music links here
+SHARED_DIR = "/srv/shuffy"  # the shared folder of apps; its music/ is a link to MUSIC_DIR
+FILES_GROUP = "shuffy-files"  # may change the shared folder. Not "shuffy", which may use the shuffy command
 
 # BCM GPIO numbers
 GPIO_ENC_A = 17        # rotary encoder, read by the kernel overlay

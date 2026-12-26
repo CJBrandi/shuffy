@@ -147,7 +147,8 @@ def simulate(edited: list[Manifest], port: int, browser: bool, installed: bool =
         server.log(text)
 
     saved = Path.home() / ".cache" / "shuffy-sim"
-    runner = ProcessRunner(saved, on_line=line)
+    (saved / "files" / "music").mkdir(parents=True, exist_ok=True)      # the shared folder: put files here to try them
+    runner = ProcessRunner(saved, on_line=line, files=saved / "files")
     settings = Settings(saved / "device")       # no app can have this folder: their ids have a dot
     store = Store(default_root())
 

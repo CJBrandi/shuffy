@@ -355,7 +355,7 @@ def test_the_user_from_imager_may_use_shuffy(system, tmp_path, monkeypatch):
     users = [User("ann", str(ann)), User("bob", str(bob)), User("gone", str(tmp_path / "gone"))]
     monkeypatch.setattr("os.chown", lambda path, uid, gid, **options: owners.append((Path(path), uid, options)))
     system_setup.welcome(users, run=lambda command, **options: ran.append(command))
-    assert ran == [["usermod", "-aG", "shuffy", name] for name in ("ann", "bob", "gone")]
+    assert ran == [["usermod", "-aG", "shuffy,shuffy-files", name] for name in ("ann", "bob", "gone")]
     assert os.readlink(ann / "Music") == "/srv/music" and owners == [(ann / "Music", 501, {"follow_symlinks": False})]
     assert not (bob / "Music").is_symlink()
 

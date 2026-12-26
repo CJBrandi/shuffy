@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import threading
 import time
 from array import array
 from pathlib import Path
@@ -182,3 +183,73 @@ def test_the_volume_cannot_be_set(music, volume, monkeypatch):
         do(music, "play", what="songs")
     monkeypatch.undo()
     assert loudest(0.2) is None
+
+
+# -- sounds and files of apps --------------------------------------------------------------------------
+
+def app_tone(volume, seconds=3.0):
+    """What app.sound does: the service gives a pipe, the app writes as loud as a number can be."""
+    from shuffy.services.sound import SoundService
+    service = SoundService(volume)
+    handle = service.calls["open"].run({"rate": RATE, "channels": 1})
+    one = array("h", [32767 if i % 48 < 24 else -32767 for i in range(RATE)]).tobytes()
+
+    def write():
+        try:
+            with open(handle.fd, "wb", buffering=0) as pipe:
+                for _ in range(int(seconds)):
+                    pipe.write(one)
+        except OSError:
+            pass
+    threading.Thread(target=write, daemon=True).start()
+    return service
+
+
+def test_the_first_sound_of_an_app_is_not_too_loud(card):
+    run("alsactl", "clean", card)
+    assert "Shuffy Playback Volume" not in run("amixer", "-c", card, "controls")
+    service = app_tone(VolumeService())
+    try:
+        time.sleep(0.5)
+        assert -35 < loudest(0.3) < -31
+    finally:
+        service.app_gone()
+
+
+@pytest.mark.parametrize("percent, db", [(100, -9.0), (30, -31.3), (0, None)])
+def test_loudness_of_an_app(volume, percent, db):
+    volume.prepare("wired")
+    do(volume, "change", steps=(percent - 30) // 2)
+    service = app_tone(volume)
+    try:
+        time.sleep(0.5)
+        found = loudest(0.3)
+    finally:
+        service.app_gone()
+    assert found is None if db is None else abs(found - db) < 0.3
+
+
+def test_an_app_sounds_while_music_plays(music, volume):
+    until(lambda: do(music, "list", what="songs")["total"] == 7)
+    do(music, "play", what="songs", at=0)
+    volume.prepare("wired")
+    do(volume, "change", steps=50)
+    service = app_tone(volume)
+    try:
+        time.sleep(0.6)
+        assert -9.3 < loudest(0.3) <= -2.9      # both are heard
+        assert music.state()["playing"]
+    finally:
+        service.app_gone()
+
+
+def test_a_song_saved_by_an_app_shows_up_in_music(music, tmp_path):
+    from shuffy.files import Files
+    until(lambda: do(music, "list", what="songs")["total"] == 7)
+    files = Files(tmp_path, music=MUSIC, write=True)
+    with files.open("music/Ann/zz new.wav", "wb") as f:
+        f.write((MUSIC / "Ann" / "c.wav").read_bytes())
+    try:
+        until(lambda: do(music, "list", what="songs")["total"] == 8, 15)
+    finally:
+        (MUSIC / "Ann" / "zz new.wav").unlink()

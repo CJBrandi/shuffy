@@ -84,10 +84,13 @@ PYTHONPATH=$HOME_OF/current python3 -m shuffy.system_setup install --brought "$(
 OWNER="${SUDO_USER:-}"
 [ -n "$OWNER" ] && [ "$OWNER" != root ] || OWNER="$(getent passwd 1000 | cut -d: -f1)"
 GROUP=shuffy                            # who is in it may use the shuffy command, and put music on it, without sudo
+FILES_GROUP=shuffy-files                 # apps with files-write run in it, so it may do nothing else
 groupadd -f --system "$GROUP"
-[ -z "$OWNER" ] || usermod -aG "$GROUP" "$OWNER"
+groupadd -f --system "$FILES_GROUP"
+[ -z "$OWNER" ] || usermod -aG "$GROUP,$FILES_GROUP" "$OWNER"
 
 MUSIC=/srv/music
+SHARED=/srv/shuffy                      # the shared folder of apps
 HOME_DIR="$([ -z "$OWNER" ] || getent passwd "$OWNER" | cut -d: -f6)"
 say "Music: $MUSIC"
 if [ ! -d "$MUSIC" ]; then
@@ -99,6 +102,16 @@ fi
 if [ -d "$HOME_DIR" ] && [ ! -e "$HOME_DIR/Music" ] && [ ! -L "$HOME_DIR/Music" ]; then
     ln -s "$MUSIC" "$HOME_DIR/Music"
     chown -h "$OWNER" "$HOME_DIR/Music"
+fi
+
+# apps with files-write add and replace files: they may write into the folders, old files stay as they are
+find -H "$MUSIC" -type d -exec chgrp "$FILES_GROUP" {} +
+find -H "$MUSIC" -type d -exec chmod g+ws {} +      # after chgrp, which may take the s away
+mkdir -p "$SHARED"
+chown "$OWNER:$FILES_GROUP" "$SHARED"
+chmod 2775 "$SHARED"
+if [ ! -e "$SHARED/music" ] && [ ! -L "$SHARED/music" ]; then
+    ln -s "$MUSIC" "$SHARED/music"
 fi
 
 # -- what is not needed any more ---------------------------------------------------------------------

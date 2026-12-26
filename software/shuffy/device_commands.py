@@ -110,7 +110,7 @@ def uninstall(yes: bool, delete_data: bool | None) -> int:
         return commands._fail(f"It is not removed completely: {exc}")
     for path in changed:
         print(f"{path} was changed after shuffy was installed, so it stays. If there was one before shuffy, it is now {path}.before-shuffy")
-    print("Shuffy OS is removed. Music in /srv/music and the Debian packages stay"
+    print("Shuffy OS is removed. Music in /srv/music, files in /srv/shuffy and the Debian packages stay"
           f"{'' if delete_data else ', and so do the installed apps with what they saved'}.\n"
           "To switch a shuffy off now: sudo reboot. That lets go of its power; a shutdown no longer does.")
     return 0

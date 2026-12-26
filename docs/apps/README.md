@@ -2,7 +2,7 @@
 
 An app is a folder with a small Python program. You write and try it on your own computer (Mac or Linux), without a shuffy.
 
-**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Music, volume and Wi-Fi are built and tested with the real Linux programs on pretend radios. Sounds of apps and shared files come later. Bluetooth is for headphones and speakers only, apps cannot use it. `shuffy install` works on a computer; on the device it comes with the installer for the device.
+**Early days:** this runs on a computer only, nothing has run on a real shuffy yet. Music, volume, Wi-Fi and sounds of apps are built and tested with the real Linux programs on pretend radios and a pretend sound card. Bluetooth is for headphones and speakers only, apps cannot use it. `shuffy install` works on a computer; on the device it comes with the installer for the device.
 
 ## Start
 
@@ -217,6 +217,59 @@ The fields of the answers are in [protocol.md](protocol.md#requests).
 
 **In the simulator all of this is pretend.** You hear nothing. There are 120 songs and three playlists. The networks are `Home` (password `shuffy123`), `Cafe` (open), `School` (a kind shuffy cannot join) and `Far Away` (never answers). Searching and connecting take a moment, as they would on the device.
 
+## Sounds
+
+With the permission `sound`. Nothing here waits, the sound starts a moment later. `failed(text)` is called if it did not work; without it the text is shown on the screen.
+
+| | |
+|---|---|
+| `app.sound.tone(440, 0.2)` | A tone: its height in Hz and how long in seconds |
+| `app.sound.play("jump.wav")` | A WAV file from your app's folder, or an open file. Other kinds, like MP3, are refused |
+| `app.sound.samples(data, rate=44100, channels=1)` | Numbers you made yourself: signed 16-bit, low byte first, 8000 to 48000 a second |
+| `app.sound.stop()` | Silence your sounds |
+
+Sounds are never louder than the volume the user set, which has a fixed limit. On the headphone jack they mix with the music, at most four of one app at once: one more ends the oldest. Bluetooth headphones take one program at a time: while music plays there, your sounds are not heard. Your sounds stop when your app ends.
+
+## Shared files
+
+The shared folder is where the user's own files are (`/srv/shuffy` on a shuffy; its folder `music/` is the music). The permission `files` reads it, `files-write` also changes it. Paths are relative to the folder, `""` is the folder itself. Anything that leads outside, like `..` or a link, is refused.
+
+| | |
+|---|---|
+| `app.files.list("notes")` | What is in a folder: entries with `name`, `size` and `is_folder`. Names that begin with a dot are left out |
+| `app.files.open("notes/a.txt")` | An ordinary Python file, `"rb"` by default; `"r"` for text |
+| `app.files.open("a.txt", "w")` | Write a file (`"wb"` for bytes). The folder must be there. The new file appears under its name only when you close it without an error; leaving a `with` block through an exception throws it away, so does a file you forget to close |
+| `app.files.free()` | Free space in bytes |
+
+What fails raises `FilesError` (`from shuffy import FilesError`) with a short sentence you can show: `app.ui.message(str(error))`. Songs you save under `music/` show up in Music by themselves.
+
+**One file without a permission:** `app.pick_file(".txt", done)` shows the files of the shared folder that end like that. `done(file)` gets the one the user chose, open for reading as bytes, or `None` if they went back.
+
+```python
+from shuffy import App
+
+app = App()
+first_line = "Click to choose"
+
+def chosen(file):
+    global first_line
+    if file:
+        with file:
+            first_line = file.readline().decode("utf-8", "replace")[:21]
+
+@app.on_select
+def select():
+    app.pick_file(".txt", chosen)
+
+@app.on_draw
+def draw(screen):
+    screen.text(0, 0, first_line)
+
+app.run()
+```
+
+**In the simulator** you hear nothing, and the shared folder is `~/.cache/shuffy-sim/files`.
+
 ## Your tile in the menu
 
 Without a picture the menu shows the first letter of the name. For a picture, put a PNG of exactly 24x24 pixels in the app's folder and add this to `shuffy.toml`. Light pixels are lit, dark and see-through ones are not:
@@ -257,12 +310,12 @@ permissions = []                    # what it needs, see below
 requires = []                       # Python packages, like ["requests>=2.31"]
 ```
 
-Permissions are `sound`, `music`, `network`, `wifi`, `files` and `files-write`. `sound` and `files-write` do nothing yet: apps cannot make sounds, and songs can only be read. **On a shuffy permissions are enforced**: Linux locks each app in while it runs. **The simulator does not enforce them**, there an app can do whatever you can. So try it with `shuffy push` too.
+Permissions are `sound`, `music`, `network`, `wifi`, `files` and `files-write`. **On a shuffy permissions are enforced**: Linux locks each app in while it runs. **The simulator does not enforce them**, there an app can do whatever you can. So try it with `shuffy push` too.
 
 What every app has on a shuffy:
 - its own folder, `app.data.folder`, which no other app can read. Everything else on the card is read-only or hidden, and `/tmp` is empty at each start
 - 350 MB of memory. If it needs more, Linux ends it, and shuffy says so and goes back to the menu
-- no internet without `network`, no songs without `files`, no Bluetooth, no pins and no root rights at all
+- no internet without `network`, no shared folder without `files`, no sound card at all (shuffy plays your sounds), no Bluetooth, no pins and no root rights at all
 
 ## Installing apps
 

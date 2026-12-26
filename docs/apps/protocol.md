@@ -62,6 +62,9 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 | `volume.change` | `steps` | `music` |
 | `wifi.scan` | The result is a list of `{"id", "name", "strength", "secure", "known", "connected", "supported"}` | `wifi` |
 | `wifi.join` | `id`, from the scan; `password`, or null; `hidden`: true if the user typed the name of a network that does not show itself, `id` is that name then. A wrong password gives the error `Wrong password`, word for word | `wifi` |
+| `sound.open` | `rate`, 8000 to 48000; `channels`, 1 or 2. See [Sounds and files](#sounds-and-files) | `sound` |
+| `sound.stop` | | `sound` |
+| `files.pick` | `suffix`, like `.txt`. The result is `{"name"}`, see [Sounds and files](#sounds-and-files) | |
 
 `music.watch`, `volume.watch` and `wifi.watch` answer with the state now. After that, every change comes as an `event` with the new state, or with an `error` if there is none, for example because the music program stopped.
 
@@ -72,6 +75,15 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 | `wifi` | `on`; `name` of the network and `address`, null if not connected; `country`, null if nobody has set it yet: Wi-Fi is off until then |
 
 shuffy knows a few more requests, for its own Settings app only.
+
+## Sounds and files
+
+Two replies carry an open file. Such a reply has `"file": true`, and the file comes beside its first byte as ancillary data of the socket (`SCM_RIGHTS`, read it with `recvmsg`). Close it when you are done.
+
+- `sound.open`: the file is the end of a pipe. Write raw sound into it, signed 16-bit, low byte first, and close it at the end. Without `"file"` in the reply there is no sound, because music has the Bluetooth headphones.
+- `files.pick`: shuffy shows its own file list. The reply comes when the user has chosen, with the file open for reading and `{"name": "a.txt"}`, or with `{"name": null}` and no file if they went back.
+
+The shared folder itself needs no requests: with the permission `files` or `files-write`, its path is in `SHUFFY_FILES`, and its music may be elsewhere, in `SHUFFY_MUSIC`. Do not follow links in it.
 
 ## Rules
 

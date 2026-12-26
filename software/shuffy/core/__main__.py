@@ -27,7 +27,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import hw, sdnotify
+from .. import config, files, hw, sdnotify
 from ..installer import Installer
 from ..services import real_services
 from ..store import APPS_DATA, Store, find_apps
@@ -115,6 +115,7 @@ def main(argv: list[str] | None = None):
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
 
     pins = hw.Pins()
+    files.clean(Path(config.SHARED_DIR), Path(config.MUSIC_DIR))     # no app runs yet
     knob = RealKnob(pins)
     try:
         surface = hw.OledSurface(pins.oled_pins())
@@ -132,6 +133,8 @@ def main(argv: list[str] | None = None):
     app_service = AppService(Installer(store, args.apps, saved))
     settings = Settings(args.data / "device")
     runner = (SandboxRunner if args.sandbox else ProcessRunner)(saved, on_line=lambda line: log.info("app: %s", line))
+    if Path(config.SHARED_DIR).is_dir():
+        runner.files = Path(config.SHARED_DIR)
     with tempfile.TemporaryDirectory(prefix="shuffy-") if not args.sandbox else contextlib.nullcontext("/run/shuffy") as folder:
         socket_path = Path(folder) / "app.sock"
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps, store), poweroff=poweroff,

@@ -5,6 +5,7 @@ app does may stop it: an app is only ever talked to through a socket that never 
 an app that breaks a rule is stopped.
 """
 
+import array
 import logging
 import os
 import queue
@@ -16,12 +17,15 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from .. import config
+from ..files import Files, FilesError
 from ..manifest import API, Manifest
 from ..sdk.screen import Screen
 from .controls import HOME_S, SYSTEM, Controls, Input
 from .menu import Menu, countdown, menu_order, message, splash
+from .picker import Picker
 from .protocol import Decoder, ProtocolError, encode_json
-from .services import WRONG, Answer, Service, ServiceError, Services
+from .services import WRONG, Answer, Handle, Service, ServiceError, Services
 
 log = logging.getLogger("shuffy")
 
@@ -72,7 +76,10 @@ class Core:
         self._connected = False                 # this app has had its connection; there is no second one
         self._decoder = Decoder()
         self._out = bytearray()
+        self._files: list[list[int]] = []       # [place in _out, open file]: goes with the message that starts there
         self._move = 0                          # steps not sent yet, added up
+        self._pick: tuple[int, Picker] | None = None    # the request and the file list that is on the screen
+        self._multi = False                     # the app wants double and triple clicks
         self._open = 0                          # requests not answered yet
         self._watching: dict[str, str | None] = {}  # services whose changes the app wants to hear, and the error it knows of
         self._watches: set[int] = set()             # numbers of the requests that asked for that
@@ -275,6 +282,7 @@ class Core:
 
     def _leave(self):
         self.controls.multi = False
+        self._pick = None
         if self.front is not None:
             self.front = None
             self._closing = True
@@ -296,6 +304,7 @@ class Core:
         self.runner.kill()
         self.front = None
         self.controls.multi = False
+        self._pick = None
         self._closing = self._greeted = self._connected = False
         self._deadline = None
         ended, self._ended = self._ended, []
@@ -348,6 +357,8 @@ class Core:
             chosen = self.menu.input(event)
             if chosen is not None:
                 self.launch(chosen)
+        elif self._pick is not None:
+            self._pick_input(event)
         elif event.name == "back" and not self._greeted:
             self.go_home()
         elif self._greeted:
@@ -394,8 +405,13 @@ class Core:
             self._connection.close()
             self._connection = None
         self._out.clear()
+        for _, fd in self._files:
+            os.close(fd)
+        self._files = []
         self._move = self._open = 0
+        self._pick = None
         self._watching, self._watches = {}, set()
+        self._services.app_gone()
 
     def _read(self):
         try:
@@ -424,7 +440,7 @@ class Core:
             log.warning("bad message: %s", exc)
             self._stop("stopped")
             return
-        if frame is not None and self.front is not None:
+        if frame is not None and self.front is not None and self._pick is None:
             self._draw(frame)       # of several frames read at once only the last one matters
 
     def _message(self, item: dict | bytes):
@@ -452,7 +468,8 @@ class Core:
     def _set_multi(self, multi):
         if not isinstance(multi, bool):
             raise ProtocolError("multi must be true or false")
-        self.controls.multi = multi and self.front is not None
+        self._multi = multi
+        self.controls.multi = multi and self.front is not None and self._pick is None
 
     def _request(self, item: dict):
         number, do, args = item.get("id"), item.get("do"), item.get("args", {})
@@ -461,6 +478,9 @@ class Core:
         app = self.front
         if app is None:
             return      # it is ending
+        if do == "files.pick":
+            self._pick_file(number, args)
+            return
         try:
             if self._open >= MAX_OPEN:
                 raise ServiceError("shuffy is busy")
@@ -473,21 +493,79 @@ class Core:
             self._watching.setdefault(do.removesuffix(".watch"))
             self._watches.add(number)
 
+    # -- app.pick_file ------------------------------------------------------------
+    def _shared(self) -> Files:
+        root = str(self.runner.files)
+        return Files(self.runner.files, music=config.MUSIC_DIR if root == config.SHARED_DIR else None)
+
+    def _pick_file(self, number: int, args: dict):
+        suffix = args.get("suffix", "")
+        if self._pick is not None or not isinstance(suffix, str):
+            self._send({"type": "reply", "id": number, "ok": False,
+                        "error": "shuffy is busy" if self._pick else "shuffy cannot do that"})
+            return
+        self._pick = number, Picker(self._shared(), suffix)
+        self.controls.multi = False
+        self._draw(self._pick[1].draw())
+
+    def _pick_input(self, event: Input):
+        number, picker = self._pick
+        if event.name == "move":
+            picker.move(event.value)
+            done = False
+        elif event.name in ("select", "double", "triple"):
+            done = picker.select()
+        elif event.name == "back":
+            done = picker.back()
+        else:
+            return
+        if not done:
+            self._draw(picker.draw())
+            return
+        self._pick = None
+        self.controls.multi = self._multi
+        head = {"type": "reply", "id": number, "ok": True}
+        if picker.chosen is None:
+            self._send({**head, "result": {"name": None}})
+            return
+        try:
+            with self._shared().open(picker.chosen) as f:
+                fd = os.dup(f.fileno())
+        except (FilesError, OSError) as exc:
+            error = str(exc) if isinstance(exc, FilesError) else WRONG
+            self._send({"type": "reply", "id": number, "ok": False, "error": error})
+            return
+        self._send_file({**head, "result": {"name": picker.chosen.rsplit("/", 1)[-1]}, "file": True}, fd)
+
     def _pass_answers(self):
         for answer in self._services.answers():
             if answer.asked is None:
                 self._pass_news(answer)
                 continue
             connection, number = answer.asked
+            fd, value = None, answer.value
+            if isinstance(value, Handle):
+                value, fd = value.value, value.fd
             if connection is not self._connection:
+                if fd is not None:
+                    os.close(fd)
                 continue        # that app is gone
             self._open -= 1
             if number in self._watches:
                 self._watches.discard(number)
                 self._watching[answer.service] = None if answer.ok else str(answer.value)
             head = {"type": "reply", "id": number, "ok": answer.ok}
-            self._send_result({**head, "result" if answer.ok else "error": answer.value},
+            if fd is not None:
+                self._send_file({**head, "result": value, "file": True}, fd)
+                continue
+            self._send_result({**head, "result" if answer.ok else "error": value},
                               {**head, "ok": False, "error": WRONG})
+
+    def _send_file(self, message: dict, fd: int):
+        """A reply with an open file beside it."""
+        self._pack_move()
+        self._files.append([len(self._out), fd])
+        self._send(message)
 
     def _pass_news(self, answer: Answer):
         """A new state of a service, or once that there is none any more."""
@@ -532,14 +610,31 @@ class Core:
             while self._out or self._move:
                 if not self._out:
                     self._pack_move()
-                del self._out[:self._connection.send(self._out)]
+                self._send_part()
         except BlockingIOError:
             pass
         except OSError:
             self._out.clear()       # the app is gone; reading notices that
+            for _, fd in self._files:
+                os.close(fd)
+            self._files = []
             self._move = 0
         events = selectors.EVENT_READ | (selectors.EVENT_WRITE if self._out else 0)
         self._selector.modify(self._connection, events)
+
+    def _send_part(self):
+        """A file goes with the first byte of its message."""
+        if self._files and self._files[0][0] == 0:
+            fd = self._files[0][1]
+            end = self._files[1][0] if len(self._files) > 1 else len(self._out)
+            sent = self._connection.sendmsg([self._out[:end]], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [fd]))])
+            self._files.pop(0)
+            os.close(fd)
+        else:
+            sent = self._connection.send(self._out[:self._files[0][0]] if self._files else self._out)
+        del self._out[:sent]
+        for entry in self._files:
+            entry[0] -= sent
 
     # -- screen ------------------------------------------------------------------
     def _draw(self, frame: bytes):

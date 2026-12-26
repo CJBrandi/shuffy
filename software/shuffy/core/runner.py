@@ -20,9 +20,26 @@ LINE_BYTES = 4096
 PACKAGE_ROOT = str(Path(__file__).resolve().parents[2])
 
 
+FILE_ENV = ("SHUFFY_FILES", "SHUFFY_FILES_WRITE", "SHUFFY_MUSIC")
+
+
+def files_env(permissions: tuple[str, ...], folder: Path, music: Path | None = None) -> dict[str, str]:
+    """How the library learns where the shared folder is, for an app that may use it."""
+    if not {"files", "files-write"} & set(permissions):
+        return {}
+    env = {"SHUFFY_FILES": str(folder)}
+    if music:
+        env["SHUFFY_MUSIC"] = str(music)
+    if "files-write" in permissions:
+        env["SHUFFY_FILES_WRITE"] = "1"
+    return env
+
+
 class ProcessRunner:
-    def __init__(self, data_root: Path, on_line: Callable[[str], None] | None = None):
+    def __init__(self, data_root: Path, on_line: Callable[[str], None] | None = None, files: Path | None = None):
+        """`files`: the shared folder. Without it, a folder beside the data, for the simulator."""
         self.data_root = Path(data_root)
+        self.files = Path(files) if files else self.data_root.parent / "files"
         self.on_exit: Callable[[], None] = lambda: None     # called from another thread
         self._on_line = on_line
         self._process: subprocess.Popen | None = None
@@ -42,11 +59,15 @@ class ProcessRunner:
         data.mkdir(parents=True, exist_ok=True)
         # shuffy's own library first, so that no app can bring another one
         path = os.pathsep.join(str(p) for p in (PACKAGE_ROOT, manifest.packages, os.environ.get("PYTHONPATH")) if p)
+        shared = files_env(manifest.permissions, self.files.resolve())
+        if shared:
+            (self.files / "music").mkdir(parents=True, exist_ok=True)
+        inherited = {k: v for k, v in os.environ.items() if k not in FILE_ENV}
         process = subprocess.Popen(
             [sys.executable, str(program)] if program.suffix == ".py" else [str(program)],
             cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             start_new_session=True,         # a group of its own, so that its children can be stopped with it
-            env={**os.environ, "SHUFFY_SOCKET": str(socket_path), "SHUFFY_DATA": str(data.resolve()),
+            env={**inherited, **shared, "SHUFFY_SOCKET": str(socket_path), "SHUFFY_DATA": str(data.resolve()),
                  "PYTHONUNBUFFERED": "1", "PYTHONPATH": path})
         self._process = process
         threading.Thread(target=self._read, args=(process, log), daemon=True).start()

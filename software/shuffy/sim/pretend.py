@@ -1,9 +1,11 @@
-"""Pretend music, radios and device for the simulator. Nothing here makes a sound or sends anything.
+"""Pretend music, sounds, radios and device for the simulator. Nothing here makes a sound or sends anything.
 
 The real services have the same calls and states, so the apps cannot tell the difference.
 """
 
+import os
 import random
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -12,6 +14,7 @@ from ..core.services import Call, Service, ServiceError, arg
 from ..core.settings import Settings
 from ..manifest import Manifest
 from ..services.library import Library, Song
+from ..services.sound import SoundService
 from ..services.system import SystemService
 
 SEARCH_S, CONNECT_S = 2.0, 1.5
@@ -147,6 +150,9 @@ class PretendVolume(Service):
         self._output = "wired"
         self.calls = {"change": Call(self._change)}
 
+    def prepare(self, output: str):
+        pass
+
     def _change(self, args: dict):
         steps = arg(args, "steps", int)
         self._percent[self._output] = max(0, min(100, self._percent[self._output] + steps * VOLUME_STEP))
@@ -159,6 +165,38 @@ class PretendVolume(Service):
     def state(self) -> dict:
         output = self._output
         return {"percent": self._percent[output], "output": output}
+
+
+class PretendSound(SoundService):
+    """Checks and answers like the real one; what an app sends is thrown away."""
+
+    def __init__(self, volume: PretendVolume):
+        super().__init__(volume, popen=self._nothing)
+
+    def _nothing(self, args, stdin, **more):
+        fd = os.dup(stdin)
+
+        class Player:
+            def __init__(player):
+                player.thread = threading.Thread(target=lambda: _empty(fd), daemon=True)
+                player.thread.start()
+
+            def poll(player):
+                return None if player.thread.is_alive() else 0
+
+            def wait(player, timeout=None):
+                if timeout is not None:
+                    raise subprocess.TimeoutExpired("aplay", timeout)
+
+            def kill(player):
+                pass        # it ends when the app closes its side
+        return Player()
+
+
+def _empty(fd: int):
+    with open(fd, "rb", buffering=0) as pipe:
+        while pipe.read(65536):
+            pass
 
 
 class PretendWifi(Service):
@@ -310,5 +348,5 @@ def pretend_services(settings: Settings, apps: Callable[[], list[Manifest]], *, 
     if songs is None:
         songs, playlists = _library()
     volume = PretendVolume()
-    return [PretendMusic(songs, playlists or {}, clock, rng or random.Random()), volume, PretendWifi(wait),
+    return [PretendMusic(songs, playlists or {}, clock, rng or random.Random()), volume, PretendSound(volume), PretendWifi(wait),
             PretendBluetooth(wait, volume), PretendSystem(settings, apps, wait)]
