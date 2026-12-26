@@ -52,6 +52,20 @@ def press(c, seconds):
     c.ask("knob", pressed=False)
 
 
+def click(c, times) -> float:
+    """Click quickly. Returns the longest pause there may have been: a busy computer makes the finger slow."""
+    longest, up = 0.0, None
+    for _ in range(times):
+        c.ask("knob", pressed=True)
+        if up is not None:
+            longest = max(longest, time.monotonic() - up)
+        time.sleep(0.08)
+        up = time.monotonic()       # before it is let go: rather too long than too short
+        c.ask("knob", pressed=False)
+        time.sleep(0.08)
+    return longest
+
+
 def app(folder, name, code):
     place = folder / "apps" / name.lower()
     place.mkdir(parents=True)
@@ -66,7 +80,7 @@ app.on_select(lambda: seen.append("one")); app.on_double(lambda: seen.append("tw
 def move(steps): moved[0] += steps
 @app.on_draw
 def draw(s):
-    s.text(0, 0, "seen " + " ".join(seen)); s.text(0, 20, f"moved {moved[0]}")
+    s.text(0, 0, f"seen {len(seen)} {seen[-1] if seen else ''}"); s.text(0, 20, f"moved {moved[0]}")
 """
 FREEZE = """
 app.on_select(lambda: time.sleep(600)); app.on_draw(lambda s: s.text(0, 0, "ready"))
@@ -97,12 +111,19 @@ def test_clicks_turns_and_home(shuffy):
     until(lambda: "moved 0" in text(shuffy))
     shuffy.ask("turn", steps=7)
     until(lambda: "moved 7" in text(shuffy))
-    for clicks in (1, 2, 3):        # the switch chatters at each of them
-        for i in range(clicks):
-            press(shuffy, 0.08)
-            time.sleep(0.08)
-        time.sleep(0.6)
-    until(lambda: "seen one two three" in text(shuffy))
+    for times, name in enumerate(("one", "two", "three"), 1):       # the switch chatters at each of them
+        for _ in range(10):
+            before = int(re.search(r"seen (\d+)", text(shuffy))[1])
+            pause = click(shuffy, times)
+            time.sleep(0.8)
+            if pause < 0.2:         # 0.3 s is the limit. Slower clicks were no double click, so they prove nothing
+                break
+        else:
+            pytest.skip("this computer is too busy to click quickly")
+        try:
+            until(lambda: f"seen {before + 1} {name}" in text(shuffy))
+        except AssertionError:
+            raise AssertionError(f"{times} clicks, pauses up to {pause:.3f} s, {before} seen before. On the screen: {text(shuffy)}") from None
     press(shuffy, 3.3)
     until(lambda: "Aclicks" in text(shuffy) and "moved" not in text(shuffy))
 
