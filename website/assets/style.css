@@ -40,7 +40,7 @@ h3 { font-size: 1.375rem; line-height: 1.2; letter-spacing: -.01em; }
 h1 { --size: min((100vw - 2 * var(--pad)) / 4.85, 32svh); grid-column: 1 / -1; font-size: var(--size); line-height: .64; padding-top: calc(var(--size) * .035); white-space: nowrap; }
 .say { align-self: end; padding: 0 0 64px; max-width: 23em; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.42; position: relative; z-index: 2; }
 .say p + p { margin-top: .8em; }
-.say a { white-space: nowrap; }
+.say a, .nb { white-space: nowrap; }
 .stage { position: relative; align-self: end; justify-self: end; width: min(126%, 122svh); aspect-ratio: 2200 / 1452; margin: -18% -12% -4% 0; }
 .plate { width: 100%; height: 100%; }
 #screen { position: absolute; left: 20.54%; top: 53.44%; width: 20.04%; height: 15.62%; background: #1f2226; image-rendering: pixelated; }

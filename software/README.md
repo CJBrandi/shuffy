@@ -62,8 +62,8 @@ Look at the program's messages:
 journalctl -u shuffy -b
 ```
 
-Then hold the knob for 2 seconds. It should shut down and the power should go off
-completely. If it does not, unplug the battery and check the shutdown messages
+Then hold the knob for 10 seconds. It should say "Powering off", shut down, and the
+power should go off completely. If it does not, unplug the battery and check the shutdown messages
 and your soldering. Do not leave it unattended until this works.
 
 **Already soldered in, but no software yet?** Do not use the Pi's own port. Put
