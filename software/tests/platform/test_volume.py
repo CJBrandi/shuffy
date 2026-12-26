@@ -109,6 +109,31 @@ def test_a_failed_change_is_not_shown_as_done(volume, card):
     assert card.controls == {CONTROLS["wired"]: level(30, "wired")}
 
 
+@pytest.mark.parametrize("output", ["wired", "bluetooth"])
+@pytest.mark.parametrize("broken", ["cset", "cget"])
+def test_after_a_failed_change_the_dial_works_again(volume, card, output, broken):
+    """Music goes on meanwhile. Turning down must make it quieter, not only change the number."""
+    volume.use(output, "01")
+    before = volume.state()["percent"]
+    card.broken = broken
+    for _ in range(2):
+        with pytest.raises(ServiceError, match="No sound"):
+            change(volume, 1)
+        assert volume.state()["percent"] == before
+    card.broken = "aplay"               # the headphones take one program at a time, and that is MPD now
+    change(volume, -3)
+    assert volume.state()["percent"] == before - 6
+    assert card.controls[CONTROLS[output]] == level(before - 6, output)
+    volume.prepare(output)              # the next song may start
+
+
+def test_the_dial_after_the_control_was_lost(volume, card):
+    volume.prepare("wired")
+    card.controls.clear()
+    change(volume, -1)
+    assert volume.state()["percent"] == 28 and card.controls == {CONTROLS["wired"]: level(28, "wired")}
+
+
 def test_outputs_keep_their_own_percent(volume, card):
     told = []
     volume.changed = lambda: told.append(volume.state())

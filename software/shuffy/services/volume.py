@@ -46,6 +46,7 @@ class VolumeService(Service):
         self._percent = dict(START)
         self._output = "wired"
         self._ready: set[str] = set()       # outputs whose control has the right value
+        self._used: set[str] = set()        # outputs something may sound through already, ready or not
         self._headphones: str | None = None     # those the Bluetooth percent was meant for
         self.calls = {"change": Call(self._change)}
 
@@ -73,9 +74,23 @@ class VolumeService(Service):
     def prepare(self, output: str):
         """Before anything sounds there. ServiceError: then nothing may play."""
         with self._lock:
-            self._prepare(output, self._percent[output])
+            if output not in self._ready:
+                self._correct(output, self._percent[output])
+
+    def _correct(self, output: str, percent: int):
+        """Set it without opening the device, which MPD may have open: headphones take one program at a time.
+        If that does not work, there is no control, so nothing sounds, and it is made anew."""
+        if output in self._used:
+            try:
+                self._set(output, percent)
+                self._ready.add(output)
+                return
+            except ServiceError:
+                pass
+        self._prepare(output, percent)
 
     def _prepare(self, output: str, percent: int):
+        self._used.add(output)
         if output not in self._ready:
             self._program("aplay", "-q", "-D", DEVICES[output], "-t", "raw", "-f", "S32_LE", "-r", "48000", "-c", "2", "-",
                           data=bytes(8))
@@ -102,8 +117,8 @@ class VolumeService(Service):
         with self._lock:
             output = self._output
             percent = max(0, min(100, self._percent[output] + steps * config.VOLUME_STEP))
-            if output in self._ready:
-                self._set(output, percent)
+            if output in self._used:
+                self._correct(output, percent)
             self._percent[output] = percent
         self.changed()
 
