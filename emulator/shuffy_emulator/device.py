@@ -198,9 +198,12 @@ class Device:
             prepare_card()
             await asyncio.sleep(LATCH_S)
             self._service = firmware.read_service(root)
-            if self.choice and not self.player:
-                self.say(f"starting Shuffy OS ({firmware.OS}). On a real shuffy, shuffy.service still starts {self._service.module}")
-                self._service.module = firmware.OS
+            named = self._service.module
+            if self.choice:
+                self._service.module = firmware.OS if not self.player else firmware.PLAYER if named == firmware.OS else named
+            if self._service.module != named:
+                what = "the old player" if self.player else "Shuffy OS"
+                self.say(f"starting {what} ({self._service.module}). On a real shuffy, shuffy.service starts {named}")
             self._pins = firmware.read_config((root / "config.txt").read_text(encoding="utf-8"))
             if self._pins.latch:
                 self.board.set_pin(LATCH, "out", 1, "config.txt")

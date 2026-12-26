@@ -37,7 +37,18 @@ function Check($name) {
     Write-Host "$name dial at $($k.X),$($k.Y) is $($c.R),$($c.G),$($c.B)"
     if ([Math]::Abs($c.R - 239) + [Math]::Abs($c.G - 106) + [Math]::Abs($c.B - 31) -gt 40) { throw "$name does not show the dial" }
 }
-& $emu boot player      # it shows by its volume and its pause that the mouse reached the dial
+function Until($text) {
+    foreach ($i in 1..40) { $s = (& $emu see) -join " | "; if ($s -match $text) { Write-Host $s; return }; Start-Sleep -Milliseconds 500 }
+    throw "'$text' did not appear. On the screen: $s"
+}
+function Loudness { if ((Status) -notmatch "at (-[\d.]+) dB") { throw "no loudness" }; [double]$Matches[1] }
+function Scroll($notches) {     # down is to the right, as in lists
+    $k = Knob; [void][Win]::SetCursorPos($k.X, $k.Y); Start-Sleep 1
+    1..$notches | ForEach-Object { [Win]::mouse_event(0x0800, 0, 0, -120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }
+    Start-Sleep 2
+}
+function Press($ms) { [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds $ms; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+& $emu boot player      # first the old player, which plays at once
 & $emu stop
 Start-Process "$app/shuffy emulator.exe"
 Start-Sleep 12
@@ -48,13 +59,20 @@ try {
     [void][Win]::SetForegroundWindow($window)
     Check "window"
     $before = Volume
-    $k = Knob; [void][Win]::SetCursorPos($k.X, $k.Y); Start-Sleep 1
-    1..4 | ForEach-Object { [Win]::mouse_event(0x0800, 0, 0, -120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }
-    Start-Sleep 2
+    Scroll 4
     if ((Volume) -le $before) { throw "scrolling over the dial did not turn it" }
-    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 600; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Press 600
     Start-Sleep 3
     if ((Status) -notmatch "music pause") { throw "pressing the dial did nothing" }
+    & $emu boot os
+    Until "Shuffle"
+    Press 100
+    Until "30%"
+    $before = Loudness
+    Scroll 4
+    if ((Loudness) -le $before) { throw "scrolling over the dial did not make Shuffy OS louder" }
+    Until "38%"
+    Shoot "window-os" | Out-Null
     [void][Win]::SetCursorPos(1, 1)
     [void][Win]::MoveWindow($window, 40, 20, 560, 620, $true)
     Check "window-resized"

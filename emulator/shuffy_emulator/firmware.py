@@ -86,12 +86,13 @@ def read_service(root: Path) -> Service:
                    "mpd.service" in (values.get("Wants", "") + " " + values.get("Requires", "")).split())
 
 
-OS = "shuffy.core"          # Shuffy OS. Its firmware may still name today's player in shuffy.service
+OS, PLAYER = "shuffy.core", "shuffy.app"        # shuffy.service may name either, as long as both are there
 
 
 def has_choice(root: Path) -> bool:
-    """Shuffy OS is in this firmware, but shuffy.service starts something else."""
-    return (root / "shuffy" / "core" / "__main__.py").is_file() and read_service(root).module != OS
+    """Shuffy OS is in this firmware, and so is something else to start."""
+    return (root / "shuffy" / "core" / "__main__.py").is_file() \
+        and (read_service(root).module != OS or (root / "shuffy" / "app.py").is_file())
 
 
 def read_config(text: str) -> Pins:

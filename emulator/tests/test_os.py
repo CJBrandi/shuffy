@@ -1,6 +1,7 @@
 """Shuffy OS on the emulated hardware, and the choice between it and today's player."""
 
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from shuffy_emulator import cli, client, paths, reader
+from shuffy_emulator import cli, client, firmware, paths, reader
 from test_device import SOFTWARE, emu, log, until  # noqa: F401
 
 # the branch of this repository may not have it yet: SHUFFY_OS names another software/ folder
@@ -19,17 +20,21 @@ OS = Path(os.environ.get("SHUFFY_OS") or SOFTWARE)
 needs_os = pytest.mark.skipif(not (OS / "shuffy/core/__main__.py").is_file(), reason="this software/ has no Shuffy OS yet")
 
 
-def test_choice(emu, tmp_path):
+@pytest.mark.parametrize("named", ["shuffy.app", "shuffy.core"])
+def test_choice(emu, tmp_path, named):
+    """Shuffy OS starts, whichever of the two shuffy.service names. The log says when that is not the one."""
     folder = tmp_path / "both"
     shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", "tests"))
     for name, says in (("core/__main__.py", "I am the os"), ("app.py", "I am the player")):
         (folder / "shuffy" / name).parent.mkdir(exist_ok=True)
         (folder / "shuffy" / name).write_text(f"import os, time; print({says!r}, os.path.exists(os.environ['SHUFFY_EMU_CARD'] + '/etc/shuffy-device'), flush=True); time.sleep(600)")
     (folder / "shuffy/core/__init__.py").touch()
+    unit = folder / firmware.UNIT
+    unit.write_text(re.sub(r"-m shuffy\.\w+", f"-m {named}", unit.read_text()))
     emu.ask("load", source=str(folder))
     emu.ask("on")
     until(lambda: "I am the os True" in log(emu))
-    assert emu.ask("status")["choice"]
+    assert emu.ask("status")["choice"] and ("On a real shuffy" in log(emu)) == (named == "shuffy.app")
     emu.ask("boot", player=True)
     until(lambda: "I am the player" in log(emu))
     emu.ask("boot", player=False)
