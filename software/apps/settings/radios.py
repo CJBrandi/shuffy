@@ -20,6 +20,9 @@ class WifiPage:
         self.state = state
         for n in self.networks:         # also one the user did not wait for
             n["known"] = n["known"] or self._connected(n)
+        if self._hidden and self._connected(self._hidden) and not any(self._connected(n) for n in self.networks):
+            self._hidden["known"] = True
+            self.networks.append(self._hidden)
         if self._menu:
             self._menu.update(self._rows())
 
@@ -119,7 +122,7 @@ class WifiPage:
     def _connect(self, n: int):
         network = self._at(n)
         needs_password = network["secure"] and not network["known"]
-        go = (lambda: self._password(n, network.get("typed", ""))) if needs_password else (lambda: self._join(n, None))
+        go = (lambda: self._password(n, network.pop("typed", ""))) if needs_password else (lambda: self._join(n, None))
         if self.state["name"]:
             self._sure(f"Leave {self.state['name']}?\n{ENDS}", go, n)
         else:
