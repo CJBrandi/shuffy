@@ -4,6 +4,7 @@ NetworkManager keeps the networks and their passwords, and joins known ones by i
 The password goes to it and nowhere else.
 """
 
+import logging
 import queue
 import re
 import time
@@ -11,6 +12,8 @@ import time
 from ..bus import RESTARTED, Bus, BusError
 from ..core.services import Call, ServiceError, arg
 from .follow import Follower
+
+log = logging.getLogger("shuffy")
 
 NM = "org.freedesktop.NetworkManager"
 ROOT = "/org/freedesktop/NetworkManager"
@@ -20,9 +23,11 @@ WIFI, WIFI_SECURITY = "802-11-wireless", "802-11-wireless-security"
 
 IS_WIFI = 2                                             # DeviceType
 DISCONNECTED, PREPARING, CONNECTED, FAILED = 30, 40, 100, 120       # State
-NO_SECRETS = 7                                          # reason: it asked for the password again
+NO_SECRETS, NOT_FOUND = 7, 53                           # reasons: it asked for the password again; it did not see the network
+NEAR = 25                                               # Strength, from here on a network that is seen also answers
 WITH_PASSWORD, WPA3_PASSWORD = 0x100, 0x400             # in WpaFlags and RsnFlags
 MOST = 30
+READY_S = 5.0
 
 
 def _text(ssid: bytes) -> str:
@@ -113,7 +118,14 @@ class WifiService(Follower):
         self._on()
         return self._change(self._search)
 
+    def _wait_for_radio(self):
+        """Just switched on, it needs a moment before it finds anything."""
+        until = time.monotonic() + READY_S
+        while self._bus.get(NM, self._radio, DEVICE, "State") < DISCONNECTED and time.monotonic() < until and not self._closed.wait(0.1):
+            pass
+
     def _search(self) -> list[dict]:
+        self._wait_for_radio()
         before = self._bus.get(NM, self._radio, WIRELESS, "LastScan")
         try:
             self._ask(self._radio, WIRELESS, "RequestScan", "a{sv}", {})
@@ -160,6 +172,7 @@ class WifiService(Follower):
             raise ServiceError("It needs a password")
         if password is not None and not re.fullmatch(r"[ -~]{8,63}|[0-9a-fA-F]{64}", password):
             raise ServiceError("Wrong password")        # it cannot be right, and NetworkManager would refuse it
+        self._wait_for_radio()
         steps = self._steps = queue.SimpleQueue()
         new = ""
         try:
@@ -170,7 +183,7 @@ class WifiService(Follower):
                 if key:
                     settings[WIFI_SECURITY] = {"key-mgmt": ("s", key), "psk": ("s", password)}
                 new, active = self._ask(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", settings, self._radio, "/")
-            self._wait_for_it(steps, active)
+            self._wait_for_it(steps, active, ssid or known[-1][1])
         except BaseException:
             if new:
                 self._delete([new])
@@ -182,7 +195,7 @@ class WifiService(Follower):
             self._delete([path for path, _ in known])       # the new password works, so the old one is not needed
         self.look_again()
 
-    def _wait_for_it(self, steps: queue.SimpleQueue, active: str):
+    def _wait_for_it(self, steps: queue.SimpleQueue, active: str, ssid: bytes):
         until, begun = time.monotonic() + self._join_s, False
         while True:
             try:
@@ -193,11 +206,24 @@ class WifiService(Follower):
             if step is None:
                 raise BusError("gone")
             state, reason = step
+            log.info("Wi-Fi: state %d, reason %d", state, reason)       # the numbers are NetworkManager's
             begun = begun or PREPARING <= state < CONNECTED     # before that it leaves the old network
             if begun and state == CONNECTED:
                 return
             if begun and state in (FAILED, DISCONNECTED):
-                raise ServiceError("Wrong password" if reason == NO_SECRETS else "No answer")
+                wrong = reason == NO_SECRETS or (reason == NOT_FOUND and self._refuses(ssid))
+                raise ServiceError("Wrong password" if wrong else "No answer")
+
+    def _refuses(self, ssid: bytes) -> bool:
+        """"Not found" is also what NetworkManager says about a wrong WPA3 password. So: is it there after all?"""
+        for path in self._ask(self._radio, WIRELESS, "GetAllAccessPoints")[0]:
+            try:
+                point = self._bus.get_all(NM, path, POINT)
+            except BusError:
+                continue
+            if point["Ssid"] == ssid and point["RsnFlags"] & WPA3_PASSWORD and point["Strength"] >= NEAR:
+                return True
+        return False
 
     def _delete(self, paths: list[str]):
         for path in paths:

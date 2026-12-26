@@ -145,6 +145,17 @@ def test_a_new_password_replaces_the_old_one(real):
     assert [s["secret"] for s in w.nm.saved.values()] == [PASSWORD] and w.state()["name"] == "Home"
 
 
+@pytest.mark.parametrize("net, text", [
+    (Net(60, WPA3, PASSWORD), "Wrong password"), (Net(60, (1, 0, 0x588), PASSWORD), "Wrong password"),
+    (Net(10, WPA3, PASSWORD), "No answer"),             # so weak that it may just be too far away
+    (Net(60, WPA2, PASSWORD, False), "No answer"), (Net(60, OPEN, None, False), "No answer")])
+def test_what_not_found_means(real, net, text):
+    """NetworkManager says "not found" for a wrong WPA3 password as well."""
+    w = real({b"X": net})
+    w.do("scan")
+    w.fails(text, "join", id="X", password="wrong one" if net.flags != OPEN else None)
+
+
 def test_nothing_of_a_failed_join_is_left(real):
     w = real()
     w.do("scan")
@@ -218,6 +229,18 @@ def test_the_connected_one_is_in_the_list_even_if_it_is_weak(real):
     w = real({f"N{i}".encode(): Net(50 + i, OPEN) for i in range(40)} | {b"Mine": Net(5, OPEN)}, saved=[(b"Mine", None)])
     w.do("join", id="Mine")
     assert w.network("Mine")["connected"]
+
+
+def test_a_search_right_after_switching_on(real):
+    """The radio needs a second. Seen with the real one: until then a search ends at once, with nothing."""
+    w = real()
+    w.nm.warm = False
+
+    def warm():
+        w.nm.warm = True
+        w.nm._to(30, 42)
+    threading.Timer(0.15, warm).start()
+    assert len(w.do("scan")) == 4
 
 
 def test_a_search_that_is_refused_shows_what_is_known(real):
