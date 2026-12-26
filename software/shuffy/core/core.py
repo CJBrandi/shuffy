@@ -17,10 +17,13 @@ import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from .. import config
+from ..files import Files, FilesError
 from ..manifest import API, Manifest
 from ..sdk.screen import Screen
 from .controls import HOME_S, SYSTEM, Controls, Input
 from .menu import Menu, countdown, menu_order, message, splash
+from .picker import Picker
 from .protocol import Decoder, ProtocolError, encode_json
 from .services import WRONG, Answer, Handle, Service, ServiceError, Services
 
@@ -75,6 +78,8 @@ class Core:
         self._out = bytearray()
         self._files: list[list[int]] = []       # [place in _out, open file]: goes with the message that starts there
         self._move = 0                          # steps not sent yet, added up
+        self._pick: tuple[int, Picker] | None = None    # the request and the file list that is on the screen
+        self._multi = False                     # the app wants double and triple clicks
         self._open = 0                          # requests not answered yet
         self._watching: dict[str, str | None] = {}  # services whose changes the app wants to hear, and the error it knows of
         self._watches: set[int] = set()             # numbers of the requests that asked for that
@@ -277,6 +282,7 @@ class Core:
 
     def _leave(self):
         self.controls.multi = False
+        self._pick = None
         if self.front is not None:
             self.front = None
             self._closing = True
@@ -298,6 +304,7 @@ class Core:
         self.runner.kill()
         self.front = None
         self.controls.multi = False
+        self._pick = None
         self._closing = self._greeted = self._connected = False
         self._deadline = None
         ended, self._ended = self._ended, []
@@ -350,6 +357,8 @@ class Core:
             chosen = self.menu.input(event)
             if chosen is not None:
                 self.launch(chosen)
+        elif self._pick is not None:
+            self._pick_input(event)
         elif event.name == "back" and not self._greeted:
             self.go_home()
         elif self._greeted:
@@ -400,6 +409,7 @@ class Core:
             os.close(fd)
         self._files = []
         self._move = self._open = 0
+        self._pick = None
         self._watching, self._watches = {}, set()
         self._services.app_gone()
 
@@ -430,7 +440,7 @@ class Core:
             log.warning("bad message: %s", exc)
             self._stop("stopped")
             return
-        if frame is not None and self.front is not None:
+        if frame is not None and self.front is not None and self._pick is None:
             self._draw(frame)       # of several frames read at once only the last one matters
 
     def _message(self, item: dict | bytes):
@@ -458,7 +468,8 @@ class Core:
     def _set_multi(self, multi):
         if not isinstance(multi, bool):
             raise ProtocolError("multi must be true or false")
-        self.controls.multi = multi and self.front is not None
+        self._multi = multi
+        self.controls.multi = multi and self.front is not None and self._pick is None
 
     def _request(self, item: dict):
         number, do, args = item.get("id"), item.get("do"), item.get("args", {})
@@ -467,6 +478,9 @@ class Core:
         app = self.front
         if app is None:
             return      # it is ending
+        if do == "files.pick":
+            self._pick_file(number, args)
+            return
         try:
             if self._open >= MAX_OPEN:
                 raise ServiceError("shuffy is busy")
@@ -478,6 +492,50 @@ class Core:
         if do.endswith(".watch"):
             self._watching.setdefault(do.removesuffix(".watch"))
             self._watches.add(number)
+
+    # -- app.pick_file ------------------------------------------------------------
+    def _shared(self) -> Files:
+        root = str(self.runner.files)
+        return Files(self.runner.files, music=config.MUSIC_DIR if root == config.SHARED_DIR else None)
+
+    def _pick_file(self, number: int, args: dict):
+        suffix = args.get("suffix", "")
+        if self._pick is not None or not isinstance(suffix, str):
+            self._send({"type": "reply", "id": number, "ok": False,
+                        "error": "shuffy is busy" if self._pick else "shuffy cannot do that"})
+            return
+        self._pick = number, Picker(self._shared(), suffix)
+        self.controls.multi = False
+        self._draw(self._pick[1].draw())
+
+    def _pick_input(self, event: Input):
+        number, picker = self._pick
+        if event.name == "move":
+            picker.move(event.value)
+            done = False
+        elif event.name in ("select", "double", "triple"):
+            done = picker.select()
+        elif event.name == "back":
+            done = picker.back()
+        else:
+            return
+        if not done:
+            self._draw(picker.draw())
+            return
+        self._pick = None
+        self.controls.multi = self._multi
+        head = {"type": "reply", "id": number, "ok": True}
+        if picker.chosen is None:
+            self._send({**head, "result": {"name": None}})
+            return
+        try:
+            with self._shared().open(picker.chosen) as f:
+                fd = os.dup(f.fileno())
+        except (FilesError, OSError) as exc:
+            error = str(exc) if isinstance(exc, FilesError) else WRONG
+            self._send({"type": "reply", "id": number, "ok": False, "error": error})
+            return
+        self._send_file({**head, "result": {"name": picker.chosen.rsplit("/", 1)[-1]}, "file": True}, fd)
 
     def _pass_answers(self):
         for answer in self._services.answers():

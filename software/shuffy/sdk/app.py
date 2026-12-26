@@ -143,6 +143,17 @@ class App:
             return _NoFiles()
         return Files(Path(folder), music=os.environ.get("SHUFFY_MUSIC"), write=bool(os.environ.get("SHUFFY_FILES_WRITE")))
 
+    def pick_file(self, suffix: str = "", done: Callable[[object], None] | None = None,
+                  failed: Callable[[str], None] | None = None):
+        """shuffy shows the files of the shared folder that end in `suffix`. done(file) gets the chosen
+        one, open for reading as bytes, or None if the user went back. Needs no permission."""
+        def came(result: dict):
+            if done:
+                done(open(result["fd"], "rb") if "fd" in result else None)
+            elif "fd" in result:
+                os.close(result["fd"])
+        self.request("files.pick", {"suffix": suffix}, came, failed)
+
     def redraw(self):
         """Draw again. Only needed after a change that no input, tick or result caused."""
         self._dirty = True
