@@ -1,0 +1,148 @@
+"""The demo on the website shows Shuffy OS as it is: the same turns and clicks, on the real apps and
+on the page, must give the same pixels. If this fails after a change to a screen, change
+website/assets/player.js too."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from helpers import APPS, Person
+from PIL import Image
+from test_installer import Shop
+
+from shuffy.core import menu as core_menu
+from shuffy.core.app_service import AppService
+from shuffy.manifest import load_manifest
+from shuffy.sim import pretend
+from shuffy.sim.pretend import Song
+
+HERE = Path(__file__).parent
+SITE = HERE.parents[2] / "website" / "assets"
+pytestmark = [pytest.mark.skipif(not shutil.which("node"), reason="needs node"),
+              pytest.mark.skipif(not SITE.is_dir(), reason="the website is not here")]
+
+SONGS = [("Drift", "Blue Lamp", 194), ("Slow Rain", "Tin Roof", 227), ("The Long Way Home", "Night Bus", 251), ("Green Room", "Low Tide", 178),
+         ("Harbor Lights", "Blue Lamp", 209), ("Second Cup of Coffee on the Porch", "Tin Roof", 186), ("Last Stop", "Night Bus", 233),
+         ("Paper Boats", "Low Tide", 162)]
+PLAYLISTS = {"Morning run": (0, 6, 3, 4), "Slow evening": (1, 2, 5, 7)}
+BUSY = ("wait", 1300)       # the page pretends to search or connect for a moment
+
+
+@pytest.fixture
+def demo(tmp_path):
+    def run(*steps) -> list[bytes]:
+        picture = Image.open(SITE / "font.png").convert("RGBA")
+        rows = ["".join("1" if picture.getpixel((x, y))[3] > 127 else "0" for x in range(picture.width)) for y in range(picture.height)]
+        (tmp_path / "font.json").write_text(json.dumps(rows))
+        done = subprocess.run(["node", HERE / "website_demo.js", SITE / "player.js", tmp_path / "font.json", json.dumps(steps)],
+                              capture_output=True, text=True, timeout=30)
+        assert done.returncode == 0, done.stderr
+        return [bytes.fromhex(line) for line in done.stdout.split()]
+    return run
+
+
+@pytest.fixture
+def real(rig, tmp_path, monkeypatch, web):
+    """Everything as on the page: the songs, the networks and the headphones, and an app list with nothing in it."""
+    monkeypatch.setattr(pretend.PretendWifi, "NETWORKS", {"Home": (4, True, True), "Cafe": (3, False, True), "Library": (2, True, True)})
+    monkeypatch.setattr(pretend.PretendWifi, "HIDDEN", {})
+    monkeypatch.setattr(pretend.PretendWifi, "PASSWORD", "aaaaaaaa")
+    monkeypatch.setattr(pretend.PretendBluetooth, "DEVICES", {"01": "Big Cans", "02": "Pocket Buds"})
+    songs = [Song(f"{i}.mp3", title, artist, float(length)) for i, (title, artist, length) in enumerate(SONGS)]
+    lists = {name: [f"{i}.mp3" for i in some] for name, some in PLAYLISTS.items()}
+    apps = core_menu.menu_order([load_manifest(APPS / a) for a in ("music", "apps", "settings", "breakout")])
+    return Person(rig, tmp_path, "music", *apps[1:], songs=songs, playlists=lists, more=[AppService(Shop(tmp_path, web).new())])
+
+
+def rows(frame: bytes) -> str:
+    picture = Image.frombytes("1", (128, 64), frame)
+    return "\n".join("".join(" #"[bool(picture.getpixel((x, y)))] for x in range(128)) for y in range(64))
+
+
+def compare(real, demo, *steps):
+    """Do the steps on both and look at each picture."""
+    frames = demo(*steps)[1:]
+    for n, ((what, *value), page) in enumerate(zip(steps, frames)):
+        if what == "turn":
+            real.turn(value[0])
+        elif what == "click":
+            real.click()
+        elif what == "hold":
+            real.push("back" if value[0] < 3000 else "home")
+        if steps[n + 1:n + 2] == (BUSY,):       # on the page, the search has only begun
+            continue
+        try:
+            real.r.until(lambda: real.r.shown[-1] == page, 3)
+        except AssertionError:
+            raise AssertionError(f"after {steps[:n + 1]}: the page shows\n{rows(page)}\nshuffy shows\n{rows(real.r.shown[-1])}") from None
+
+
+BACK, MENU = ("hold", 700), ("hold", 3100)
+FROM_START = (BACK, MENU)       # the page opens in the middle of a song, a real shuffy on the list
+
+
+def in_menu(real, demo, *steps):
+    real.click()                # Shuffle all: from here on, "Now playing" is the first row, as on the page
+    real.push("home")
+    frames = demo(*FROM_START, *steps)
+    compare(real, lambda *_: [b"", *frames[2:]], ("wait", 0), *steps)
+
+
+def test_menu(real, demo):
+    in_menu(real, demo, ("turn", 1), ("turn", 1), ("turn", 1), ("turn", 1), ("click",), ("turn", 1), ("turn", -9))
+
+
+def test_music_lists(real, demo):
+    in_menu(real, demo, ("click",), ("turn", 2), ("click",), ("turn", 1), ("click",), ("turn", 4), ("turn", -1), BACK, BACK, ("turn", 1), ("click",),
+            ("turn", 3), ("click",), BACK, BACK, ("turn", 1), ("click",), ("turn", 5), ("turn", 2), ("turn", -5), BACK, BACK)
+
+
+@pytest.mark.parametrize("song", range(1, 9))
+def test_playing_screen(real, demo, song):
+    in_menu(real, demo, ("click",), ("turn", 4), ("click",), ("turn", song), ("click",), ("turn", 3), ("click",), ("turn", -20))
+
+
+def test_settings(real, demo):
+    in_menu(real, demo, ("turn", 2), ("click",), ("turn", 2), ("click",), ("turn", 4), ("turn", 50), ("click",), ("turn", 1), ("click",), ("turn", 2),
+            ("click",), ("turn", 2), ("turn", -3))
+
+
+def test_device_name(real, demo):
+    in_menu(real, demo, ("turn", 2), ("click",), ("turn", 4), ("click",), BACK, ("turn", 1), ("click",), ("turn", 1), ("click",), ("turn", 9), ("click",),
+            ("turn", 1), ("click",), ("turn", -10), ("click",), ("turn", 1), ("click",), ("turn", 1), ("click",), ("click",), ("turn", 1), ("click",),
+            ("turn", 1), ("turn", 8), ("click",), ("turn", 6), ("turn", -9), ("turn", -1), ("click",), ("turn", 1), ("turn", -1), ("turn", 1), ("click",))
+
+
+def test_empty_device_name(real, demo):
+    in_menu(real, demo, ("turn", 2), ("click",), ("turn", 4), ("click",), *[BACK] * 6, ("turn", -1), ("click",), ("click",), BACK)
+
+
+def test_wifi(real, demo):
+    letter = (("click",), ("click",))
+    in_menu(real, demo, ("turn", 2), ("click",), ("turn", 1), ("click",), BUSY, ("click",), *letter, ("turn", -1), ("click",), ("click",), ("turn", 1),
+            *letter * 7, ("turn", -1), ("click",), BUSY, ("click",), ("click",), BACK, ("turn", 1), ("click",), ("turn", 1), ("click",), BUSY, ("click",),
+            ("turn", -1), ("click",), BACK, ("turn", 9), ("click",), ("turn", 1), ("click",), BACK, ("turn", -9))
+
+
+def test_bluetooth(real, demo):
+    in_menu(real, demo, ("turn", 2), ("click",), ("click",), ("click",), BUSY, ("turn", 1), ("click",), BUSY, ("click",), BACK, ("turn", 2), ("click",),
+            ("turn", 3), ("click",), ("turn", -2), ("click",), ("click",), ("click",), ("click",), ("turn", 1), ("click",), ("turn", 1), ("click",))
+
+
+def test_apps(real, demo):
+    in_menu(real, demo, ("turn", 1), ("click",), ("click",), ("click",), ("turn", 2), ("click",), BACK, ("turn", -1), ("click",), BUSY, ("click",), BACK)
+
+
+def test_breakout_before_the_start(real, demo):
+    in_menu(real, demo, ("turn", 3), ("click",), ("turn", 5), ("turn", -20), ("turn", 40))
+
+
+def test_splash_and_switching_off(demo):
+    frames = demo(BACK, MENU, ("turn", 9), ("press", 1500), ("wait", 1600), ("wait", 1600), ("release",), ("press", 2100), ("wait", 800))
+    dark = bytes(1024)
+    assert frames[5] == core_menu.message("Powering off") and frames[6] == dark
+    assert frames[9] == core_menu.splash()
+    frames = demo(BACK, ("press", 7050), ("wait", 3000))
+    assert frames[2] == core_menu.countdown(7.05) and frames[3] == core_menu.message("Powering off")
