@@ -444,3 +444,59 @@ def test_waiting_moves_but_does_not_draw_all_the_time(p):
     before = len(p.r.shown)
     p.r.run_for(0.8)
     assert len(p.r.shown) == before         # and a list stands still
+
+
+# -- a fresh card, and hidden networks -----------------------------------------------------------------
+
+def test_other_network(p):
+    p.choose("Wi-Fi"), p.choose("Other network")
+    p.sees("Network name")
+    p.type("secretlab")
+    p.sees("Password")
+    p.type("shuffy12")
+    p.sees("Wrong password")
+    p.click()
+    p.sees("shuffy12")
+    p.type("3")
+    p.sees("Connected to", "secretlab.")
+    p.click()
+    p.sees(chosen="*secretlab")
+    assert p.state("wifi")["name"] == "secretlab"
+
+
+def test_other_network_without_password_and_not_there(p):
+    p.choose("Wi-Fi"), p.choose("Other network")
+    p.type("quietcafe"), p.type("")
+    p.sees("Connected to", "quietcafe.")
+    p.click()
+    p.choose("Other network")
+    p.type("nowhere")
+    p.sees("SSH", chosen="No")          # it would leave this one
+    p.click()
+    p.sees(chosen="Other network")
+
+
+def test_other_network_that_does_not_answer(p):
+    p.choose("Wi-Fi"), p.choose("Other network")
+    p.type("nowhere"), p.type(PASSWORD)
+    p.sees("No answer")
+    p.click()
+    p.sees(chosen="Other network")
+
+
+def test_country_first_on_a_fresh_card(p):
+    wifi = p.services["wifi"]
+    wifi._country, wifi._on = None, False
+    wifi.changed()
+    p.choose("Wi-Fi")
+    p.sees("Your country", chosen="A")
+    p.back()
+    p.sees(chosen="Wi-Fi")
+    assert not p.state("wifi")["on"] and p.state("wifi")["country"] is None
+    p.click()
+    p.choose("G")
+    p.choose("Germany")
+    p.sees("Cafe (open)", chosen=" Home")
+    assert p.state("wifi")["on"] and p.state("wifi")["country"] == "DE"
+    p.back(), p.click()
+    p.sees("Cafe (open)", chosen=" Home")       # not asked again

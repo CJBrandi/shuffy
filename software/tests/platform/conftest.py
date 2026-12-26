@@ -26,3 +26,10 @@ def web():
     w = Web()
     yield w
     w.close()
+
+
+@pytest.fixture(autouse=True)
+def nobody_asks_github(monkeypatch):
+    """Port 9 answers nobody. A test that wants an answer brings its own."""
+    from shuffy.services import system
+    monkeypatch.setattr(system, "RELEASES", "http://127.0.0.1:9/latest")

@@ -234,4 +234,4 @@ def test_name_start_app_and_about(start):
     p.choose("About")
     p.sees("shuffy2.local")
     p.choose("Check for updates")
-    p.sees("Updates are not made")
+    p.sees("No answer.")

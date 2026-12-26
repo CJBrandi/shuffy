@@ -52,6 +52,13 @@ ieee80211w=1
 wpa_passphrase={PASSWORD}
 bss=wlan1_6
 ssid=No Address
+bss=wlan1_7
+ssid=Hidden Safe
+ignore_broadcast_ssid=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase={PASSWORD}
 """
 
 
@@ -86,7 +93,7 @@ def around(tmp_path_factory):
     point = AccessPoint(folder)
     point.start()
     programs = []
-    names = ["wlan1"] + [f"wlan1_{i}" for i in (1, 3, 5)]
+    names = ["wlan1"] + [f"wlan1_{i}" for i in (1, 3, 5, 4, 7)]
     for i, name in enumerate(names):
         ap("ip", "address", "add", f"10.9.{i}.1/24", "dev", name)
         programs.append(subprocess.Popen(["ip", "netns", "exec", "ap", "dnsmasq", "-k", "--port=0", f"--interface={name}", "--bind-interfaces",
@@ -159,6 +166,35 @@ def test_join(wifi, name, password):
     do(wifi, "forget", id=name)
     until(lambda: wifi.state()["name"] is None)
     assert not scan(wifi, name)[name]["known"]
+
+
+HIDDEN = pytest.mark.parametrize("name, password", [("Hidden", None), ("Hidden Safe", PASSWORD)], ids=["open", "wpa2"])
+
+
+@HIDDEN
+def test_hidden_network(wifi, name, password):
+    scan(wifi)
+    if password:
+        fails(wifi, "Wrong password", "join", id=name, password="not the password", hidden=True)
+    do(wifi, "join", id=name, password=password, hidden=True)
+    assert wifi.state()["name"] == name and wifi.state()["address"].startswith("10.9.")
+
+
+@HIDDEN
+def test_hidden_network_is_found_again(wifi, name, password):
+    do(wifi, "join", id=name, password=password, hidden=True)
+    do(wifi, "power", on=False), do(wifi, "power", on=True)
+    begin = time.monotonic()
+    until(lambda: wifi.state()["name"] == name, 60)
+    print(f"back after {time.monotonic() - begin:.0f} s")
+
+
+def test_hidden_network_that_is_not_there(wifi):
+    scan(wifi)
+    do(wifi, "join", id="Home", password=PASSWORD)
+    fails(wifi, "No answer", "join", id="Not There", password=PASSWORD, hidden=True)
+    until(lambda: wifi.state()["name"] == "Home", 20)       # NetworkManager goes back by itself
+    assert len(names(run("nmcli", "-t", "-f", "UUID,TYPE", "connection"))) == 1
 
 
 @pytest.mark.parametrize("name", ["Home", "New Kind", "Both Kinds"], ids=["wpa2", "wpa3", "both"])

@@ -85,7 +85,7 @@ def test_wifi(world):
     for password, error in (("wrong pass", "Wrong password"), (None, "It needs a password")):
         with pytest.raises(ServiceError, match=error):
             world.do("wifi.join", id=home, password=password)
-    assert world.state("wifi") == {"on": True, "name": None, "address": None}
+    assert world.state("wifi") == {"on": True, "name": None, "address": None, "country": "DE"}
     world.do("wifi.join", id=home, password="shuffy123")
     assert world.state("wifi")["name"] == "Home" and world.state("wifi")["address"] and network(world, "Home")["connected"]
     world.do("wifi.join", id=network(world, "Cafe")["id"])
@@ -102,7 +102,7 @@ def test_wifi(world):
 def test_wifi_off_and_on(world):
     world.do("wifi.join", id=network(world, "Cafe")["id"])
     world.do("wifi.power", on=False)
-    assert world.state("wifi") == {"on": False, "name": None, "address": None}
+    assert world.state("wifi") == {"on": False, "name": None, "address": None, "country": "DE"}
     with pytest.raises(ServiceError, match="Wi-Fi is off"):
         world.do("wifi.scan")
     world.do("wifi.power", on=True)
@@ -126,7 +126,7 @@ def test_bluetooth(world):
 def test_only_our_own_apps_may_change_the_device(world):
     own = {f"{s.name}.{n}" for s in world.services.values() for n, c in s.calls.items() if c.own}
     everything = {f"{n}.{c}" for n in ("bluetooth", "system") for c in world.services[n].calls}
-    assert own == everything | {"wifi.forget", "wifi.power"}
+    assert own == everything | {"wifi.forget", "wifi.power", "wifi.countries", "wifi.set_country"}
 
 
 # -- the device ------------------------------------------------------------------------------

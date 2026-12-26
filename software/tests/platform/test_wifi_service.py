@@ -1,6 +1,7 @@
 """Wi-Fi. The first part runs with the simulator's pretend Wi-Fi and with the real service on a pretend NetworkManager."""
 
 import logging
+import subprocess
 import threading
 import time
 
@@ -9,23 +10,39 @@ from fakes import COMPANY, OPEN, WEP, WPA2, WPA3, FakeLinux, FakeNM, Net
 
 from shuffy.bus import BusError
 from shuffy.core.services import ServiceError
+from shuffy.services.country import Country
 from shuffy.services.wifi import WifiService
 from shuffy.sim.pretend import PretendWifi
 
 NM = "org.freedesktop.NetworkManager"
 PASSWORD = "shuffy123"
-NETWORKS = {b"Home": Net(90, WPA2, PASSWORD), b"Cafe": Net(70, OPEN), b"School": Net(40, COMPANY), b"Far Away": Net(10, WPA2, PASSWORD, False)}
+NETWORKS = {b"Home": Net(90, WPA2, PASSWORD), b"Cafe": Net(70, OPEN), b"School": Net(40, COMPANY), b"Far Away": Net(10, WPA2, PASSWORD, False),
+            b"secretlab": Net(80, WPA2, PASSWORD, hidden=True), b"quietcafe": Net(80, OPEN, hidden=True)}
+
+
+class FakeCountry(Country):
+    def __init__(self, code):
+        self.code, self.ran = code, []
+
+    def get(self):
+        return self.code
+
+    def set(self, code):
+        self.ran.append(code)
+        self.code = code
 
 
 class World:
-    def __init__(self, kind, networks=None, saved=()):
+    def __init__(self, kind, networks=None, saved=(), country="DE"):
         self.changes = 0
         if kind == "pretend":
-            self.wifi = PretendWifi(lambda s: None)
+            self.wifi = PretendWifi(lambda s: None, country=country)
         else:
             self.linux, self.nm = FakeLinux(), FakeNM(networks or NETWORKS, saved)
             self.linux.add(NM, self.nm)
-            self.wifi = WifiService(self.linux, join_s=1.0, scan_s=0.3)
+            self.country = FakeCountry(country)
+            self.nm.on = country is not None        # as on a fresh Raspberry Pi OS
+            self.wifi = WifiService(self.linux, join_s=1.0, scan_s=0.3, country=self.country)
         self.wifi.changed = self._changed
 
     def _changed(self):
@@ -81,7 +98,7 @@ def test_scan(both):
     assert [n["strength"] for n in found] == [4, 3, 2, 1]
     assert [n["secure"] for n in found] == [True, False, True, True] and [n["supported"] for n in found] == [True, True, False, True]
     assert not any(n["known"] or n["connected"] for n in found)
-    assert w.state() == {"on": True, "name": None, "address": None}
+    assert w.state() == {"on": True, "name": None, "address": None, "country": "DE"}
 
 
 def test_join_and_forget(both):
@@ -123,7 +140,7 @@ def test_off_and_on(both):
     w = both()
     w.do("join", id=w.network("Cafe")["id"])
     w.do("power", on=False)
-    assert w.state() == {"on": False, "name": None, "address": None}
+    assert w.state() == {"on": False, "name": None, "address": None, "country": "DE"}
     w.fails("Wi-Fi is off", "scan")
     w.fails("Wi-Fi is off", "join", id="Cafe")
     w.do("power", on=True)
@@ -134,6 +151,44 @@ def test_off_and_on(both):
 def test_bad_arguments(both, args):
     with pytest.raises(ServiceError):
         both().do("join", **args)
+
+
+def test_country_is_asked_once(both):
+    w = both(country=None)
+    assert w.state()["country"] is None and not w.state()["on"]
+    countries = w.do("countries")
+    assert {"id": "DE", "name": "Germany"} in countries and [c["name"] for c in countries] == sorted((c["name"] for c in countries), key=str.casefold)
+    w.do("set_country", id="DE")
+    w.until(lambda: w.state()["country"] == "DE" and w.state()["on"])
+    assert w.network("Home")
+
+
+@pytest.mark.parametrize("bad", ["XX", "DE; reboot", "de", "", "-h"])
+def test_a_country_that_does_not_exist(both, bad):
+    w = both(country=None)
+    w.fails("There is no such country", "set_country", id=bad)
+    assert w.state()["country"] is None and not getattr(getattr(w, "country", None), "ran", [])
+
+
+def test_join_a_hidden_network(both):
+    w = both()
+    assert not any(n["name"] in ("secretlab", "quietcafe") for n in w.do("scan"))
+    w.fails("No answer", "join", id="secretlab", hidden=True)       # there is no open one with this name
+    w.fails("Wrong password", "join", id="secretlab", password="wrong one", hidden=True)
+    w.do("join", id="secretlab", password=PASSWORD, hidden=True)
+    assert w.state()["name"] == "secretlab"
+    w.do("join", id="quietcafe", hidden=True)
+    assert w.state()["name"] == "quietcafe"
+    w.do("join", id="secretlab", hidden=True)          # known by now
+    assert w.state()["name"] == "secretlab"
+
+
+@pytest.mark.parametrize("name", ["Nowhere", "x" * 33, ""])
+def test_hidden_network_that_is_not_there(both, name):
+    w = both()
+    w.do("join", id=w.network("Cafe")["id"])
+    w.fails("No answer", "join", id=name, password=PASSWORD, hidden=True)
+    assert [n["name"] for n in w.do("scan") if n["known"]] == ["Cafe"]
 
 
 # -- only the real one ------------------------------------------------------------------------------
@@ -341,3 +396,48 @@ def test_only_real_news_are_told(real):
         w.linux.signal(NM, FakeNM.RADIO, "org.freedesktop.DBus.Properties", "PropertiesChanged", NM + ".AccessPoint", {"Strength": 5}, [])
     time.sleep(0.1)
     assert w.changes == before
+
+
+def test_hidden_networks_are_kept_as_hidden(real):
+    """Otherwise NetworkManager would not find them again after the next start."""
+    w = real()
+    w.do("join", id="secretlab", password=PASSWORD, hidden=True)
+    w.do("join", id=w.network("Cafe")["id"])
+    assert [s["802-11-wireless"].get("hidden", False) for s in w.nm.saved.values()] == [True, False]
+
+
+# -- the country -------------------------------------------------------------------------------------
+
+class System:
+    """raspi-config and iw."""
+
+    def __init__(self, tmp, there=True, cmdline="root=x rootwait\n", iw="global\ncountry 00: DFS-UNSET\n"):
+        self.ran, self.iw, self.works = [], iw, True
+        self.cmdline = tmp / "cmdline.txt"
+        self.cmdline.write_text(cmdline)
+        names = tmp / "iso3166.tab"
+        names.write_text("#comment\nDE\tGermany\nAX\t\u00c5land Islands\nUS\tUnited States\nGB\tBritain (UK)\n", encoding="utf-8")
+        self.country = Country(run=self.run, which=lambda name: name if there else None, cmdline=self.cmdline, names=names)
+
+    def run(self, command, **options):
+        self.ran.append(command)
+        out = self.iw if command[0] == "iw" else ""
+        return subprocess.CompletedProcess(command, 0 if self.works else 1, stdout=out)
+
+
+def test_country_of_the_system(tmp_path):
+    assert System(tmp_path).country.get() is None
+    assert System(tmp_path, cmdline="a cfg80211.ieee80211_regdom=GB b\n").country.get() == "GB"
+    assert System(tmp_path, iw="global\ncountry FR: DFS-ETSI\n\tx\nphy#0\ncountry 99: x\n").country.get() == "FR"      # Imager's way
+    assert System(tmp_path, there=False).country.get() == ""       # no Raspberry Pi OS: nothing to ask
+    assert System(tmp_path, iw="").country.get() is None
+
+
+def test_country_is_set_with_raspi_config(tmp_path):
+    s = System(tmp_path)
+    assert [c["id"] for c in s.country.all()] == ["DE", "GB", "US", "AX"]
+    s.country.set("GB")
+    assert s.ran == [["raspi-config", "nonint", "do_wifi_country", "GB"]] and s.country.get() == "GB"
+    s.works = False
+    with pytest.raises(ServiceError, match="did not work"):
+        s.country.set("US")

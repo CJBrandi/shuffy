@@ -61,7 +61,7 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 | `music.play` | `what`: `songs`, `playlist` or `artist`; `id`; `at`, the position to start from; `song`, the `id` of the song there, in case the list has changed meanwhile; `shuffle` | `music` |
 | `volume.change` | `steps` | `music` |
 | `wifi.scan` | The result is a list of `{"id", "name", "strength", "secure", "known", "connected", "supported"}` | `wifi` |
-| `wifi.join` | `id`, from the scan; `password`, or null. A wrong one gives the error `Wrong password`, word for word | `wifi` |
+| `wifi.join` | `id`, from the scan; `password`, or null; `hidden`: true if the user typed the name of a network that does not show itself, `id` is that name then. A wrong password gives the error `Wrong password`, word for word | `wifi` |
 
 `music.watch`, `volume.watch` and `wifi.watch` answer with the state now. After that, every change comes as an `event` with the new state, or with an `error` if there is none, for example because the music program stopped.
 
@@ -69,7 +69,7 @@ On `back`, go one level back; if there is none, send `quit` and end. An app that
 |---|---|
 | `music` | `loaded`: is there a song? `playing`; `ended`: the list is over; `title`, `artist`: may be empty; `elapsed`, `duration`: seconds, `duration` is null if unknown |
 | `volume` | `percent`; `output`: `wired` or `bluetooth` |
-| `wifi` | `on`; `name` of the network and `address`, null if not connected |
+| `wifi` | `on`; `name` of the network and `address`, null if not connected; `country`, null if nobody has set it yet: Wi-Fi is off until then |
 
 shuffy knows a few more requests, for its own Settings app only.
 

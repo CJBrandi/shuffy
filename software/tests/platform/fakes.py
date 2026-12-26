@@ -338,6 +338,7 @@ class Net(NamedTuple):
     flags: tuple[int, int, int]         # Flags, WpaFlags, RsnFlags
     password: str | None = None
     answers: bool = True
+    hidden: bool = False
 
 
 OPEN, WEP, WPA2, WPA3, COMPANY = (0, 0, 0), (1, 0, 0), (1, 0, 0x188), (1, 0, 0x488), (1, 0, 0x288)
@@ -368,7 +369,8 @@ class FakeNM:
         return path
 
     def _points(self):
-        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets] if self.on and self.warm and not self.blind else []
+        mine = {s["802-11-wireless"]["ssid"] for s in self.saved.values() if s["802-11-wireless"].get("hidden")}
+        points = [(ssid, net) for ssid, nets in self.networks.items() for net in nets if not net.hidden or ssid in mine] if self.on and self.warm and not self.blind else []
         return {f"{self.ROOT}/AccessPoint/{i}": point for i, point in enumerate(points)}
 
     def objects(self):
@@ -423,6 +425,7 @@ class FakeNM:
         plain = {group: {k: v for k, (_, v) in values.items()} for group, values in settings.items()}
         security = plain.get("802-11-wireless-security", {})
         saved = self._save(plain["802-11-wireless"]["ssid"], security.get("psk"))
+        self.saved[saved]["802-11-wireless"] = plain["802-11-wireless"]
         self.saved[saved]["802-11-wireless-security"] = {"key-mgmt": security.get("key-mgmt")}
         return saved, self.do_ActivateConnection(path, saved, device, point)
 
@@ -445,6 +448,8 @@ class FakeNM:
             return
         if net is None or not net.answers:
             go(120, 53), go(30)
+        elif net.hidden and (net.password is None) != (settings["secret"] is None):
+            go(120, 53), go(30)         # an open one and one with a password are not the same network
         elif net.password is not None and settings["secret"] != net.password:
             if net.flags[2] & 0x400:        # WPA3: it says that the network was not found. Seen with NetworkManager 1.52
                 go(60), go(40), go(50), go(120, 53), go(30)

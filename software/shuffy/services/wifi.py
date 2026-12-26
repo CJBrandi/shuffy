@@ -11,6 +11,7 @@ import time
 
 from ..bus import RESTARTED, Bus, BusError
 from ..core.services import Call, ServiceError, arg
+from .country import Country
 from .follow import Follower
 
 log = logging.getLogger("shuffy")
@@ -50,14 +51,16 @@ class WifiService(Follower):
     follows = (NM,)
     not_there = "Wi-Fi is not\navailable"
 
-    def __init__(self, bus: Bus, join_s: float = 30.0, scan_s: float = 10.0):
+    def __init__(self, bus: Bus, join_s: float = 30.0, scan_s: float = 10.0, country: Country | None = None):
         super().__init__(bus)
+        self._country = country or Country()
         self._join_s, self._scan_s = join_s, scan_s
         self._found: dict[str, tuple[bytes, dict]] = {}     # name on the screen -> its real name, and the strongest point
         self._radio = ""                                    # path of the device
         self._steps: queue.SimpleQueue | None = None        # what the radio goes through while we join
         self.calls = {"scan": Call(self._scan), "join": Call(self._join), "forget": Call(self._forget, own=True),
-                      "power": Call(self._power, own=True)}
+                      "power": Call(self._power, own=True), "countries": Call(lambda args: self._country.all(), own=True),
+                      "set_country": Call(self._set_country, own=True)}
 
     # -- asking -------------------------------------------------------------------------------
     def _ask(self, path: str, interface: str, method: str, signature: str = "", *args) -> tuple:
@@ -84,18 +87,18 @@ class WifiService(Follower):
             if name is not None and device["Ip4Config"] != "/":
                 addresses = self._bus.get(NM, device["Ip4Config"], NM + ".IP4Config", "AddressData")
                 address = addresses[0]["address"] if addresses else None
-        return {"on": on, "name": name, "address": address}
+        return {"on": on, "name": name, "address": address, "country": self._country.get()}
 
-    def _saved(self) -> list[tuple[str, bytes]]:
-        """The known networks: path and name."""
+    def _saved(self) -> list[tuple[str, bytes, bool]]:
+        """The known networks: path, name, and if it is hidden."""
         out = []
         for path in self._ask(ROOT + "/Settings", SETTINGS, "ListConnections")[0]:
             try:
-                ssid = self._ask(path, SAVED, "GetSettings")[0].get(WIFI, {}).get("ssid")
+                wifi = self._ask(path, SAVED, "GetSettings")[0].get(WIFI, {})
             except BusError:
                 continue        # deleted meanwhile, or not for us
-            if ssid is not None:
-                out.append((path, ssid))
+            if wifi.get("ssid") is not None:
+                out.append((path, wifi["ssid"], bool(wifi.get("hidden"))))
         return out
 
     def _change(self, work):
@@ -146,7 +149,7 @@ class WifiService(Follower):
                 found[name] = ssid, point
         self._found = found
         self.look_again()
-        here, known = self.ready()["name"], {ssid for _, ssid in self._saved()}
+        here, known = self.ready()["name"], {ssid for _, ssid, _ in self._saved()}
         order = sorted(found, key=lambda n: -found[n][1]["Strength"])
         order = [n for i, n in enumerate(order) if i < MOST - (here in order[MOST:]) or n == here]
         return [{"id": n, "name": n, "strength": min(4, 1 + found[n][1]["Strength"] // 25), "secure": _key(found[n][1]) != "",
@@ -154,16 +157,20 @@ class WifiService(Follower):
                 for n in order]
 
     def _join(self, args: dict):
-        name, password = arg(args, "id", str), arg(args, "password", str, None)
+        name, password, hidden = arg(args, "id", str), arg(args, "password", str, None), arg(args, "hidden", bool, False)
         self._on()
-        self._change(lambda: self._join_it(name, password))
+        self._change(lambda: self._join_it(name, password, hidden))
 
-    def _join_it(self, name: str, password: str | None):
+    def _join_it(self, name: str, password: str | None, hidden: bool):
         ssid, point = self._found.get(name, (None, None))
-        known = [(path, s) for path, s in self._saved() if s == ssid or (ssid is None and _text(s) == name)]
-        if point is None and not known:
+        saved = [(path, s, h) for path, s, h in self._saved() if s == ssid or (ssid is None and _text(s) == name)]
+        known, hidden = [(path, s) for path, s, _ in saved], hidden or any(h for _, _, h in saved)
+        called = point is None and hidden and (password is not None or not known)
+        if called:      # nobody knows more about it than its name. Searching for that first is not reliable in NetworkManager 1.52
+            ssid = known[-1][1] if known else name.encode()
+        if (point is None and not known and not called) or (ssid is not None and not 1 <= len(ssid) <= 32):
             raise ServiceError("No answer")
-        key = _key(point) if point is not None else ""
+        key = _key(point) if point is not None else "wpa-psk" if called and password is not None else ""       # with that, WPA3 works too
         if key is None:
             raise ServiceError("shuffy cannot join this kind of network")
         if key == "":
@@ -180,6 +187,8 @@ class WifiService(Follower):
                 active = self._ask(ROOT, NM, "ActivateConnection", "ooo", known[-1][0], self._radio, "/")[0]
             else:
                 settings = {"connection": {"id": ("s", name), "type": ("s", WIFI)}, WIFI: {"ssid": ("ay", ssid)}}
+                if hidden:
+                    settings[WIFI]["hidden"] = ("b", True)
                 if key:
                     settings[WIFI_SECURITY] = {"key-mgmt": ("s", key), "psk": ("s", password)}
                 new, active = self._ask(ROOT, NM, "AddAndActivateConnection", "a{sa{sv}}oo", settings, self._radio, "/")
@@ -234,10 +243,18 @@ class WifiService(Follower):
 
     def _forget(self, args: dict):
         name = arg(args, "id", str)
-        self._change(lambda: self._delete([path for path, ssid in self._saved() if _text(ssid) == name]))
+        self._change(lambda: self._delete([path for path, ssid, _ in self._saved() if _text(ssid) == name]))
         self.look_again()
 
     def _power(self, args: dict):
         on = arg(args, "on", bool)
         self._change(lambda: self._bus.set(NM, ROOT, NM, "WirelessEnabled", "b", on))
+        self.look_again()
+
+    def _set_country(self, args: dict):
+        code = arg(args, "id", str)
+        if code not in {c["id"] for c in self._country.all()}:
+            raise ServiceError("There is no such country")
+        self._country.set(code)
+        self._change(lambda: self._bus.set(NM, ROOT, NM, "WirelessEnabled", "b", True))     # it was off because of this
         self.look_again()

@@ -1,7 +1,9 @@
 """Wi-Fi and Bluetooth. Each page keeps its open list up to date when the radio changes."""
 
+import unicodedata
+
 WAIT = "One moment..."
-PASSWORD_MIN, PASSWORD_MAX = 8, 63
+PASSWORD_MIN, PASSWORD_MAX, NAME_MAX = 8, 63, 32
 ENDS = "Connections to shuffy end, SSH too."
 
 
@@ -9,8 +11,9 @@ class WifiPage:
     def __init__(self, app, left):
         """left() leads back to the main list."""
         self.app, self.left = app, left
-        self.state: dict = {"on": True, "name": None, "address": None}
+        self.state: dict = {"on": True, "name": None, "address": None, "country": ""}
         self.networks: list[dict] = []
+        self._hidden: dict = {}
         self._menu = None
 
     def changed(self, state: dict):
@@ -28,14 +31,30 @@ class WifiPage:
         for n in self.networks:
             name = ("*" if self._connected(n) else " ") + n["name"]
             rows.append(self.app.ui.row(name + ("" if n["secure"] else " (open)"), "|" * n["strength"]))
-        return rows + ["Search again", "Turn Wi-Fi off"]
+        return rows + ["Other network", "Search again", "Turn Wi-Fi off"]
 
     # -- the list ----------------------------------------------------------------------------
     def open(self):
-        if self.state["on"]:
+        if self.state["country"] is None:
+            self.app.ask(WAIT, "wifi.countries", {}, self._letters, self.left)
+        elif self.state["on"]:
             self._search()
         else:
             self._off()
+
+    # -- the country, once: Wi-Fi stays off without it ---------------------------------------------
+    def _letters(self, countries: list[dict], at: int = 0):
+        by_letter: dict[str, list[dict]] = {}
+        for c in countries:
+            by_letter.setdefault(unicodedata.normalize("NFD", c["name"])[0].upper(), []).append(c)
+        letters = sorted(by_letter)
+
+        def chosen(n):
+            some = by_letter[letters[n]]
+            self.app.ui.menu("Your country", [self.app.ui.row(c["name"]) for c in some],
+                             lambda k: self.app.ask(WAIT, "wifi.set_country", {"id": some[k]["id"]}, lambda _: self._search(), self.left),
+                             left=lambda: self._letters(countries, n))
+        self.app.ui.menu("Your country", letters, chosen, at, self.left)
 
     def _off(self):
         on = lambda _: self.app.ask(WAIT, "wifi.power", {"on": True}, lambda _: self._search(), self.left)
@@ -47,7 +66,7 @@ class WifiPage:
             if networks:
                 self._list()
             else:
-                self.app.ui.message("No networks found.", self._list)
+                self.app.ui.message("No networks found.", lambda: self._list(1))      # on Search again
         self.app.ask("Searching...", "wifi.scan", {}, found, self.left)
 
     def _list(self, at: int = 0):
@@ -55,6 +74,8 @@ class WifiPage:
 
     def _chosen(self, n: int):
         if n == len(self.networks):
+            self._other()
+        elif n == len(self.networks) + 1:
             self._search()
         elif n > len(self.networks):
             off = lambda: self.app.ask(WAIT, "wifi.power", {"on": False}, lambda _: self._off(), self.left)
@@ -64,6 +85,24 @@ class WifiPage:
 
     def _sure(self, question: str, yes, n: int):
         self.app.ui.confirm(question, lambda sure: yes() if sure else self._list(n))
+
+    def _other(self):
+        """A hidden network: it is in no list, so its name is typed."""
+        def entered(name):
+            name = (name or "").strip()
+            names = [n["name"] for n in self.networks]
+            if not name:
+                self._list(len(names))
+            elif name in names:
+                self._network(names.index(name))
+            else:
+                self._hidden = {"id": name, "name": name, "strength": 0, "secure": True, "known": False, "supported": True, "hidden": True}
+                self._connect(len(names))
+        self.app.ui.ask_text("Network name", entered, limit=NAME_MAX)
+
+    def _at(self, n: int) -> dict:
+        """The network of this row. The one after the last is the hidden one that was typed."""
+        return self.networks[n] if n < len(self.networks) else self._hidden
 
     # -- one network ---------------------------------------------------------------------------
     def _network(self, n: int):
@@ -79,7 +118,7 @@ class WifiPage:
             self._connect(n)
 
     def _connect(self, n: int):
-        network = self.networks[n]
+        network = self._at(n)
         needs_password = network["secure"] and not network["known"]
         go = (lambda: self._password(n)) if needs_password else (lambda: self._join(n, None))
         if self.state["name"]:
@@ -91,25 +130,29 @@ class WifiPage:
         def entered(text):
             if text is None:
                 self._list(n)
+            elif not text and self._at(n).get("hidden"):
+                self._join(n, None)         # an open one
             elif len(text) < PASSWORD_MIN:
                 self.app.ui.message(f"A Wi-Fi password has {PASSWORD_MIN} to {PASSWORD_MAX} characters.",
                                     lambda: self._password(n, text))
             else:
                 self._join(n, text)
-        self.app.ui.ask_text(f"Password for {self.networks[n]['name']}", entered, start, PASSWORD_MAX)
+        self.app.ui.ask_text(f"Password for {self._at(n)['name']}", entered, start, PASSWORD_MAX)
 
     def _join(self, n: int, password: str | None):
-        network = self.networks[n]
+        network = self._at(n)
         back = lambda: self._list(n)
 
         def joined(_):
             network["known"] = True
+            if network not in self.networks:
+                self.networks.append(network)       # as the last row, so it is still row n
             self.app.ui.message(f"Connected to {network['name']}.", back)
 
         def failed(error):
             again = error == "Wrong password"       # also of a known network: it was changed at the router
             self.app.ui.message(error, (lambda: self._password(n, password or "")) if again else back)
-        self.app.ask(f"Connecting to {network['name']}...", "wifi.join", {"id": network["id"], "password": password},
+        self.app.ask(f"Connecting to {network['name']}...", "wifi.join", {"id": network["id"], "password": password, "hidden": network.get("hidden", False)},
                      joined, back, failed)
 
     def _forget(self, n: int):

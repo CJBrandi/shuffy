@@ -165,16 +165,30 @@ class PretendWifi(Service):
     name, permission = "wifi", "wifi"
     #            name: (strength, secure, supported)
     NETWORKS = {"Home": (4, True, True), "Cafe": (3, False, True), "School": (2, True, False), "Far Away": (1, True, True)}
+    HIDDEN = {"secretlab": (4, True, True), "quietcafe": (4, False, True)}
+    COUNTRIES = {"AU": "Australia", "CA": "Canada", "FR": "France", "DE": "Germany", "JP": "Japan", "GB": "United Kingdom", "US": "United States"}
     PASSWORD = "shuffy123"
 
-    def __init__(self, wait):
+    def __init__(self, wait, country: str | None = "DE"):
+        """`country` None: as on a new card, where Wi-Fi is off until it is set."""
         super().__init__()
-        self._wait = wait
-        self._on = True
+        self._wait, self._country = wait, country
+        self._on = country is not None
         self._name: str | None = None
         self._known: list[str] = []         # the last one joined comes last
         self.calls = {"scan": Call(self._scan), "join": Call(self._join), "forget": Call(self._forget, own=True),
-                      "power": Call(self._power, own=True)}
+                      "power": Call(self._power, own=True), "countries": Call(self._countries, own=True),
+                      "set_country": Call(self._set_country, own=True)}
+
+    def _countries(self, args: dict) -> list[dict]:
+        return [{"id": i, "name": n} for i, n in self.COUNTRIES.items()]
+
+    def _set_country(self, args: dict):
+        code = arg(args, "id", str)
+        if code not in self.COUNTRIES:
+            raise ServiceError("There is no such country")
+        self._country, self._on = code, True
+        self.changed()
 
     def _scan(self, args: dict) -> list[dict]:
         if self._on:
@@ -183,13 +197,18 @@ class PretendWifi(Service):
             raise ServiceError("Wi-Fi is off")
         return [{"id": n, "name": n, "strength": strength, "secure": secure, "known": n in self._known,
                  "connected": n == self._name, "supported": supported}
-                for n, (strength, secure, supported) in self.NETWORKS.items()]
+                for n, (strength, secure, supported) in {
+                    **self.NETWORKS, **{n: v for n, v in self.HIDDEN.items() if n in self._known}}.items()]
 
     def _join(self, args: dict):
-        name, password = arg(args, "id", str), arg(args, "password", str, None)
+        name, password, hidden = arg(args, "id", str), arg(args, "password", str, None), arg(args, "hidden", bool, False)
         if not self._on:
             raise ServiceError("Wi-Fi is off")
-        _, secure, supported = self.NETWORKS.get(name, (0, False, False))
+        there = {**self.NETWORKS, **self.HIDDEN} if hidden or name in self._known else self.NETWORKS
+        if hidden and (name not in there or (name in self.HIDDEN and name not in self._known and there[name][1] != (password is not None))):
+            self._wait(CONNECT_S)
+            raise ServiceError("No answer")
+        _, secure, supported = there.get(name, (0, False, False))
         if not supported:
             raise ServiceError("shuffy cannot join this kind of network")
         if secure and password is None and name not in self._known:
@@ -217,7 +236,7 @@ class PretendWifi(Service):
 
     def state(self) -> dict:
         name = self._name
-        return {"on": self._on, "name": name, "address": "192.168.1.23" if name else None}
+        return {"on": self._on, "name": name, "address": "192.168.1.23" if name else None, "country": self._country}
 
 
 class PretendBluetooth(Service):

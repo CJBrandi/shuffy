@@ -269,11 +269,13 @@ Permissions are `sound`, `music`, `network`, `wifi`, `files` and `files-write`. 
 |---|---|
 | `shuffy install <what>` | A folder, a file, a link, `github.com/someone/app`, or a name from the app list. Shows what the app wants to do and asks |
 | `shuffy list` | What is installed, and where it came from |
-| `shuffy update [app]` | Newer versions, from where each app came from |
+| `shuffy update [app]` | Newer versions, from where each app came from. On the shuffy, `shuffy update --shuffy` gets the newest Shuffy OS and `shuffy update --system` updates Raspberry Pi OS |
 | `shuffy remove <app>` | Asks whether to delete what it saved as well. What stays is not given to an app from somewhere else without asking |
 | `shuffy run <app>` | Opens an app on the shuffy or simulator that is running |
 | `shuffy logs [app]` | What the last app printed, also why it stopped |
 | `shuffy status` | Whether shuffy is running, and which app is open |
+| `shuffy push <folder> <shuffy>` | Puts your app on a real shuffy over SSH and opens it, like `shuffy push my-game pi@shuffy.local`. Again after each change: that is the quickest way to try it |
+| `shuffy uninstall` | On the shuffy only: removes Shuffy OS and puts the system's settings back |
 | `shuffy pack <folder>` | Makes one file of your app, to give it to others: [publishing.md](publishing.md) |
 
 The **Apps** tile in the menu does the same with the knob: get apps from the app list, update and remove them. Links cannot be typed there. An app from a link that is installed already can be updated there too.
