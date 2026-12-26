@@ -2,6 +2,10 @@
 rem The emulator from this repository. The first time it gets itself what it needs.
 setlocal
 set "venv=%USERPROFILE%\.shuffy-emulator\venv"
+rem help needs nothing but Python, and must not install anything
+if "%~1"=="help" goto help
+if "%~1"=="--help" goto help
+if "%~1"=="-h" goto help
 rem fc compares: it is new, or it needs other packages now
 fc /b "%~dp0requirements.txt" "%venv%\ready" >nul 2>&1
 if errorlevel 1 (
@@ -12,4 +16,10 @@ if errorlevel 1 (
 )
 set "PYTHONPATH=%~dp0."
 "%venv%\Scripts\python.exe" -P -m shuffy_emulator %*
+exit /b %errorlevel%
+
+:help
+set "PYTHONPATH=%~dp0."
+set PYTHONDONTWRITEBYTECODE=1
+py -3 -P -m shuffy_emulator help
 exit /b %errorlevel%
