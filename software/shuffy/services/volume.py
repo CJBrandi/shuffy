@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import threading
+from collections.abc import Callable
 
 from .. import config
 from ..core.services import Call, Service, ServiceError, arg
@@ -48,6 +49,8 @@ class VolumeService(Service):
         self._ready: set[str] = set()       # outputs whose control has the right value
         self._used: set[str] = set()        # outputs something may sound through already, ready or not
         self._headphones: str | None = None     # those the Bluetooth percent was meant for
+        # ends sounds of apps (sound.py); claim: and none may follow at once. Must not use this class's lock
+        self.moved: Callable[..., None] = lambda claim=False: None
         self.calls = {"change": Call(self._change)}
 
     def _program(self, *args: str, data: bytes | None = None) -> str:
@@ -100,6 +103,7 @@ class VolumeService(Service):
     def use(self, output: str, headphones: str | None = None):
         """The sound comes from there next. `headphones` tells them apart: a loud setting for quiet ones
         must not reach louder ones."""
+        self.moved()        # before the headphones are opened
         with self._lock:
             if output == "bluetooth":
                 # First of all, and kept even if the rest fails: the old value is for other ears.
@@ -114,7 +118,12 @@ class VolumeService(Service):
                         pass            # there is no control yet, or _prepare says it
             self._prepare(output, self._percent[output])
             self._output = output
+        self.moved()        # and what began while it moved
         self.changed()
+
+    def end_other_sounds(self):
+        """Music needs the headphones now: they take one program at a time."""
+        self.moved(claim=True)
 
     def is_ready(self, output: str, headphones: str | None = None) -> bool:
         """The volume there is set, for these headphones."""

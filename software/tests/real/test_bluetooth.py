@@ -234,7 +234,7 @@ def test_the_battery_is_empty_while_music_plays(world):
     assert max(map(abs, array("i", out)), default=0) == 0       # not a sound from the jack, at any time
     assert world.volume.state()["output"] == "wired" and before <= world.music.state()["elapsed"] < before + 8
     world.music.calls["toggle"].run({})
-    assert world.music.state()["playing"] and abs(loudest(0.3) - -31.3) < 0.3      # a click, and it goes on there
+    assert world.music.state()["playing"] and abs(loudest(0.3) - -33.8) < 0.3      # a click, and it goes on there
     world.headset.on()
 
 

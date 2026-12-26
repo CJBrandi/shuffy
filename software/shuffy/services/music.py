@@ -241,6 +241,16 @@ class MusicService(Service):
 
     def _sound(self, mpd: MPDClient, command: str):
         """Play, and see that it really does: MPD answers before it has opened the output."""
+        if self._volume.state()["output"] == "bluetooth":
+            self._volume.end_other_sounds()     # a sound of an app may hold the headphones
+            try:
+                self._try(mpd, command)
+                return
+            except ServiceError:
+                self._volume.end_other_sounds()     # they were not free yet: once more
+        self._try(mpd, command)
+
+    def _try(self, mpd: MPDClient, command: str):
         mpd.command("clearerror")
         mpd.command(command)
         for _ in range(10):

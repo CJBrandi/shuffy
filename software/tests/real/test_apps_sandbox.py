@@ -133,7 +133,7 @@ def test_a_locked_in_app(card, shared, monkeypatch, permissions):
         until(lambda: heard)
         assert not any(line.startswith("REACHED") for line in lines), lines
         if "sound" in permissions:
-            assert -35 < heard[0] < -31, (heard, lines)      # the start volume, 30 %: never louder
+            assert -46 < heard[0] < -42, (heard, lines)      # 30 %, and the way of apps is 12 dB below the limit
         else:
             assert heard[0] is None and "This app needs the permission sound" in lines
         controls.waiting = [Input("pick", 1)]

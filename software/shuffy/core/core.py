@@ -478,11 +478,12 @@ class Core:
         app = self.front
         if app is None:
             return      # it is ending
-        if do == "files.pick":
+        full = self._open + len(self._files) >= MAX_OPEN     # also files the app has not taken yet
+        if do == "files.pick" and not full:
             self._pick_file(number, args)
             return
         try:
-            if self._open >= MAX_OPEN:
+            if full:
                 raise ServiceError("shuffy is busy")
             self._services.request((self._connection, number), do, args, app.permissions, self._own(app))
         except ServiceError as exc:
