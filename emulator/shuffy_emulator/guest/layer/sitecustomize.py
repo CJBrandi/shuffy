@@ -1,5 +1,6 @@
 """Loaded by every Python the firmware starts, itself and its apps.
 
+-  As slow as on the Pi, if asked for: pi_pace.py.
 0. Programs of the Pi, such as amixer, are the emulator's. No internet and a full card, if asked for.
 1. MPD is at the emulator's port, not at 6600: a real MPD on this computer is left alone.
 2. The device's own folders, like /var/lib/shuffy, are on the emulated card and in its memory.
@@ -13,6 +14,24 @@
 import os
 import socket
 import sys
+
+if "SHUFFY_EMU_SLOW" in os.environ:
+    import pi_pace
+
+    _pace = pi_pace.slow_down(float(os.environ["SHUFFY_EMU_SLOW"]), os.path.join(os.environ["SHUFFY_EMU_RUN"], "memory", str(os.getpid())))
+
+    class _Paced(socket.socket):
+        """What a program sends must not be earlier than on the Pi."""
+
+        def send(self, *args):
+            _pace.settle()
+            return super().send(*args)
+
+        def sendall(self, *args):
+            _pace.settle()
+            return super().sendall(*args)
+
+    socket.socket = _Paced
 
 if "SHUFFY_EMU_MPD" in os.environ:
     _create = socket.create_connection

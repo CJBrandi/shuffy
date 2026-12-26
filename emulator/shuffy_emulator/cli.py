@@ -11,6 +11,7 @@ from . import client, paths, reader
 HELP = """emu                       open the window
 emu load <folder|zip|git:ref>   install firmware and start it   (no argument: the same source again)
 emu boot os|player        start Shuffy OS (as long as the firmware has it) or today's player
+emu speed pi|full         as slow and with as little memory as a Pi Zero 2 W (estimated), or as this computer
 emu use <version> | versions | remove <version>
 emu do <step>, <step>, ...      steps in one go, then the screen as text. Stops at the first failure (exit 1)
 emu <step>                      a single step
@@ -23,7 +24,7 @@ steps
   click [n]           click n times
   hold <seconds>      hold the knob
   press | release     the knob, within one `do`
-  wait [seconds]      until the screen stays still for 0.5 s (at most 5 s)
+  wait [seconds]      until the screen stays still for 0.5 s, 1 s at Pi speed (at most 5 s)
   wait "text" [s]     until this text is on the screen (at most 10 s, or it fails)
   sleep <seconds>
   see                 the screen as text; [x] is highlighted
@@ -38,6 +39,7 @@ steps
 example:  emu do on, turn 2, click, wait "Wi-Fi", see"""
 
 STILL_S = 0.5             # longer than the firmware waits for a second click
+STILL_PI_S = 1.0          # at the speed of a Pi, it may compute for a while before the screen changes
 
 
 class Usage(Exception):
@@ -106,7 +108,7 @@ class Session:
 
     def first_picture(self):
         number, picture, _ = self.c.picture()
-        end = time.monotonic() + 15
+        end = time.monotonic() + 40
         while not any(picture):
             if time.monotonic() > end:
                 raise client.EmulatorError("it is on, but the screen stays dark. See: emu log")
@@ -142,9 +144,10 @@ class Session:
     def do_wait(self, text=None, limit=None):
         if text is None or (limit is None and text.replace(".", "", 1).isdigit()):
             end = time.monotonic() + (_number(text, 0, 600) if text else 5)
+            still = STILL_PI_S if self.c.ask("status")["pi_speed"] else STILL_S
             number, _, _ = self.c.picture()
             while (left := end - time.monotonic()) > 0:
-                new, _, _ = self.c.picture(number, min(STILL_S, left))
+                new, _, _ = self.c.picture(number, min(still, left))
                 if new == number:
                     return
                 number = new
@@ -187,6 +190,7 @@ class Session:
         music = f"music {s['music']}" + (f" '{s['song']}'" if s["song"] else "") + (f" at {s['volume']}" if s["mixer"] else f" on {s['sound']}")
         if s["state"] == "running":
             extra = [f"Wi-Fi {s['network'] or 'none'}", *([f"headphones {s['headphones']}"] if s["headphones"] else []), *extra]
+        extra += [f"Pi speed, {s['memory']} of {s['memory_limit']} MB" if s["pi_speed"] else "full speed"]
         extra += [f"broken: {', '.join(s['broken'])}"] if s["broken"] else []
         print(", ".join([s["state"], f"firmware {s['firmware'] or 'none'}", *([music] if s["state"] == "running" else []), *extra]))
 
@@ -249,7 +253,7 @@ def _shuffy(c: client.Client, words: list[str]) -> int:
     if not (root / "shuffy" / "cli.py").is_file():
         raise client.EmulatorError("this firmware has no shuffy command")
     ports, token = c.ask("guest_ports"), client.token()
-    program, env = device.guest(root, ports["port"], token, ports["mpd"], ports["bus"])
+    program, env = device.guest(root, ports["port"], token, ports["mpd"], ports["bus"], ports["slow"])
     return subprocess.run([program, "-m", "shuffy.cli", *words], env=env).returncode
 
 
@@ -295,6 +299,10 @@ def run(argv: list[str]) -> int:
             c.ask("on")
             s.first_picture()
             s.do_see()
+        elif word == "speed":
+            if rest not in (["pi"], ["full"]):
+                raise Usage("emu speed pi, or emu speed full")
+            c.ask("speed", pi=rest == ["pi"])
         elif word in ("use", "remove"):
             if len(rest) != 1:
                 raise Usage(f"emu {word} <version>")
