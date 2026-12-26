@@ -1,0 +1,262 @@
+"""Files and services of the system are changed so that they can be put back. Everything happens in a folder that plays the system."""
+
+import os
+import stat
+from pathlib import Path
+
+import pytest
+
+from shuffy import bootconfig, system_setup
+from shuffy.system_setup import SystemSetup
+
+CONFIG = "/boot/firmware/config.txt"
+
+
+class Cut(BaseException):
+    """The power is gone."""
+
+
+class System:
+    """A folder with some files, and services that remember their state."""
+
+    def __init__(self, folder: Path):
+        self.root, self.ours, self.said = folder / "root", folder / "ours", []
+        self.units = {"mpd.service": "enabled", "mpd.socket": "enabled", "quiet.service": "disabled", "off.service": "masked", "fixed.service": "static"}
+        self.write("/etc/mpd.conf", "the first\n")
+        self.write("/etc/secret.conf", "for root only\n", 0o600)
+        self.write(CONFIG, "# config\ndtparam=audio=on\n")
+        (self.root / "etc/link.conf").symlink_to("mpd.conf")
+        (self.root / "var/lib").mkdir(parents=True)
+        self.ours.mkdir()
+
+    def write(self, path, text, mode=0o644):
+        p = self.root / path.lstrip("/")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text)
+        p.chmod(mode)
+
+    def read(self, path):
+        return (self.root / path.lstrip("/")).read_text()
+
+    def exists(self, path):
+        return os.path.lexists(self.root / path.lstrip("/"))
+
+    def source(self, text):
+        p = self.ours / "file"
+        p.write_text(text)
+        return p
+
+    def run(self, command, **options):
+        assert command[0] == "systemctl"
+        verb, unit, out, code = command[1], command[-1], "", 0
+        state = self.units.get(unit, "not-found")
+        if verb == "is-enabled":
+            out, code = state + "\n", 0 if state in ("enabled", "static") else 1
+        elif verb == "enable":
+            assert state not in ("masked", "not-found"), f"systemctl refuses to enable {unit}"
+            self.units[unit] = "enabled"
+        elif verb == "disable":
+            self.units[unit] = "disabled"
+        elif verb == "mask":
+            self.units[unit] = "masked"
+        elif verb == "unmask":
+            self.units[unit] = "disabled" if state == "masked" else state
+        else:
+            raise AssertionError(command)
+        return type("Result", (), {"stdout": out, "returncode": code})
+
+    def setup(self):
+        return SystemSetup(self.root, run=self.run, say=self.said.append)
+
+    def picture(self):
+        files = {}
+        for p in sorted(self.root.rglob("*")):
+            mode = stat.S_IMODE(p.lstat().st_mode) if not p.is_symlink() else None
+            files[str(p.relative_to(self.root))] = (mode, os.readlink(p) if p.is_symlink() else p.read_text() if p.is_file() else None)
+        return files, dict(self.units)
+
+
+@pytest.fixture
+def system(tmp_path):
+    return System(tmp_path)
+
+
+def test_put_keeps_the_original_once(system):
+    before = system.picture()
+    assert system.setup().put(system.source("ours 1\n"), "/etc/mpd.conf") is True
+    assert system.setup().put(system.source("ours 2\n"), "/etc/mpd.conf") is True
+    assert system.read("/etc/mpd.conf") == "ours 2\n" and system.said == []
+    assert system.setup().restore() == []
+    assert system.picture() == before
+
+
+def test_put_the_same_again_changes_nothing(system):
+    system.setup().put(system.source("ours\n"), "/etc/mpd.conf")
+    was = (system.root / "etc/mpd.conf").stat()
+    assert system.setup().put(system.source("ours\n"), "/etc/mpd.conf") is False
+    now = (system.root / "etc/mpd.conf").stat()
+    assert (was.st_mtime_ns, was.st_ino) == (now.st_mtime_ns, now.st_ino)
+
+
+def test_the_original_was_the_same_as_ours(system):
+    before = system.picture()
+    assert system.setup().put(system.source("the first\n"), "/etc/mpd.conf") is False
+    system.setup().put(system.source("ours\n"), "/etc/mpd.conf")
+    system.setup().restore()
+    assert system.picture() == before
+
+
+def test_new_file_and_its_folders_are_gone_after_restore(system):
+    before = system.picture()
+    system.setup().put(system.source("#!/bin/sh\n"), "/usr/lib/new/folder/hook", 0o755)
+    assert stat.S_IMODE((system.root / "usr/lib/new/folder/hook").stat().st_mode) == 0o755
+    system.setup().restore()
+    assert system.picture() == before
+
+
+def test_a_folder_with_something_else_in_it_stays(system):
+    system.setup().put(system.source("x"), "/etc/new/ours")
+    system.write("/etc/new/theirs", "y")
+    system.setup().restore()
+    assert system.read("/etc/new/theirs") == "y" and not system.exists("/etc/new/ours")
+
+
+def test_mode_and_link_are_restored(system):
+    before = system.picture()
+    system.setup().put(system.source("ours\n"), "/etc/secret.conf")
+    system.setup().put(system.source("ours\n"), "/etc/link.conf")
+    assert system.read("/etc/mpd.conf") == "the first\n"        # not written through the link
+    assert not (system.root / "etc/link.conf").is_symlink()
+    system.setup().restore()
+    assert system.picture() == before
+
+
+def test_changed_by_the_user_before_an_update(system):
+    system.setup().put(system.source("ours 1\n"), "/etc/mpd.conf")
+    system.write("/etc/mpd.conf", "ours 1\nand mine\n")
+    system.setup().put(system.source("ours 2\n"), "/etc/mpd.conf")
+    assert system.read("/etc/mpd.conf") == "ours 2\n" and system.read("/etc/mpd.conf.before-shuffy-update") == "ours 1\nand mine\n"
+    assert len(system.said) == 1 and "/etc/mpd.conf.before-shuffy-update" in system.said[0]
+    system.setup().restore()
+    assert system.read("/etc/mpd.conf") == "the first\n" and system.exists("/etc/mpd.conf.before-shuffy-update")
+
+
+def test_changed_by_the_user_before_restore(system):
+    system.setup().put(system.source("ours\n"), "/etc/mpd.conf")
+    system.setup().put(system.source("new\n"), "/etc/new.conf")
+    system.write("/etc/mpd.conf", "mine\n"), system.write("/etc/new.conf", "mine too\n")
+    assert sorted(system.setup().restore()) == ["/etc/mpd.conf", "/etc/new.conf"]
+    assert system.read("/etc/mpd.conf") == "mine\n" and system.read("/etc/mpd.conf.before-shuffy") == "the first\n"
+    assert system.read("/etc/new.conf") == "mine too\n" and not system.exists("/etc/new.conf.before-shuffy")
+
+
+def test_deleted_by_the_user_before_restore(system):
+    before = system.picture()
+    system.setup().put(system.source("ours\n"), "/etc/mpd.conf")
+    (system.root / "etc/mpd.conf").unlink()
+    assert system.setup().restore() == [] and system.picture() == before
+
+
+def test_edit_is_taken_out_and_other_lines_stay(system):
+    assert system.setup().edit(CONFIG, "config.txt") is True and system.setup().edit(CONFIG, "config.txt") is False
+    assert bootconfig.BEGIN in system.read(CONFIG)
+    system.write(CONFIG, system.read(CONFIG).replace("audio=on\n", "audio=on\nhdmi_group=1\n") + "arm_freq=900\n")
+    system.setup().restore()
+    assert system.read(CONFIG) == "# config\ndtparam=audio=on\nhdmi_group=1\narm_freq=900\n"
+
+
+def test_edit_of_a_file_that_is_not_there(system):
+    assert system.setup().edit("/boot/firmware/other.txt", "config.txt") is False
+    assert not system.exists("/boot/firmware/other.txt")
+
+
+def test_units_get_their_old_state(system):
+    before = dict(system.units)
+    s = system.setup()
+    s.disable("mpd.service"), s.mask("mpd.socket"), s.disable("nothing.service"), s.enable("quiet.service"), s.disable("off.service"), s.mask("fixed.service")
+    assert system.units["mpd.service"] == "disabled" and system.units["mpd.socket"] == "masked" and system.units["quiet.service"] == "enabled"
+    assert "nothing.service" not in system.units and system.units["off.service"] == "masked"
+    again = system.setup()
+    again.disable("mpd.service"), again.mask("mpd.socket")      # the state before is the one of the first time
+    system.setup().restore()
+    assert system.units == before | {"fixed.service": "disabled"}       # our System calls an unmasked one so
+
+
+def install(system, version="1"):
+    s = system.setup()
+    s.put(system.source(f"ours {version}\n"), "/etc/mpd.conf")
+    s.put(system.source(f"hook {version}\n"), "/usr/lib/new/hook", 0o755)
+    s.put(system.source("ours\n"), "/etc/link.conf")
+    s.edit(CONFIG, "config.txt")
+    s.disable("mpd.service"), s.mask("mpd.socket")
+
+
+def cut_at(monkeypatch, n):
+    """The n-th thing that changes the disk does not happen any more."""
+    left = [n]
+
+    class Os:
+        def __getattr__(self, name):
+            real = getattr(os, name)
+            if name not in ("replace", "unlink", "mkdir", "rmdir", "symlink", "fsync", "chmod"):
+                return real
+
+            def step(*args, **options):
+                left[0] -= 1
+                if left[0] < 0:
+                    raise Cut
+                return real(*args, **options)
+            return step
+    monkeypatch.setattr(system_setup, "os", Os())
+    return left
+
+
+@pytest.mark.parametrize("what", ["install", "update", "restore"])
+def test_power_cut_at_every_step(tmp_path, monkeypatch, what):
+    for n in range(500):
+        folder = tmp_path / str(n)
+        folder.mkdir()
+        system = System(folder)
+        before = system.picture()
+        if what != "install":
+            install(system)
+        left = cut_at(monkeypatch, n)
+        try:
+            system.setup().restore() if what == "restore" else install(system, "2")
+        except Cut:
+            pass
+        monkeypatch.setattr(system_setup, "os", os)
+        if what != "restore":
+            install(system, "2")
+            assert system.read("/etc/mpd.conf") == "ours 2\n" and system.read("/usr/lib/new/hook") == "hook 2\n"
+        assert system.setup().restore() == [] and system.said == []
+        assert system.picture() == before, f"cut at step {n}"
+        if left[0] >= 0:
+            assert n > 10       # it really was cut at many places
+            return
+    raise AssertionError("it never came to its end")
+
+
+def test_original_of_the_old_player_is_used(system):
+    system.write("/etc/mpd.conf.shuffy-orig", "from Debian\n"), system.write("/etc/mpd.conf", "the old player's\n")
+    system.write(CONFIG + ".shuffy-orig", "old\n")
+    install(system)
+    assert not system.exists("/etc/mpd.conf.shuffy-orig")
+    system.setup().restore()
+    assert system.read("/etc/mpd.conf") == "from Debian\n" and not system.exists(CONFIG + ".shuffy-orig")
+
+
+def test_restore_twice_and_without_record(system):
+    before = system.picture()
+    assert system.setup().restore() == []
+    install(system)
+    system.setup().restore()
+    assert system.setup().restore() == [] and system.picture() == before
+
+
+def test_damaged_record_is_not_guessed(system):
+    install(system)
+    (system.root / "var/lib/shuffy-setup/record.json").write_text("{")
+    with pytest.raises(system_setup.SetupError, match="record.json"):
+        system.setup().restore()
+    assert system.read("/etc/mpd.conf") == "ours 1\n"

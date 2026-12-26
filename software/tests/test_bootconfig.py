@@ -67,3 +67,13 @@ def test_apply_file_writes_only_when_changed(tmp_path):
     assert bootconfig.apply_file(str(p)) is True
     assert bootconfig.apply_file(str(p)) is False
     assert p.read_text() == apply(ORIGINAL)
+
+
+@pytest.mark.parametrize("text", [ORIGINAL, "", "a=1\n", "a=1\n\n\n[pi4]\nb=2\n"])
+def test_remove_gives_the_original_back(text):
+    assert bootconfig.remove(apply(text)) == text
+    assert bootconfig.remove(text) == text
+
+
+def test_remove_keeps_lines_added_later():
+    assert bootconfig.remove(apply(ORIGINAL) + "arm_freq=900\n") == ORIGINAL + "arm_freq=900\n"

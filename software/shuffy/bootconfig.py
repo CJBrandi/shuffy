@@ -53,6 +53,18 @@ def apply(text: str) -> str:
     return out + block_text()
 
 
+def remove(text: str) -> str:
+    """Takes the block out again. Lines that somebody added after it stay."""
+    begin, end = text.find(BEGIN + "\n"), text.find(END + "\n")
+    if begin < 0 or end < begin:
+        return text
+    return text[:begin] + text[end + len(END) + 1:]
+
+
+# what system_setup.py may do to a file that is not ours: (put our part in, take it out)
+EDITS = {"config.txt": (apply, remove)}
+
+
 def apply_file(path: str) -> bool:
     """Rewrite the file atomically if it changes. Returns True if it changed."""
     with open(path, "r", encoding="utf-8") as f:
