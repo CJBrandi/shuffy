@@ -1,0 +1,7 @@
+id = "shuffy.drop"
+name = "Drop"
+version = "1.0.0"
+api = 1
+run = "main.py"
+permissions = ["network", "files-write"]
+icon = "icon.png"

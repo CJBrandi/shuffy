@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Send files to shuffy</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f0f2ee; color: #10201a; font: 18px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+header { background: #0a6b43; color: #fff; padding: 14px 20px; font-weight: 700; font-size: 26px; letter-spacing: -.03em; }
+main { max-width: 32rem; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 12px; }
+p { margin: 0 0 16px; }
+input[type=text], button, label.pick { display: block; width: 100%; min-height: 56px; border-radius: 10px; font: inherit; }
+input[type=text] { border: 2px solid #10201a; background: #fff; text-align: center; font-size: 32px; letter-spacing: .3em; margin-bottom: 12px; }
+button, label.pick { border: 0; background: #f0701f; color: #10201a; font-weight: 700; padding: 14px; text-align: center; cursor: pointer; }
+input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+input[type=file]:focus-visible + label { outline: 3px solid #10201a; outline-offset: 3px; }
+#drop.over label.pick { outline: 3px dashed #10201a; outline-offset: 6px; }
+ul { list-style: none; margin: 24px 0 0; padding: 0; }
+li { border-top: 1px solid #c8cec5; padding: 10px 0; overflow-wrap: anywhere; }
+progress { width: 100%; height: 8px; accent-color: #0a6b43; }
+small { display: block; color: #46564e; font-size: 15px; }
+.bad small, #message { color: #a3360a; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>shuffy</header>
+<main>
+  <p id="message" role="alert"></p>
+
+  <form id="enter">
+    <h1><label for="code">Code on shuffy's screen</label></h1>
+    <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+    <button>Continue</button>
+  </form>
+
+  <section id="send" hidden>
+    <h1>Send files</h1>
+    <p>Music goes to your music, other files to the shared folder. Keep this page and Drop open until everything has arrived.</p>
+    <div id="drop">
+      <input type="file" id="files" multiple>
+      <label class="pick" for="files">Choose files</label>
+    </div>
+    <p id="total" role="status"></p>
+    <ul id="list"></ul>
+  </section>
+</main>
+<script>
+"use strict";
+const AT_ONCE = 3;
+const byId = (id) => document.getElementById(id);
+const waiting = [];
+let code = "", running = 0, sent = 0, failed = 0;
+
+function say(text) { byId("message").textContent = text; }
+
+function askCode(text) {
+  code = "";
+  byId("send").hidden = true;
+  byId("enter").hidden = false;
+  byId("code").value = "";
+  say(text);
+}
+
+async function check(path) {
+  const answer = await fetch(path, { method: "POST", headers: { "X-Shuffy-Code": code } });
+  if (answer.ok) return "";
+  const why = (await answer.json()).error;
+  if (answer.status === 401 || answer.status === 429) askCode(why);
+  return why;
+}
+
+byId("enter").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  code = byId("code").value.replace(/\D/g, "");
+  try {
+    const why = await check("/check");
+    if (why) { say(why); return; }
+  } catch {
+    say("shuffy does not answer. Is Drop still open?");
+    return;
+  }
+  say("");
+  byId("enter").hidden = true;
+  byId("send").hidden = false;
+  next();
+});
+
+function add(files) {
+  for (const file of files) {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    const bar = document.createElement("progress");
+    const note = document.createElement("small");
+    name.textContent = file.name;
+    bar.max = 1;
+    bar.value = 0;
+    note.textContent = "Waiting";
+    row.append(name, bar, note);
+    byId("list").append(row);
+    waiting.push({ file, row, name, bar, note });
+  }
+  next();
+}
+
+function count() {
+  const left = running + waiting.length;
+  byId("total").textContent = left ? "Sending, " + left + " to go"
+    : sent + failed ? sent + " sent" + (failed ? ", " + failed + " not sent" : "") : "";
+}
+
+function next() {
+  while (code && running < AT_ONCE && waiting.length) {
+    running++;
+    send(waiting.shift());
+  }
+  count();
+}
+
+function finish(item, why, savedAs) {
+  running--;
+  if (why) {
+    failed++;
+    item.row.className = "bad";
+    item.note.textContent = why;
+  } else {
+    sent++;
+    item.bar.value = 1;
+    item.name.textContent = savedAs;
+    item.note.textContent = "Sent";
+  }
+  item.bar.hidden = true;
+  next();
+}
+
+async function send(item) {
+  let why;
+  try {
+    why = await check("/check?size=" + item.file.size);       // before a big file is sent for nothing
+  } catch {
+    why = "shuffy does not answer. Is Drop still open?";
+  }
+  if (why) {
+    if (!code) { running--; waiting.unshift(item); count(); return; }   // sent after the new code
+    finish(item, why);
+    return;
+  }
+  const request = new XMLHttpRequest();
+  request.open("POST", "/upload?name=" + encodeURIComponent(item.file.name.toWellFormed ? item.file.name.toWellFormed() : item.file.name));
+  request.setRequestHeader("X-Shuffy-Code", code);
+  request.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    item.bar.value = e.loaded / e.total;
+    item.note.textContent = Math.floor(100 * e.loaded / e.total) + "%";
+  };
+  request.onload = () => {
+    let body = {};
+    try { body = JSON.parse(request.responseText); } catch {}
+    if (request.status === 401 || request.status === 429) askCode(body.error);
+    finish(item, request.status === 200 ? "" : body.error || "Not sent", body.name);
+  };
+  request.onerror = () => finish(item, "The connection broke. Choose the file again.");
+  request.send(item.file);
+}
+
+byId("files").addEventListener("change", (event) => {
+  add(event.target.files);
+  event.target.value = "";
+});
+addEventListener("dragover", (event) => { event.preventDefault(); byId("drop").classList.add("over"); });
+addEventListener("dragleave", () => byId("drop").classList.remove("over"));
+addEventListener("drop", (event) => {
+  event.preventDefault();
+  byId("drop").classList.remove("over");
+  if (code) add(event.dataTransfer.files);
+});
+addEventListener("beforeunload", (event) => { if (running) event.preventDefault(); });
+</script>
+</body>
+</html>
