@@ -100,6 +100,11 @@ def _meters():
     return time.process_time_ns, memory, lambda s: libc.usleep(int(min(s, 0.9) * 1e6)), time.sleep
 
 
+def exact() -> bool:
+    """Does this computer count what a program computes, whatever else it does? If not, a program can become much slower than on a Pi."""
+    return sys.platform != "darwin" or _meters()[0] is not time.process_time_ns
+
+
 def measure(seconds: float = 0.1) -> float:
     """How much a Pi computes in a second, in this computer's unit. The best of several tries: other programs are in the way.
     0 if this computer does not tell."""

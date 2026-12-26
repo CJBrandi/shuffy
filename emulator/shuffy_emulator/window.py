@@ -295,7 +295,7 @@ class Window:
                                  lambda: self.slow.send("boot", player=not player))
         if "pi_speed" in st:
             pi = st["pi_speed"]
-            there = self._button("Full speed" if pi else "Pi speed", there, y, lambda: self.slow.send("speed", pi=not pi))
+            there = self._button("Full speed" if pi else "Pi speed" if st["pi_exact"] else "Pi speed (inexact)", there, y, lambda: self.slow.send("speed", pi=not pi))
         says = {"off": "Off. Hold the dial for 1 second to switch on" if battery else "Off, no battery",
                 "starting": "Starting", "running": "On", "stopped": "On, but the firmware has ended",
                 "halted": "Shut down. Let go of the dial"}.get(state, state)

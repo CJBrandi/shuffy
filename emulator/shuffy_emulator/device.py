@@ -116,7 +116,7 @@ def prepare_card():
 class Device:
     def __init__(self):
         self.token = secrets.token_hex(16)
-        self.pi_speed, self._pi_second = True, 0.0
+        self.pi_speed, self.pi_exact, self._pi_second = True, True, 0.0
         self.board = Board(self._power, self.say)
         self.oled = SH1106()
         self.broken: set[str] = set()       # what `emu break` has broken. Stays so until it is mended
@@ -373,6 +373,17 @@ class Device:
                 return
             self.say(raw.decode("utf-8", "replace").rstrip()[:2000])
 
+    def _first_speed(self):
+        """What was chosen, or else that of a Pi, if this computer can do it well."""
+        self.pi_exact = pi_pace.exact()
+        try:
+            self.pi_speed = (paths.HOME / "speed").read_text(encoding="utf-8") != "full"
+        except OSError:
+            self.pi_speed = os.environ.get("SHUFFY_EMU_SPEED", "pi" if self.pi_exact else "full") != "full"
+        if not self.pi_exact:
+            self.say("--- this Mac does not count instructions, so Pi speed is inexact here: often much slower than a Pi, and quick clicks get lost. "
+                     + ("It was chosen; emu speed full ends it" if self.pi_speed else "Running at full speed; emu speed pi tries it anyway"))
+
     async def _slow(self) -> float:
         """What a Pi computes in a second, or 0 for as fast as this computer."""
         if self.pi_speed and not self._pi_second:
@@ -554,7 +565,7 @@ class Device:
                 "network": self.radios.network and self.radios.network.name, "headphones": next(
                     (g.name for g in radios.GADGETS if g.address in self.radios.connected[-1:]), None),
                 "sound": next((f"{o.name}{self._loudness(o.device)}" for o in self.mpd.settings.outputs if o.on), "no output"),
-                "mixer": self.mpd.has_volume(), "pi_speed": self.pi_speed,
+                "mixer": self.mpd.has_volume(), "pi_speed": self.pi_speed, "pi_exact": self.pi_exact,
                 "memory": sum(self.memory().values()) >> 20 if self.pi_speed else None, "memory_limit": MEMORY_MB, "broken": sorted(self.broken)}
 
     def _knob(self, pressed: bool, by):
@@ -745,10 +756,7 @@ class Device:
         for flag in ("offline", "full"):
             self._flag(flag, False)
         bus = await self._open_bus()
-        try:
-            self.pi_speed = (paths.HOME / "speed").read_text(encoding="utf-8") != "full"
-        except OSError:
-            self.pi_speed = os.environ.get("SHUFFY_EMU_SPEED") != "full"
+        self._first_speed()
         try:
             name = (paths.HOME / "current").read_text(encoding="utf-8")
             if name in firmware.versions():

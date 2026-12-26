@@ -106,6 +106,21 @@ def test_speed_is_chosen_and_kept(emu, tmp_path):
     until(lambda: 3 < emu.ask("status")["memory"] < 60)
 
 
+@pytest.mark.parametrize("exact, chosen, pi", [(True, None, True), (False, None, False), (False, "pi", True), (True, "full", False)])
+def test_first_speed(monkeypatch, tmp_path, exact, chosen, pi):
+    """Pi speed, but not where it would make the dial seem broken. What somebody has chosen counts."""
+    monkeypatch.delenv("SHUFFY_EMU_SPEED", raising=False)
+    monkeypatch.setattr(paths, "HOME", tmp_path)
+    monkeypatch.setattr(pi_pace, "exact", lambda: exact)
+    if chosen:
+        (tmp_path / "speed").write_text(chosen)
+    shuffy = device.Device()
+    said = []
+    shuffy.say = said.append
+    shuffy._first_speed()
+    assert shuffy.pi_speed is pi and shuffy.status()["pi_exact"] is exact and len(said) == (not exact)
+
+
 def test_memory_runs_out(emu, tmp_path):
     """The biggest program ends, here one that the firmware has started. The firmware itself stays."""
     hog = "import time; x = []\nwhile True: x.append(bytes(range(256)) * 40000); time.sleep(0.03)"
