@@ -12,9 +12,11 @@ move, and doing everything again finishes what was cut off.
 """
 
 import argparse
+import grp
 import hashlib
 import json
 import os
+import pwd
 import shutil
 import stat
 import subprocess
@@ -302,9 +304,29 @@ def install(setup: SystemSetup, etc: Path, brought: list[str]):
     setup.reload()
 
 
-def main(argv: list[str] | None = None, setup: SystemSetup | None = None) -> int:
+def sudo_users() -> list:
+    out = []
+    for name in grp.getgrnam("sudo").gr_mem:
+        try:
+            out.append(pwd.getpwnam(name))
+        except KeyError:
+            pass
+    return out
+
+
+def welcome(users, run=subprocess.run, chown=os.chown):
+    """What install.sh does for the user who starts it. On a finished card there is none before the first start."""
+    for user in users:
+        run(["usermod", "-aG", "shuffy", user.pw_name], check=True)
+        music = Path(user.pw_dir) / "Music"
+        if music.parent.is_dir() and not os.path.lexists(music):
+            music.symlink_to("/srv/music")
+            chown(music, user.pw_uid, user.pw_gid, follow_symlinks=False)
+
+
+def main(argv: list[str] | None = None, setup: SystemSetup | None = None, users: list | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python3 -m shuffy.system_setup")
-    parser.add_argument("what", choices=["install", "restore", "no-cloud-init"])
+    parser.add_argument("what", choices=["install", "restore", "first-start"])
     parser.add_argument("--brought", default="")
     args = parser.parse_args(argv)
     try:
@@ -312,13 +334,14 @@ def main(argv: list[str] | None = None, setup: SystemSetup | None = None) -> int
         etc = Path(__file__).resolve().parents[1] / "etc"
         if args.what == "install":
             install(setup, etc, [p for p in args.brought.split(",") if p])
-        elif args.what == "no-cloud-init":
+        elif args.what == "first-start":
+            welcome(sudo_users() if users is None else users)
             setup.put(etc / "no-cloud-init", NO_CLOUD_INIT)
         else:
             for path in setup.restore():
                 original = Path(f"{path}.before-shuffy")
                 setup._say(f"{path} was changed since shuffy was installed, so it stays. How it was before shuffy, if it was there: {original}")
-    except (SetupError, OSError) as exc:
+    except (SetupError, OSError, subprocess.CalledProcessError) as exc:
         print(exc, file=sys.stderr)
         return 1
     return 0

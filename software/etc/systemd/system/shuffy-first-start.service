@@ -1,5 +1,5 @@
 [Unit]
-Description=Switch cloud-init off once it has taken over the settings from Raspberry Pi Imager
+Description=Take over the user from Raspberry Pi Imager, then switch cloud-init off
 After=cloud-final.service
 ConditionPathExists=/usr/bin/cloud-init
 ConditionPathExists=!/etc/cloud/cloud-init.disabled
@@ -7,7 +7,7 @@ ConditionPathExists=!/etc/cloud/cloud-init.disabled
 [Service]
 Type=oneshot
 Environment=PYTHONPATH=/opt/shuffy/current
-ExecStart=/bin/sh -c 'cloud-init status --wait | grep -q "status: done" && exec /usr/bin/python3 -m shuffy.system_setup no-cloud-init'
+ExecStart=/bin/sh -c 'cloud-init status --wait | grep -q "status: done" && exec /usr/bin/python3 -m shuffy.system_setup first-start'
 
 [Install]
 WantedBy=multi-user.target

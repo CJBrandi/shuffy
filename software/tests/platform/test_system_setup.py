@@ -3,6 +3,8 @@
 import os
 import stat
 from pathlib import Path
+from types import SimpleNamespace
+from typing import NamedTuple
 
 import pytest
 
@@ -316,7 +318,7 @@ def test_block_of_the_old_player_is_taken_out_too(system):
 def test_cloud_init_is_switched_off_and_on_again(system):
     system.write("/etc/cloud/cloud.cfg", "x")
     before = system.picture()
-    system_setup.main(["no-cloud-init"], system.setup())
+    system_setup.main(["first-start"], system.setup(), users=[])
     assert system.exists("/etc/cloud/cloud-init.disabled")
     system_setup.main(["restore"], system.setup())
     assert system.picture() == before
@@ -336,3 +338,30 @@ def test_nothing_was_brought(system):
     assert system_setup.main(["install", "--brought", ""], system.setup()) == 0 and system.units["man-db.timer"] == "disabled"
     assert system_setup.main(["restore"], system.setup()) == 0
     assert system.picture() == before
+
+
+class User(NamedTuple):
+    pw_name: str
+    pw_dir: str
+    pw_uid: int = 501
+    pw_gid: int = 20
+
+
+def test_the_user_from_imager_may_use_shuffy(system, tmp_path):
+    """Imager's user is made at the first start of a card, long after shuffy was installed on it."""
+    ann, bob = tmp_path / "ann", tmp_path / "bob"
+    ann.mkdir(), (bob / "Music").mkdir(parents=True)
+    ran, owners = [], []
+    users = [User("ann", str(ann)), User("bob", str(bob)), User("gone", str(tmp_path / "gone"))]
+    system_setup.welcome(users, run=lambda command, **options: ran.append(command), chown=lambda path, uid, gid, **options: owners.append((Path(path), uid, options)))
+    assert ran == [["usermod", "-aG", "shuffy", name] for name in ("ann", "bob", "gone")]
+    assert os.readlink(ann / "Music") == "/srv/music" and owners == [(ann / "Music", 501, {"follow_symlinks": False})]
+    assert not (bob / "Music").is_symlink()
+
+
+def test_who_is_a_user(monkeypatch):
+    """Those who may use sudo. No system accounts."""
+    monkeypatch.setattr(system_setup.grp, "getgrnam", lambda name: {"sudo": SimpleNamespace(gr_mem=["pi", "ann", "gone"])}[name])
+    known = {"pi": User("pi", "/home/pi", 1000), "ann": User("ann", "/home/ann", 1001)}
+    monkeypatch.setattr(system_setup.pwd, "getpwnam", lambda name: known[name])
+    assert [u.pw_name for u in system_setup.sudo_users()] == ["pi", "ann"]

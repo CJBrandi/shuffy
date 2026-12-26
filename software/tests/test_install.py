@@ -3,6 +3,7 @@
 The whole installer runs in tests/device, on a started Raspberry Pi OS.
 """
 
+import grp
 import os
 import pathlib
 import pwd
@@ -81,7 +82,7 @@ def test_version(tmp_path, monkeypatch):
 
 def run_music_section(tmp_path, owner=True):
     section = "set -eu\n" + INSTALL[INSTALL.index('if [ ! -d "$MUSIC" ]'):INSTALL.index("# -- what is not needed")]
-    env = dict(os.environ, MUSIC=str(tmp_path / "srv/music"), HOME_DIR=str(tmp_path / "home") if owner else "",
+    env = dict(os.environ, GROUP=grp.getgrgid(os.getgid()).gr_name, MUSIC=str(tmp_path / "srv/music"), HOME_DIR=str(tmp_path / "home") if owner else "",
                OWNER=pwd.getpwuid(os.getuid()).pw_name if owner else "")
     (tmp_path / "srv").mkdir(exist_ok=True)
     (tmp_path / "home").mkdir(exist_ok=True)
@@ -89,9 +90,9 @@ def run_music_section(tmp_path, owner=True):
     return tmp_path / "srv/music", tmp_path / "home/Music"
 
 
-def test_music_folder_is_0755_and_linked(tmp_path):
+def test_music_folder_is_for_the_group_and_linked(tmp_path):
     music, link = run_music_section(tmp_path)
-    assert stat.S_IMODE(music.stat().st_mode) == 0o755
+    assert stat.S_IMODE(music.stat().st_mode) == 0o2775       # who copies music by SSH need not be root
     assert os.readlink(link) == str(music)
 
 

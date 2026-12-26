@@ -60,7 +60,7 @@ fi
 say "Shuffy OS $VERSION"
 NEW=$HOME_OF/versions/.new
 rm -rf "$NEW"; mkdir -p "$NEW"
-for part in shuffy apps etc; do cp -r "$SRC/$part" "$NEW/$part"; done
+for part in shuffy apps etc; do cp -r --preserve=timestamps "$SRC/$part" "$NEW/$part"; done
 find "$NEW" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
 echo "$VERSION" > "$NEW/VERSION"
 chown -R root:root "$NEW"; chmod -R u=rwX,go=rX "$NEW"
@@ -83,15 +83,17 @@ PYTHONPATH=$HOME_OF/current python3 -m shuffy.system_setup install --brought "$(
 
 OWNER="${SUDO_USER:-}"
 [ -n "$OWNER" ] && [ "$OWNER" != root ] || OWNER="$(getent passwd 1000 | cut -d: -f1)"
-groupadd -f --system shuffy             # who is in it may use the shuffy command without sudo
-[ -z "$OWNER" ] || usermod -aG shuffy "$OWNER"
+GROUP=shuffy                            # who is in it may use the shuffy command, and put music on it, without sudo
+groupadd -f --system "$GROUP"
+[ -z "$OWNER" ] || usermod -aG "$GROUP" "$OWNER"
 
 MUSIC=/srv/music
 HOME_DIR="$([ -z "$OWNER" ] || getent passwd "$OWNER" | cut -d: -f6)"
 say "Music: $MUSIC"
 if [ ! -d "$MUSIC" ]; then
-    install -d -m 0755 "$MUSIC"
-    [ -z "$OWNER" ] || chown "$OWNER" "$MUSIC"
+    mkdir -p "$MUSIC"
+    chown "$OWNER:$GROUP" "$MUSIC"
+    chmod 2775 "$MUSIC"                 # last: a chown may take the 2 away
 fi
 if [ -d "$HOME_DIR" ] && [ ! -e "$HOME_DIR/Music" ] && [ ! -L "$HOME_DIR/Music" ]; then
     ln -s "$MUSIC" "$HOME_DIR/Music"
