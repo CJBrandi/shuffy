@@ -478,9 +478,26 @@ def test_other_network_without_password_and_not_there(p):
 
 def test_other_network_that_does_not_answer(p):
     p.choose("Wi-Fi"), p.choose("Other network")
-    p.type("nowhere"), p.type(PASSWORD)
-    p.sees("No answer")
+    p.type("secretla"), p.type(PASSWORD)
+    p.sees("No answer", "Check the name")
     p.click()
+    p.sees("Network name", "secretla")      # nothing has to be typed again
+    p.type("b")
+    p.sees("Password", PASSWORD)
+
+
+def test_other_network_with_spaces_in_its_name(p):
+    """They count, also in front and at the end."""
+    p.services["wifi"].HIDDEN = {" my net ": (4, False, True)}
+    p.choose("Wi-Fi"), p.choose("Other network")
+    p.type(" my net "), p.type("")
+    p.sees("Connected to")
+    assert p.state("wifi")["name"] == " my net "
+
+
+def test_other_network_without_a_name(p):
+    p.choose("Wi-Fi"), p.choose("Other network")
+    p.type("")
     p.sees(chosen="Other network")
 
 

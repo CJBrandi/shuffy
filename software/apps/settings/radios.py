@@ -86,19 +86,18 @@ class WifiPage:
     def _sure(self, question: str, yes, n: int):
         self.app.ui.confirm(question, lambda sure: yes() if sure else self._list(n))
 
-    def _other(self):
-        """A hidden network: it is in no list, so its name is typed."""
+    def _other(self, start: str = "", password: str = ""):
+        """A hidden network: it is in no list, so its name is typed. Spaces in it count."""
         def entered(name):
-            name = (name or "").strip()
             names = [n["name"] for n in self.networks]
             if not name:
                 self._list(len(names))
             elif name in names:
                 self._network(names.index(name))
             else:
-                self._hidden = {"id": name, "name": name, "strength": 0, "secure": True, "known": False, "supported": True, "hidden": True}
+                self._hidden = {"id": name, "name": name, "strength": 0, "secure": True, "known": False, "supported": True, "hidden": True, "typed": password}
                 self._connect(len(names))
-        self.app.ui.ask_text("Network name", entered, limit=NAME_MAX)
+        self.app.ui.ask_text("Network name", entered, start, NAME_MAX)
 
     def _at(self, n: int) -> dict:
         """The network of this row. The one after the last is the hidden one that was typed."""
@@ -120,7 +119,7 @@ class WifiPage:
     def _connect(self, n: int):
         network = self._at(n)
         needs_password = network["secure"] and not network["known"]
-        go = (lambda: self._password(n)) if needs_password else (lambda: self._join(n, None))
+        go = (lambda: self._password(n, network.get("typed", ""))) if needs_password else (lambda: self._join(n, None))
         if self.state["name"]:
             self._sure(f"Leave {self.state['name']}?\n{ENDS}", go, n)
         else:
@@ -150,6 +149,9 @@ class WifiPage:
             self.app.ui.message(f"Connected to {network['name']}.", back)
 
         def failed(error):
+            if network is self._hidden and not network["known"] and error == "No answer":
+                self.app.ui.message(f"{error}.\nCheck the name.", lambda: self._other(network["name"], password or ""))
+                return
             again = error == "Wrong password"       # also of a known network: it was changed at the router
             self.app.ui.message(error, (lambda: self._password(n, password or "")) if again else back)
         self.app.ask(f"Connecting to {network['name']}...", "wifi.join", {"id": network["id"], "password": password, "hidden": network.get("hidden", False)},
