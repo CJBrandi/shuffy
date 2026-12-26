@@ -360,9 +360,9 @@ def test_built_twice_from_the_same_input():     # same list of files and content
 
 **Files:** Create `docs/install.md`. Change `README.md`, `software/README.md`, `docs/hardware-test.md`, `docs/apps/README.md`, `docs/superpowers/plans/2026-12-25-shuffy-real-services-interfaces.md`.
 
-- [ ] **Step 1:** `docs/install.md`: the card with Imager; the card with any other program; one command; where music goes; updating; removing. Each with what is seen on the screen. It says at the top that nobody has done it on a real board yet.
-- [ ] **Step 2:** `docs/hardware-test.md`, before the sound: first start (does it restart by itself, and does it stay on?), time to the menu (target 25 s), idle load (target below 1 % of one core), memory (target below 60 MB), an app that crashes, power off, power cut while installing an app, uninstall.
-- [ ] **Step 3:** `test_docs.py`: every command in `docs/install.md` exists, and every link leads somewhere.
-- [ ] **Step 4:** All tests: Mac 3.11 and 3.14, machine, `tests/real`, `tests/device`. Ask the emulator chat to run its own.
-- [ ] **Step 5:** One review of the whole branch by a fresh reviewer, with the Review Focus above. Fix what is critical or important, each with a test that failed first.
-- [ ] **Step 6:** Commit, and hand it to the overview chat for `main`. **No tag, no release.**
+- [x] **Step 1:** `docs/install.md`: the card with Imager; the card with any other program; one command; where music goes; updating; removing. Each with what is seen on the screen. It says at the top that nobody has done it on a real board yet.
+- [x] **Step 2:** `docs/hardware-test.md`, before the sound: first start (does it restart by itself, and does it stay on?), time to the menu (target 25 s), idle load (target below 1 % of one core), memory (target below 60 MB), an app that crashes, power off, power cut while installing an app, uninstall.
+- [x] **Step 3:** `test_docs.py`: every command in `docs/install.md` exists, and every link leads somewhere.
+- [x] **Step 4:** All tests: Mac 3.11 and 3.14, machine, `tests/real`, `tests/device`. Ask the emulator chat to run its own.
+- [x] **Step 5:** One review of the whole branch by a fresh reviewer, with the Review Focus above. Fix what is critical or important, each with a test that failed first.
+- [x] **Step 6:** Commit, and hand it to the overview chat for `main`. **No tag, no release.**
