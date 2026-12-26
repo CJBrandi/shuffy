@@ -202,7 +202,8 @@ def test_check_update(web, monkeypatch, tmp_path, answer, words):
 
 
 def test_the_command_starts_where_there_are_no_unix_users():
-    """Windows has no grp and pwd. The emulator runs this command there."""
-    code = "import sys; sys.modules['grp'] = sys.modules['pwd'] = None; from shuffy.cli import main; main(['--help'])"
+    """Windows has no grp and pwd, and no os.chown and the like. The emulator runs this command there."""
+    code = "import os, sys; sys.modules['grp'] = sys.modules['pwd'] = None; " \
+           "[delattr(os, n) for n in ('chown', 'lchown', 'geteuid', 'getuid', 'getgid', 'fork', 'killpg', 'setsid', 'sync') if hasattr(os, n)]; from shuffy.cli import main; main(['--help'])"
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parents[2])
     assert done.returncode == 0, done.stderr

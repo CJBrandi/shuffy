@@ -314,14 +314,14 @@ def sudo_users() -> list:
     return out
 
 
-def welcome(users, run=subprocess.run, chown=os.chown):
+def welcome(users, run=subprocess.run):
     """What install.sh does for the user who starts it. On a finished card there is none before the first start."""
     for user in users:
         run(["usermod", "-aG", "shuffy", user.pw_name], check=True)
         music = Path(user.pw_dir) / "Music"
         if music.parent.is_dir() and not os.path.lexists(music):
             music.symlink_to("/srv/music")
-            chown(music, user.pw_uid, user.pw_gid, follow_symlinks=False)
+            os.chown(music, user.pw_uid, user.pw_gid, follow_symlinks=False)
 
 
 def main(argv: list[str] | None = None, setup: SystemSetup | None = None, users: list | None = None) -> int:
