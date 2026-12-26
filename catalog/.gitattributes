@@ -1,0 +1,4 @@
+# the packed files must be the same on every computer, and as the sources say
+* text eol=lf
+*.zip binary
+*.png binary
