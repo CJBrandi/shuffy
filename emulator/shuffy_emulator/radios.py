@@ -24,7 +24,7 @@ BLUEALSA = "org.bluealsa"
 A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb"
 PSK, SAE, EAP = 0x188, 0x488, 0x288         # key management bits of an access point, with CCMP
 SCAN_S, STEP_S, LOST_S, PAIR_S, FOUND_S = 1.5, 0.15, 2.5, 0.8, 0.4
-WAKE_S = 0.6            # a radio that was just switched on is not ready at once
+WAKE_S, FIRST_SCAN_S = 0.6, 3.4     # a radio that was just switched on: until it is ready, and until it has found the networks
 GONE_S = 30.0           # an unpaired device is forgotten this long after the search ended
 
 
@@ -90,7 +90,6 @@ class Radios:
         self._number = 0
         self._join: asyncio.Task | None = None
         self._scan: asyncio.Task | None = None
-        self._last_scan = 0.0
         self._waking: asyncio.Task | None = None
         self._switching = False                 # the Bluetooth radio is being switched on or off
         self._searching: set[str] = set()
@@ -292,23 +291,16 @@ class Radios:
             self.nm.set(WLAN, WIRELESS, AccessPoints=self._points(hidden=False))
 
     def _request_scan(self, sender, options):
-        if not self.wifi_on:
+        """NetworkManager 1.52 refuses only as long as the radio is not ready, not while it is searching already."""
+        if self.nm.get(WLAN, DEVICE, "State") < 30:
             raise Fault(DEVICE + ".NotAllowed", "Scanning not allowed while unavailable")
-        if self._waking:                # ends at once, and has found nothing
-            self.nm.set(WLAN, WIRELESS, LastScan=int(time.monotonic() * 1000))
-            return
-        if self._scan and not self._scan.done():
-            raise Fault(DEVICE + ".NotAllowed", "Scanning not allowed while already scanning")
-        if time.monotonic() - self._last_scan < 1.0:
-            raise Fault(DEVICE + ".NotAllowed", "Scanning not allowed immediately following previous scan")
+        if not self._scan or self._scan.done():
+            self._scan = self._run(self._look_around())
 
-        self._scan = self._run(self._look_around())
-
-    async def _look_around(self):
-        await asyncio.sleep(SCAN_S)
+    async def _look_around(self, seconds: float = SCAN_S):
+        await asyncio.sleep(seconds)
         if not self.nm.owner:
             return
-        self._last_scan = time.monotonic()
         self._show_networks()
         self.nm.set(WLAN, WIRELESS, LastScan=int(time.monotonic() * 1000))
 
@@ -329,7 +321,7 @@ class Radios:
                 if not self.nm.owner:
                     return
                 self._state(30, 42)
-                self._scan = self._run(self._look_around())
+                self._scan = self._run(self._look_around(FIRST_SCAN_S))
                 await self._scan
                 await self._autoconnect()
             self._waking = self._run(wake())

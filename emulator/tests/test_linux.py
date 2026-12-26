@@ -89,7 +89,7 @@ config = get(NM, wlan, NM + ".Device", "Ip4Config")
 assert get(NM, config, NM + ".IP4Config", "AddressData")[0]["address"] == ("s", "192.168.1.23")
 last = get(NM, wlan, NM + ".Device.Wireless", "LastScan")
 call(NM, wlan, NM + ".Device.Wireless", "RequestScan", "a{sv}", {})
-assert error(NM, wlan, NM + ".Device.Wireless", "RequestScan", "a{sv}", {}) == NM + ".Device.NotAllowed"
+call(NM, wlan, NM + ".Device.Wireless", "RequestScan", "a{sv}", {})      # fine, although it is searching
 until(lambda: get(NM, wlan, NM + ".Device.Wireless", "LastScan") != last)
 points = {}
 for p in call(NM, wlan, NM + ".Device.Wireless", "GetAllAccessPoints")[0]:
@@ -126,9 +126,11 @@ put(NM, NMP, NM, "WirelessEnabled", ("b", False)); assert state() == 20
 try: socket.getaddrinfo("example.org", 80); raise AssertionError("online")
 except socket.gaierror: pass
 put(NM, NMP, NM, "WirelessEnabled", ("b", True)); assert state() == 20                  # not ready yet
-last = get(NM, wlan, NM + ".Device.Wireless", "LastScan"); time.sleep(0.01)
+assert error(NM, wlan, NM + ".Device.Wireless", "RequestScan", "a{sv}", {}) == NM + ".Device.NotAllowed"
+last = get(NM, wlan, NM + ".Device.Wireless", "LastScan"); until(lambda: state() == 30)
 call(NM, wlan, NM + ".Device.Wireless", "RequestScan", "a{sv}", {})
-assert get(NM, wlan, NM + ".Device.Wireless", "LastScan") != last and not call(NM, wlan, NM + ".Device.Wireless", "GetAllAccessPoints")[0]
+assert not call(NM, wlan, NM + ".Device.Wireless", "GetAllAccessPoints")[0] and get(NM, wlan, NM + ".Device.Wireless", "LastScan") == last
+until(lambda: get(NM, wlan, NM + ".Device.Wireless", "LastScan") != last); assert call(NM, wlan, NM + ".Device.Wireless", "GetAllAccessPoints")[0]
 until(lambda: state() == 100)
 print("saved", len(call(NM, NMP + "/Settings", NM + ".Settings", "ListConnections")[0]), flush=True)
 until(lambda: state() != 100, 20)                                   # the test takes the network away
