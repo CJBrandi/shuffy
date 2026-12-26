@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..core.protocol import Decoder, encode_frame, encode_json
+from ..files import Files, FilesError
 from ..manifest import API
 from .data import Data
 from .screen import Screen
@@ -32,6 +33,13 @@ LONGEST_STEP = 0.25     # seconds: after a pause a game goes on instead of jumpi
 
 class _Gone(Exception):
     """The core has closed the connection."""
+
+
+class _NoFiles:
+    def _refuse(self, *args, **more):
+        raise FilesError("This app needs the permission files")
+
+    list = open = free = _refuse
 
 
 class App:
@@ -122,6 +130,14 @@ class App:
         if not folder:
             sys.exit(NOT_STARTED)
         return Data(Path(folder))
+
+    @functools.cached_property
+    def files(self) -> Files:
+        """The shared folder. Needs the permission files, and files-write for writing."""
+        folder = os.environ.get("SHUFFY_FILES")
+        if not folder:
+            return _NoFiles()
+        return Files(Path(folder), music=os.environ.get("SHUFFY_MUSIC"), write=bool(os.environ.get("SHUFFY_FILES_WRITE")))
 
     def redraw(self):
         """Draw again. Only needed after a change that no input, tick or result caused."""

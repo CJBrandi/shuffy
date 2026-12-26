@@ -82,7 +82,8 @@ def test_version(tmp_path, monkeypatch):
 
 def run_music_section(tmp_path, owner=True, path=None, check=True):
     section = "set -eu\n" + INSTALL[INSTALL.index('if [ ! -d "$MUSIC" ]'):INSTALL.index("# -- what is not needed")]
-    env = dict(os.environ, GROUP=grp.getgrgid(os.getgid()).gr_name, MUSIC=str(tmp_path / "srv/music"), HOME_DIR=str(tmp_path / "home") if owner else "",
+    env = dict(os.environ, GROUP=grp.getgrgid(os.getgid()).gr_name, MUSIC=str(tmp_path / "srv/music"), SHARED=str(tmp_path / "srv/shuffy"),
+               FILES_GROUP=grp.getgrgid(os.getgid()).gr_name, HOME_DIR=str(tmp_path / "home") if owner else "",
                OWNER=pwd.getpwuid(os.getuid()).pw_name if owner else "")
     (tmp_path / "srv").mkdir(exist_ok=True)
     (tmp_path / "home").mkdir(exist_ok=True)
@@ -105,13 +106,24 @@ def test_music_folder_after_a_power_cut(tmp_path, cut):
     (tmp_path / "bin" / cut).chmod(0o755)
     run_music_section(tmp_path, path=tmp_path / "bin", check=False)
     music, _ = run_music_section(tmp_path)
-    assert stat.S_IMODE(music.stat().st_mode) == 0o2775 and os.listdir(tmp_path / "srv") == ["music"]
+    assert stat.S_IMODE(music.stat().st_mode) == 0o2775 and sorted(os.listdir(tmp_path / "srv")) == ["music", "shuffy"]
 
 
 def test_a_cut_off_installation_never_waits_for_an_answer():
     """dpkg asks about settings somebody has changed, and nobody is there to answer."""
     lines = [line for line in CODE.splitlines() if "dpkg" in line and "--configure" in line]
     assert lines and all("--force-confold" in line for line in lines)
+
+
+def test_the_shared_folder_has_the_music_that_was_there(tmp_path):
+    (tmp_path / "srv/music/album").mkdir(parents=True)
+    (tmp_path / "srv/music/album/song.mp3").write_text("mine")
+    music, _ = run_music_section(tmp_path)
+    run_music_section(tmp_path)                                 # again: nothing changes
+    shared = tmp_path / "srv/shuffy"
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o2775 and os.readlink(shared / "music") == str(music)
+    assert (shared / "music/album/song.mp3").read_text() == "mine"
+    assert (music / "album").stat().st_mode & stat.S_IWGRP
 
 
 def test_music_folder_without_a_user(tmp_path):

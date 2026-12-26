@@ -8,6 +8,9 @@ def __getattr__(name):      # loaded only when asked for: the music player start
     if name == "Screen":
         from .sdk.screen import Screen
         return Screen
+    if name in ("FilesError", "Entry"):
+        from . import files
+        return getattr(files, name)
     raise AttributeError(f"module 'shuffy' has no attribute {name!r}")
 
 

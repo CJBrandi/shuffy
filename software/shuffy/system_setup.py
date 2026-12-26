@@ -317,7 +317,7 @@ def sudo_users() -> list:
 def welcome(users, run=subprocess.run):
     """What install.sh does for the user who starts it. On a finished card there is none before the first start."""
     for user in users:
-        run(["usermod", "-aG", "shuffy", user.pw_name], check=True)
+        run(["usermod", "-aG", "shuffy,shuffy-files", user.pw_name], check=True)
         music = Path(user.pw_dir) / "Music"
         if music.parent.is_dir() and not os.path.lexists(music):
             music.symlink_to("/srv/music")
