@@ -50,15 +50,17 @@ h1 { --size: min((100vw - 2 * var(--pad)) / 4.85, 32svh); grid-column: 1 / -1; f
 #knob.down { cursor: grabbing; }
 #knob.down img { opacity: .9; }
 
-/* taken apart: --p goes from 0 (closed) to 1 (open) as you scroll */
-.apart { --p: 1; --w: min(40vw, 62svh); --step: calc((92svh - var(--w) * .56) / 7.4); }
-.js .apart { height: 330vh; }
-.pin { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: clip; padding: 0 var(--pad); display: grid; grid-template-columns: minmax(0, 4.4fr) var(--w) minmax(0, 3.2fr); column-gap: clamp(20px, 3vw, 56px); align-items: center; }
+/* taken apart: --p goes from 0 (closed) to 1 (open) as you scroll, then --pan from 1 (top of the stack) to -1 (bottom) */
+.apart { --p: 1; --w: min(40vw, 62svh); --step: 12svh; --tall: calc(var(--step) * 7.5 + var(--w) * .56 + 8svh); --pan: 0; }
+.js .apart { height: 430vh; }
+.pin { position: sticky; top: 0; height: var(--tall); min-height: 560px; overflow: clip; padding: 0 var(--pad); display: grid; grid-template-columns: minmax(0, 4.4fr) var(--w) minmax(0, 3.2fr); column-gap: clamp(20px, 3vw, 56px); align-items: center; }
+.js .pin { height: 100svh; }
+.js .pile, .js .pin dl { transform: translate3d(0, calc(var(--p) * var(--pan) * (var(--tall) - 100svh) / 2), 0); }
 .about p { margin-top: 30px; max-width: 30em; }
 .pile { position: relative; height: 100%; }
-.pile img { max-width: none; position: absolute; left: 0; top: calc(50% - var(--w) * .4); width: 100%; transform: translate3d(0, calc(var(--p) * var(--step) * (3.5 - var(--k))), 0); }
+.pile img { max-width: none; position: absolute; left: 0; top: calc(50% - var(--w) * .4); width: 100%; transform: translate3d(0, calc(var(--p) * var(--step) * (3.75 - var(--k))), 0); }
 .pin dl { position: relative; height: 100%; font-size: 16px; line-height: 1.35; }
-.pin dl div { position: absolute; left: 0; right: 0; top: 50%; padding-left: 58px; transform: translate3d(0, calc(var(--p) * var(--step) * (3.5 - var(--k)) + var(--p) * var(--o) * var(--w) - .7em), 0); opacity: calc((var(--p) - .55) * 3); }
+.pin dl div { position: absolute; left: 0; right: 0; top: 50%; padding-left: 58px; transform: translate3d(0, calc(var(--p) * var(--step) * (3.75 - var(--k)) + var(--p) * var(--o) * var(--w) - .7em), 0); opacity: calc((var(--p) - .55) * 3); }
 .pin dl div::before { content: ""; position: absolute; left: -20px; top: .68em; width: 66px; border-top: 2px solid var(--ink); }
 dt { font-weight: 700; }
 dd { color: var(--soft); }
@@ -116,10 +118,11 @@ footer { background: var(--glass); color: var(--pixel); padding: 44px var(--pad)
   .say { padding: 26px 0 0; }
   .stage { justify-self: start; width: 136vw; margin: -14vw 0 -9vw calc(-18vw - var(--pad)); }
 
-  .apart, .js .apart { height: auto; --w: min(78vw, 46svh); --step: calc((64svh - var(--w) * .56) / 7.2); }
-  .pin { display: block; position: static; height: auto; min-height: 0; overflow: visible; padding-top: 64px; padding-bottom: 72px; }
+  .apart, .js .apart { height: auto; --w: min(78vw, 46svh); --step: 9svh; }
+  .js .pile, .js .pin dl { transform: none; }
+  .pin, .js .pin { display: block; position: static; height: auto; min-height: 0; overflow: visible; padding-top: 64px; padding-bottom: 72px; }
   .about p { margin-top: 20px; }
-  .pile { width: var(--w); height: 72svh; margin: 0 auto; }
+  .pile { width: var(--w); height: var(--tall); margin: 0 auto; }
   .pin dl { height: auto; margin-top: 10px; }
   .pin dl div { position: static; transform: none; opacity: 1; padding: 13px 0; border-top: 2px solid var(--ink); display: grid; grid-template-columns: 8em 1fr; gap: 14px; }
   .pin dl div::before { content: none; }
@@ -141,5 +144,7 @@ footer { background: var(--glass); color: var(--pixel); padding: 44px var(--pad)
   html { scroll-behavior: auto; }
   .js .apart { height: auto; }
   .pin { position: relative; }
+  @media (min-width: 1001px) { .js .pin { height: var(--tall); } }
+  .js .pile, .js .pin dl { transform: none; }
   .js .dock, .js .dock.on, .files a { transition: none; }
 }

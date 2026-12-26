@@ -5,7 +5,7 @@
   const stops = [...document.querySelectorAll('main > section')];
   const still = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 1000px)');
   const DEG = .16;                       // degrees the knob turns per pixel scrolled
-  let box = {}, queued = false, shown = -1, wasNear = null, docked = null;
+  let box = {}, queued = false, shown = null, wasNear = null, docked = null;
   root.classList.add('js');
 
   function measure() {
@@ -17,16 +17,18 @@
   function update() {
     queued = false;
     const y = scrollY;
-    let p = 1;
+    let p = 1, pan = 0;
     if (!still.matches) {
       // wide: along the pinned stretch. narrow: while the parts pass by
-      const t = narrow.matches ? (y + box.view - box.pile - box.tall * .5) / (box.view * .5) : (y - box.top) / ((box.height - box.view) * .72);
+      const t = narrow.matches ? (y + box.view - box.pile - box.tall * .4) / (box.view * .5) : (y - box.top) / ((box.height - box.view) * .45);
       const c = Math.max(0, Math.min(1, t));
       p = c * c * (3 - 2 * c);
+      // once open, travel from the knob down to the battery
+      if (!narrow.matches) pan = 1 - 2 * Math.max(0, Math.min(1, ((y - box.top) / (box.height - box.view) - .5) / .4));
     }
     const near = y + box.view * 1.2 > box.top && y < box.top + box.height;
     if (near !== wasNear) { wasNear = near; apart.classList.toggle('near', near); }
-    if (near && p !== shown) { shown = p; apart.style.setProperty('--p', p.toFixed(4)); }
+    if (near && p + pan * 9 !== shown) { shown = p + pan * 9; apart.style.setProperty('--p', p.toFixed(4)); apart.style.setProperty('--pan', pan.toFixed(4)); }
     const on = y > box.hero * .7;
     if (on !== docked) { docked = on; dock.classList.toggle('on', on); }
     if (on && !narrow.matches) face.style.transform = 'rotate(' + (y * DEG).toFixed(1) + 'deg)';
