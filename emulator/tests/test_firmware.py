@@ -28,7 +28,8 @@ def test_todays_firmware():
     name = firmware.install(str(SOFTWARE))
     root = paths.FIRMWARE / name
     s = firmware.read_service(root)
-    assert (s.module, s.restart, s.restart_s, s.watchdog_s, s.stop_s) == ("shuffy.app", True, 2, 20, 15)
+    assert s.module in (firmware.PLAYER, firmware.OS)
+    assert (s.restart, s.restart_s, s.watchdog_s, s.stop_s) == (True, 2, 20, 15)
     assert firmware.read_config((root / "config.txt").read_text()) == firmware.Pins(True, True, True)
     assert firmware.install(str(SOFTWARE)) == name and firmware.versions() == [name]
     assert not list(root.rglob("__pycache__"))

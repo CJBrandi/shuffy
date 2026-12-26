@@ -53,9 +53,8 @@ def bad(tmp_path, code, unit=""):
     folder = tmp_path / "bad"
     shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests", "core"))
     (folder / "shuffy" / "app.py").write_text(code)
-    if unit:
-        file = folder / firmware.UNIT
-        file.write_text(file.read_text() + unit)
+    file = folder / firmware.UNIT
+    file.write_text(file.read_text().replace(f"-m {firmware.OS}", f"-m {firmware.PLAYER}") + unit)
     return str(folder)
 
 
