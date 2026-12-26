@@ -25,6 +25,7 @@ The app is then in `emulator/dist/`, for the kind of computer you built it on: `
 Run commands. No server to set up, and answers are a few words. `emu help` has everything.
 
 ```
+emu speed full                                      # quicker for trying out; emu speed pi before you call it done
 emu load software                                   # install this folder and start it
 emu do turn 2, click, wait "Wi-Fi", see             # several steps, then the screen as text
 emu do hold 0.7, wait, shot                         # a small picture, only when the text is not enough
@@ -61,6 +62,16 @@ A folder like `software/`, a zip with one inside, or `git:<branch, tag or commit
 | Name | hostnamed |
 | Folders | `/var/lib/shuffy`, `/run/shuffy`, `/srv/music`, `/etc/shuffy-device` and a few more, for programs that use `Path` or `open` |
 
+## Speed and memory of the Pi
+Programs of the shuffy run as slowly as on a Pi Zero 2 W and get as little memory. `emu speed full`, or the button in the window, switches that off; `emu speed pi` switches it on. Both start the firmware again, and the choice is kept.
+
+- **Speed:** each program waits for as long as the Pi would have needed for the same work. That is waiting, so it costs this computer nothing. A computer slower than a Pi stays slower.
+- **Memory:** all programs of the shuffy together get 290 MB. When they use more, the biggest is ended, as Linux does, and `emu log` says so. `emu status` shows how much is in use.
+
+**Both numbers are estimates.** Nobody has measured Shuffy on a Pi. The speed (`PI` in `guest/layer/pi_pace.py`) lies between what two published tests give, and those are a factor of six apart: the real one may be about 1.5 times as fast or as slow, or more. To correct it, run `python3 pi_pace.py` on the real thing and put the number there. The memory (`MEMORY_MB` in `device.py`) is 512 MB less a guess for Linux and what runs beside Shuffy.
+
+Not slowed down: Linux starting, the SD card, the wire to the display, MPD, Wi-Fi and Bluetooth. Four programs that are busy at once do not get in each other's way more than on this computer. The Pi's swap, which is slow but lets programs grow further, is missing. Programs that are not Python are neither slowed nor counted. A Mac in a virtual machine may not count instructions: then the speed follows from processor time, and programs can be several times slower than on a Pi (4.6 times was seen on GitHub's), so that quick clicks get lost. Such a Mac therefore starts at full speed, unless you choose `emu speed pi`; the log and the button say that it is inexact.
+
 ## Break things
 `emu world` shows the networks with their passwords, the headphones, how loud it is, and what can be broken. `emu break <what>` and `emu mend <what>` work at any time and also as steps in `emu do`:
 
@@ -84,7 +95,7 @@ Nothing here was ever compared with a real shuffy: none has been built. The part
 - **A full card** refuses new files and folders of the firmware. Files that are already open can still grow, and so can those that pip writes.
 - **After pulling the battery out,** everything written is still there. A real card can lose the last seconds.
 - **Python packages of apps** are fetched for this computer, not for the Pi: one may exist for the one and not for the other.
-- **The Python** is this computer's, 3.11 or newer; the Pi has 3.11 or 3.13. Its other limits, 512 MB of memory and a slow processor, are not imitated.
+- **The Python** is this computer's, 3.11 or newer; the Pi has 3.11 or 3.13.
 - **`install.sh` and the SD card image** are not tried here.
 - **On Windows** the shutdown hook only runs if Git is installed; otherwise its effect is assumed. Links, file locks and Unix sockets are replaced by what Windows has.
 

@@ -23,6 +23,7 @@ from pathlib import Path
 from . import firmware, music, paths, radios, sound
 from .board import BUTTON, LATCH, OLED_RESET, Board
 from .bus import Bus
+from .guest.layer import pi_pace
 from .mpd import OS_OUTPUTS, PretendMpd, Settings
 from .oled import SH1106
 
@@ -30,6 +31,8 @@ LATCH_S = 1.0           # from power to config.txt being applied ("a second or t
 BOOT_S = 0.5            # Linux. About 20 s on the real one
 BOUNCE_S = 0.0015       # the switch's contact opens and closes once more after this long, and is quiet after twice that
 DETENT_S = 0.004        # between two detents of a fast turn
+MEMORY_MB = 290         # what a Pi Zero 2 W has for Shuffy's programs. ESTIMATED: 512, less about 96 for graphics and
+                        # kernel, less about 126 for Linux, MPD, NetworkManager and BlueZ. Its slow swap is left out
 FRAME_S = 0.02          # pictures are sent to windows at most this often
 LONELY_S = 30 * 60      # without any window or command for this long, the device ends itself
 GUEST = paths.PACKAGE / "guest"
@@ -59,7 +62,7 @@ def kill_tree(pid: int):
             pass
 
 
-def guest(root: Path, port: int, token: str, mpd_port: int, bus: str) -> tuple[str, dict[str, str]]:
+def guest(root: Path, port: int, token: str, mpd_port: int, bus: str, slow: float = 0) -> tuple[str, dict[str, str]]:
     """The Python and the environment for programs that run on the shuffy: its service, and what one types on it."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SHUFFY_", "PYTHON", "MallocStack"))}
     places = [str(GUEST / "layer"), str(root)]
@@ -70,17 +73,39 @@ def guest(root: Path, port: int, token: str, mpd_port: int, bus: str) -> tuple[s
             "PYTHONUTF8": "1", "PYTHONPATH": os.pathsep.join(places), "SHUFFY_EMU_CARD": str(paths.CARD),
             "SHUFFY_EMU_RUN": str(paths.RUN), "SHUFFY_EMU_ROOT": str(root), "SHUFFY_EMU_FLAGS": str(paths.FLAGS),
             "DBUS_SYSTEM_BUS_ADDRESS": bus}
-    for name in ("SHUFFY_EMU_LAYER", "SHUFFY_CATALOG"):     # another app list, to try one before it is online
+    if slow:
+        env["SHUFFY_EMU_SLOW"] = str(slow)
+    for name in ("SHUFFY_EMU_LAYER", "SHUFFY_EMU_NO_COUNTER", "SHUFFY_CATALOG"):     # another app list, to try one before it is online
         if os.environ.get(name):
             env[name] = os.environ[name]
     return program, env
+
+
+def alive(pid: int) -> bool:
+    if paths.WINDOWS:       # os.kill(pid, 0) would end it there
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        handle = ctypes.c_void_p(kernel.OpenProcess(0x100000, False, pid))      # SYNCHRONIZE
+        if not handle:
+            return False
+        running = kernel.WaitForSingleObject(handle, 0) == 258      # WAIT_TIMEOUT
+        kernel.CloseHandle(handle)
+        return running
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
 
 
 def prepare_card():
     """What the installer and Linux have made before the firmware starts."""
     shutil.rmtree(paths.RUN, ignore_errors=True)
     music.fill(paths.CARD / "srv" / "music")
-    for folder in (paths.RUN, *(paths.CARD / f for f in ("etc", "var/lib", "var/tmp", "boot/firmware"))):
+    for folder in (paths.RUN, paths.RUN / "memory", *(paths.CARD / f for f in ("etc", "var/lib", "var/tmp", "boot/firmware"))):
         folder.mkdir(parents=True, exist_ok=True)
     (paths.CARD / "etc" / "shuffy-device").touch()
     (paths.CARD / "etc" / "os-release").write_text(
@@ -91,6 +116,7 @@ def prepare_card():
 class Device:
     def __init__(self):
         self.token = secrets.token_hex(16)
+        self.pi_speed, self.pi_exact, self._pi_second = True, True, 0.0
         self.board = Board(self._power, self.say)
         self.oled = SH1106()
         self.broken: set[str] = set()       # what `emu break` has broken. Stays so until it is mended
@@ -203,6 +229,7 @@ class Device:
                 self._service.module = firmware.OS if not self.player else firmware.PLAYER if named == firmware.OS else named
             if self._service.module != named:
                 what = "the old player" if self.player else "Shuffy OS"
+                self._service.wants_mpd |= self.player      # it relied on its own shuffy.service for that; Shuffy OS starts MPD itself
                 self.say(f"starting {what} ({self._service.module}). On a real shuffy, shuffy.service starts {named}")
             self._pins = firmware.read_config((root / "config.txt").read_text(encoding="utf-8"))
             if self._pins.latch:
@@ -231,13 +258,16 @@ class Device:
         self.sound.reset(self._settings(root, "asound-os.conf", "asound.conf"))
         self.radios.start(paths.CARD)
         self._radios_changed()
+        self.mpd.settings = self._mpd_settings(root)        # for emu status, until something starts it
         if self._service.wants_mpd and "mpd" not in self.broken:
             await self._start_mpd(root)
 
-    async def _start_mpd(self, root: Path):
+    def _mpd_settings(self, root: Path) -> Settings:
         file = self._settings(root, "mpd-os.conf", "mpd.conf.shuffy")
-        settings = Settings.read(file.read_text(encoding="utf-8")) if file.is_file() else Settings([replace(o) for o in OS_OUTPUTS], "/srv/music/playlists")
-        await self.mpd.start(paths.CARD, settings)
+        return Settings.read(file.read_text(encoding="utf-8")) if file.is_file() else Settings([replace(o) for o in OS_OUTPUTS], "/srv/music/playlists")
+
+    async def _start_mpd(self, root: Path):
+        await self.mpd.start(paths.CARD, self._mpd_settings(root))
 
     def _loudness(self, device: str) -> str:
         pcm = self.sound.pcms.get(device)
@@ -307,7 +337,7 @@ class Device:
                 pass
 
     async def _run_once(self, root: Path, s: firmware.Service) -> int:
-        program, env = guest(root, self.port, self.token, self.mpd_port, self.bus_address)
+        program, env = guest(root, self.port, self.token, self.mpd_port, self.bus_address, await self._slow())
         env |= s.environment
         if s.state:
             env["STATE_DIRECTORY"] = str(paths.CARD / "var" / "lib" / s.state)
@@ -322,13 +352,14 @@ class Device:
         reading = asyncio.create_task(self._read_output(process))
         watching = asyncio.create_task(self._watchdog(process, s.watchdog_s)) if s.watchdog_s else None
         stopping = asyncio.create_task(self._stop_when_asked(process, s.stop_s))
+        memory = asyncio.create_task(self._watch_memory()) if self.pi_speed else None
         try:
             code = await process.wait()
             kill_group(process.pid)         # systemd ends what the service leaves behind
             await asyncio.wait([reading], timeout=1)
             return code
         finally:
-            for task in (reading, watching, stopping):
+            for task in (reading, watching, stopping, memory):
                 if task:
                     task.cancel()
 
@@ -341,6 +372,53 @@ class Device:
             if not raw:
                 return
             self.say(raw.decode("utf-8", "replace").rstrip()[:2000])
+
+    def _first_speed(self):
+        """What was chosen, or else that of a Pi, if this computer can do it well."""
+        self.pi_exact = pi_pace.exact()
+        try:
+            self.pi_speed = (paths.HOME / "speed").read_text(encoding="utf-8") != "full"
+        except OSError:
+            self.pi_speed = os.environ.get("SHUFFY_EMU_SPEED", "pi" if self.pi_exact else "full") != "full"
+        if not self.pi_exact:
+            self.say("--- this Mac does not count instructions, so Pi speed is inexact here: often much slower than a Pi, and quick clicks get lost. "
+                     + ("It was chosen; emu speed full ends it" if self.pi_speed else "Running at full speed; emu speed pi tries it anyway"))
+
+    async def _slow(self) -> float:
+        """What a Pi computes in a second, or 0 for as fast as this computer."""
+        if self.pi_speed and not self._pi_second:
+            self._pi_second = await asyncio.to_thread(pi_pace.measure)
+            if not self._pi_second:
+                self.pi_speed = False
+                self.say("--- this computer does not tell how much a program computes: full speed, and no limit for memory")
+        return self._pi_second if self.pi_speed else 0
+
+    def memory(self) -> dict[int, int]:
+        """Bytes of each program of the shuffy, as they say themselves."""
+        found = {}
+        for note in (paths.RUN / "memory").glob("*"):
+            try:
+                size = int(note.read_text() or 0)
+                if alive(int(note.name)):
+                    found[int(note.name)] = size
+                else:
+                    note.unlink(missing_ok=True)
+            except (OSError, ValueError):
+                pass
+        return found
+
+    async def _watch_memory(self):
+        while True:
+            await asyncio.sleep(0.5)
+            used = self.memory()
+            if sum(used.values()) >> 20 > MEMORY_MB:
+                biggest = max(used, key=used.get)
+                self.say(f"--- out of memory: Shuffy's programs use {sum(used.values()) >> 20} MB, and a Pi has about {MEMORY_MB} MB for them. "
+                         f"Ending the biggest one ({used[biggest] >> 20} MB), as Linux would")
+                try:
+                    os.kill(biggest, getattr(signal, "SIGKILL", signal.SIGTERM))
+                except OSError:
+                    pass
 
     async def _watchdog(self, process, seconds: float):
         while True:
@@ -487,7 +565,8 @@ class Device:
                 "network": self.radios.network and self.radios.network.name, "headphones": next(
                     (g.name for g in radios.GADGETS if g.address in self.radios.connected[-1:]), None),
                 "sound": next((f"{o.name}{self._loudness(o.device)}" for o in self.mpd.settings.outputs if o.on), "no output"),
-                "mixer": self.mpd.has_volume(), "broken": sorted(self.broken)}
+                "mixer": self.mpd.has_volume(), "pi_speed": self.pi_speed, "pi_exact": self.pi_exact,
+                "memory": sum(self.memory().values()) >> 20 if self.pi_speed else None, "memory_limit": MEMORY_MB, "broken": sorted(self.broken)}
 
     def _knob(self, pressed: bool, by):
         if pressed == self.board.knob:
@@ -570,6 +649,11 @@ class Device:
             self.player = bool(m["player"])
             (paths.HOME / "player").write_text(str(int(self.player)), encoding="utf-8")
             await self.use(self.version)
+        elif op == "speed":
+            self.pi_speed = bool(m["pi"])
+            (paths.HOME / "speed").write_text("pi" if self.pi_speed else "full", encoding="utf-8")
+            if self.version:
+                await self.use(self.version)
         elif op == "remove":
             name = firmware.find(str(m["name"]))
             if name == self.version:
@@ -584,7 +668,7 @@ class Device:
             code, text = await self._command([str(a) for a in m["argv"]], int(m.get("size", 0)))
             return {"code": code, "text": text}
         elif op == "guest_ports":
-            return {"port": self.port, "mpd": self.mpd_port, "bus": self.bus_address}
+            return {"port": self.port, "mpd": self.mpd_port, "bus": self.bus_address, "slow": await self._slow()}
         elif op in ("break", "mend"):
             return {"what": await self._break(str(m["what"]), op == "break")}
         elif op == "world":
@@ -672,6 +756,7 @@ class Device:
         for flag in ("offline", "full"):
             self._flag(flag, False)
         bus = await self._open_bus()
+        self._first_speed()
         try:
             name = (paths.HOME / "current").read_text(encoding="utf-8")
             if name in firmware.versions():

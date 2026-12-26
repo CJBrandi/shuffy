@@ -49,12 +49,12 @@ def log(c):
 
 
 def bad(tmp_path, code, unit=""):
-    """Today's firmware with another program in it, and no Shuffy OS to start instead."""
+    """Today's firmware with another program in it, and no Shuffy OS to start instead. MPD runs from the start."""
     folder = tmp_path / "bad"
     shutil.copytree(SOFTWARE, folder, ignore=shutil.ignore_patterns("__pycache__", ".venv", "tests", "core"))
     (folder / "shuffy" / "app.py").write_text(code)
     file = folder / firmware.UNIT
-    file.write_text(file.read_text().replace(f"-m {firmware.OS}", f"-m {firmware.PLAYER}") + unit)
+    file.write_text(file.read_text().replace(f"-m {firmware.OS}", f"-m {firmware.PLAYER}").replace("[Unit]", "[Unit]\nWants=mpd.service", 1) + unit)
     return str(folder)
 
 
