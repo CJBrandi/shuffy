@@ -175,10 +175,69 @@ def test_watch_sends_the_state_and_every_change(rig, tmp_path, box):
     r.until(r.said('{"name": "box", "type": "event", "value": {"value": 5}}'))
 
 
+def event(text):
+    return f'{{"error": "{text}", "name": "box", "type": "event"}}'
+
+
+def broken(box, text):
+    def state():
+        raise ServiceError(text)
+    box.state = state
+    box.changed()
+
+
+def test_watching_app_hears_that_a_service_died_and_came_back(rig, tmp_path, box):
+    r = raw(rig, tmp_path, "send(type='request', id=1, do='box.watch')\n" + SHOW, [box])
+    r.until(r.said('{"id": 1, "ok": true, "result": {"value": 0}, "type": "reply"}'))
+    broken(box, "Gone")
+    r.until(r.said(event("Gone")))
+    box.changed(), box.changed()
+    r.run_for(0.2)
+    assert r.runner.log().count(event("Gone")) == 1         # once, not at every try
+    broken(box, "Really gone")
+    r.until(r.said(event("Really gone")))
+    del box.state
+    box.changed()
+    r.until(r.said('{"name": "box", "type": "event", "value": {"value": 0}}'))
+    broken(box, "Really gone")
+    r.until(lambda: r.runner.log().count(event("Really gone")) == 2)
+
+
+def test_first_answer_was_an_error_already(rig, tmp_path, box):
+    broken(box, "Starting")
+    r = raw(rig, tmp_path, "send(type='request', id=1, do='box.watch')\n" + SHOW, [box])
+    r.until(r.said('{"error": "Starting", "id": 1, "ok": false, "type": "reply"}'))
+    box.changed()
+    r.run_for(0.2)
+    assert '"event"' not in text(r)             # the app knows that
+    broken(box, "Not there")
+    r.until(r.said(event("Not there")))
+
+
+def test_a_call_that_fails_is_no_news_about_the_service(rig, tmp_path, box):
+    r = raw(rig, tmp_path, "send(type='request', id=1, do='box.watch')\nsend(type='request', id=2, do='box.fail')\n" + SHOW, [box])
+    r.until(r.said('{"error": "No answer", "id": 2, "ok": false, "type": "reply"}'))
+    broken(box, "No answer")
+    r.until(r.said(event("No answer")))
+
+
+def test_a_state_that_crashes_hides_why(rig, tmp_path, box, caplog):
+    r = raw(rig, tmp_path, "send(type='request', id=1, do='box.watch')\n" + SHOW, [box])
+    r.until(r.said('{"id": 1, "ok": true, "result": {"value": 0}, "type": "reply"}'))
+
+    def state():
+        raise RuntimeError("secret")
+    box.state = state
+    box.changed()
+    r.until(r.said(event("Something went wrong")))
+    assert "secret" not in text(r) + caplog.text
+
+
 def test_nobody_gets_events_unasked(rig, tmp_path, box):
     r = raw(rig, tmp_path, "say('up')\n" + SHOW, [box])
     r.until(r.said("up"))
     box.changed()
+    broken(box, "Gone")
     r.run_for(0.3)
     assert "event" not in text(r)
 
@@ -298,7 +357,8 @@ def test_library_hears_that_a_service_stopped_working(rig, tmp_path, box):
     r = lib(rig, tmp_path, "app.watch('box', lambda s: print('state', s['value']), lambda e: print('failed', e))\n"
                            "app.watch('box', lambda s: print('other', s['value']))", [box])
     r.until(lambda: "other" in text(r))
-    r.core._send({"type": "event", "name": "box", "error": "gone"})
+    broken(box, "gone")
     r.until(r.said("failed gone"))
+    del box.state
     box.changed()
     r.until(lambda: text(r).count("other") == 2 and text(r).count("state") == 2)     # it lives on

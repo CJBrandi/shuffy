@@ -1,5 +1,6 @@
 """The core on real parts. The parts are pretend, everything between them and the apps is not."""
 
+import functools
 import os
 import shutil
 import signal
@@ -10,11 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from helpers import HELLO, Clock, write_app
+from fakes import Card, FakeMPD
+from helpers import HELLO, Clock, on_screen, write_app
 from shuffy import hw
 from shuffy.core import __main__ as start
 from shuffy.core.command import ask
-from shuffy.core.controls import Input
+from shuffy.core.controls import HOME_S, Input
+from shuffy.mpd import MPDClient
+from shuffy.services.library import Song
+from shuffy.services.music import MusicService
+from shuffy.services.volume import CONTROLS, VolumeService, level
 from shuffy.store import Store, own_apps
 
 
@@ -153,6 +159,13 @@ def machine(monkeypatch):
             until(lambda: self.offs)
 
     m = Machine()
+    m.card, m.mpd = Card(), FakeMPD([Song("a.mp3", "A", "Ann", 300), Song("b.mp3", "B", "Bob", 300)])
+
+    def services():         # never the sound of the computer that runs the tests
+        volume = VolumeService(run=m.card)
+        return [volume, MusicService(volume, start=lambda: None, connect=functools.partial(MPDClient, port=m.mpd.port))]
+
+    monkeypatch.setattr(start, "real_services", services)
 
     def encoder(on_turn):
         m.turn = on_turn
@@ -164,6 +177,7 @@ def machine(monkeypatch):
     monkeypatch.setattr(start.sdnotify, "notify", m.told.append)
     before = signal.getsignal(signal.SIGTERM)
     yield m
+    m.mpd.stop()
     signal.signal(signal.SIGTERM, before)
 
 
@@ -232,6 +246,41 @@ def test_music_opens_after_the_splash(machine, tmp_path):
     write_app(tmp_path / "apps" / "music", SAVES, name="Music", app_id="shuffy.music")
     machine.run(lambda: until(lambda: machine.surface.frames[-1] == b"\x55" * 1024),
                 "--apps", tmp_path / "apps", "--data", tmp_path / "data")
+
+
+def test_from_the_knob_to_the_music_and_to_silence(machine, tmp_path):
+    def user():
+        until(lambda: on_screen(machine.surface.frames[-1], "Shuffle all", True))
+        machine.pins.pressed = True
+        time.sleep(0.1)
+        machine.pins.pressed = False
+        until(lambda: machine.mpd.state == "play")
+        assert machine.card.controls == {CONTROLS["wired"]: level(30, "wired")}
+        until(lambda: on_screen(machine.surface.frames[-1], "30%"))
+        machine.turn(2)
+        until(lambda: machine.card.controls == {CONTROLS["wired"]: level(34, "wired")})
+        machine.pins.pressed = True         # in an app, a hold of 3 s leads to the menu
+        time.sleep(HOME_S + 0.3)
+        machine.pins.pressed = False
+        time.sleep(0.1)
+        machine.turn(20)                    # Power is the last tile
+        until(lambda: on_screen(machine.surface.frames[-1], "Power"))
+        assert machine.mpd.state == "play"      # it goes on in the menu
+        machine.hold_until_off()
+
+    machine.run(user, "--data", tmp_path / "data")
+    assert machine.offs == [True] and machine.mpd.state == "pause"
+
+
+def test_the_music_program_dies_while_music_is_open(machine, tmp_path):
+    def user():
+        until(lambda: on_screen(machine.surface.frames[-1], "Shuffle all", True))
+        machine.mpd.stop()
+        until(lambda: on_screen(machine.surface.frames[-1], "Music is not"))
+        machine.mpd = FakeMPD([Song("a.mp3", "A", "Ann", 300)], port=machine.mpd.port)
+        until(lambda: on_screen(machine.surface.frames[-1], "Shuffle all", True))
+
+    machine.run(user, "--data", tmp_path / "data")
 
 
 def test_installed_apps_and_commands(machine, tmp_path):

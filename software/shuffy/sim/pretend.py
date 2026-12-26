@@ -7,30 +7,15 @@ import importlib.metadata
 import random
 import threading
 import time
-import unicodedata
 from collections.abc import Callable
-from pathlib import PurePosixPath
-from typing import NamedTuple
 
 from ..core.services import Call, Service, ServiceError, arg
 from ..core.settings import NAME_LENGTH, Settings, host_name
 from ..manifest import Manifest
+from ..services.library import Library, Song
 
-PAGE = 50               # entries in one answer
 SEARCH_S, CONNECT_S = 2.0, 1.5
 VOLUME_STEP = 2
-UNKNOWN_ARTIST = "Unknown artist"
-
-
-class Song(NamedTuple):
-    file: str
-    title: str
-    artist: str
-    duration: float | None      # seconds
-
-    @property
-    def text(self) -> str:
-        return self.title or PurePosixPath(self.file).stem
 
 
 def _library() -> tuple[list[Song], dict[str, list[str]]]:
@@ -50,28 +35,12 @@ def _library() -> tuple[list[Song], dict[str, list[str]]]:
     return songs, lists
 
 
-def _key(text: str) -> str:
-    """For sorting: capitals and accents do not matter."""
-    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c)).casefold()
-
-
-def _letter(text: str) -> str:
-    first = _key(text)[:1].upper()
-    return first if "A" <= first <= "Z" else "#"
-
-
-def _order(text: str) -> tuple:
-    return _letter(text) == "#", _key(text), text
-
-
 class PretendMusic(Service):
     name, permission = "music", "music"
 
     def __init__(self, songs, playlists, clock, rng):
         super().__init__()
-        self.songs = sorted(songs, key=lambda s: _order(s.text))
-        self._by_file = {s.file: s for s in self.songs}
-        self._playlists: dict[str, list[str]] = playlists
+        self.library = Library(songs, playlists)
         self._clock, self._rng = clock, rng
         self._changing = threading.Condition(threading.RLock())
         self._queue: list[Song] = []
@@ -81,53 +50,8 @@ class PretendMusic(Service):
         self._before = 0.0                          # seconds of this song played before that
         self._closed = False
         self._thread: threading.Thread | None = None
-        self.calls = {"list": Call(self._list), "letters": Call(self._letters), "play": Call(self._play),
+        self.calls = {"list": Call(self.library.page), "letters": Call(self.library.letters), "play": Call(self._play),
                       "toggle": Call(self._toggle), "next": Call(self._next), "previous": Call(self._previous)}
-
-    # -- lists -----------------------------------------------------------------------------
-    def _artists(self) -> list[str]:
-        names = sorted({s.artist for s in self.songs if s.artist}, key=_order)
-        return names + [""] * any(not s.artist for s in self.songs)
-
-    def _songs_of(self, args: dict) -> list[Song]:
-        what = arg(args, "what", str)
-        if what == "songs":
-            return self.songs
-        if what == "artist":
-            artist = arg(args, "id", str)
-            return [s for s in self.songs if s.artist == artist]
-        if what == "playlist":
-            name = arg(args, "id", str)
-            if name not in self._playlists:
-                raise ServiceError("That playlist is gone")
-            return [self._by_file[f] for f in self._playlists[name] if f in self._by_file]
-        raise ServiceError("shuffy cannot do that")
-
-    def _entries(self, args: dict) -> list[tuple[str, str]]:
-        what = arg(args, "what", str)
-        if what == "artists":
-            return [(a, a or UNKNOWN_ARTIST) for a in self._artists()]
-        if what == "playlists":
-            return [(p, p) for p in sorted(self._playlists, key=_order)]
-        return [(s.file, s.text) for s in self._songs_of(args)]
-
-    def _list(self, args: dict) -> dict:
-        first = arg(args, "first", int, 0)
-        if first < 0:
-            raise ServiceError("shuffy cannot do that")
-        entries = self._entries(args)
-        return {"total": len(entries), "items": [{"id": i, "text": t[:200]} for i, t in entries[first:first + PAGE]]}
-
-    def _letters(self, args: dict) -> list[dict]:
-        if arg(args, "what", str) not in ("songs", "artists"):
-            raise ServiceError("shuffy cannot do that")
-        out: list[dict] = []
-        for at, (entry, text) in enumerate(self._entries(args)):
-            letter = _letter(text) if entry else "#"        # songs without an artist come last
-            if not out or out[-1]["letter"] != letter:
-                out.append({"letter": letter, "count": 0, "first": at})
-            out[-1]["count"] += 1
-        return out
 
     # -- playing ---------------------------------------------------------------------------
     def _go_to(self, at: int):
@@ -178,19 +102,7 @@ class PretendMusic(Service):
                 self.changed()
 
     def _play(self, args: dict):
-        songs = list(self._songs_of(args))
-        at = arg(args, "at", int, 0)
-        if not self.songs:
-            raise ServiceError("No music yet\nCopy songs to the music folder.")
-        if not songs:
-            raise ServiceError("This playlist is empty" if args["what"] == "playlist" else "No songs here")
-        if not 0 <= at < len(songs):
-            raise ServiceError("That song is gone")
-        wanted = arg(args, "song", str, None)
-        if wanted is not None and songs[at].file != wanted:     # the library has changed since the list was shown
-            at = next((i for i, s in enumerate(songs) if s.file == wanted), None)
-            if at is None:
-                raise ServiceError("That song is gone")
+        songs, at = self.library.chosen(args)
         if arg(args, "shuffle", bool, False):
             self._rng.shuffle(songs)
         self._change(lambda: self._go_to(at), songs)
