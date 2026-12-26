@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from conftest import run, until
+from conftest import empty, run, until
 from sound import loudest, tone
 
 from shuffy.bus import Bus, BusError
@@ -88,6 +88,7 @@ class Headset:
 
 @pytest.fixture(scope="module")
 def headset(card):
+    empty(Path("/srv/music"))
     tone(Path("/srv/music/a.wav"), 120), tone(Path("/srv/music/b.wav"), 120)
     Path("/etc/dbus-1/system.d/buds.conf").write_text("""<busconfig><policy user="root"><allow own="org.bluealsa.buds"/>
         <allow send_destination="org.bluealsa.buds"/></policy></busconfig>""")
