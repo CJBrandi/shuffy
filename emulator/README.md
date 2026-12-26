@@ -73,10 +73,10 @@ emu break mpd                               # also: dac, mixer, bluez, pairing, 
 What is broken stays broken until it is mended, also after switching off.
 
 ## Not like the real one
-Nothing here was ever compared with a real shuffy: none has been built. The parts of Linux follow their documentation and what is known about them. The list of what is known to differ:
+Nothing here was ever compared with a real shuffy: none has been built. The parts of Linux follow their documentation, and what the tests in `software/tests/real` saw on a real Debian 13 with pretend radios. The list of what is known to differ:
 
 - **Sound:** nothing is heard. The loudness is calculated, not measured.
-- **Radios:** the networks and headphones are made up, and searching and connecting take one to three seconds instead of up to thirty. The internet is this computer's. `emu shuffy` also works without Wi-Fi, while SSH would not.
+- **Radios:** the networks and headphones are made up, and searching and connecting take one to three seconds instead of up to thirty. There is one Bluetooth radio, which BlueZ switches on when it starts. The internet is this computer's. `emu shuffy` also works without Wi-Fi, while SSH would not.
 - **Linux:** starts in half a second instead of about 20. Only what is listed above exists. Other programs of the Pi, such as `nmcli`, end with an error and a line in the log. Other calls on the bus end with the error of an unknown method.
 - **D-Bus:** no program is turned away for lack of rights, and services do not start by being called.
 - **Rights:** the firmware runs as you, not as root, and no walls are around apps.

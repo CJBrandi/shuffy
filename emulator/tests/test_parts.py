@@ -152,3 +152,35 @@ def test_switching_on_waits_for_a_slow_computer(tmp_path, monkeypatch):
         assert d.board.powered and "--- power off" not in d.log, list(d.log)
         d.board.set_battery(False)
     asyncio.run(on())
+
+
+def test_a_dial_that_nobody_reads_does_not_stop_the_others(monkeypatch):
+    """Shuffy opens the dial once just for its name, and never reads that one. After some 250 steps, knob and button were dead."""
+    import importlib.util
+    import sys
+    import threading
+    from types import SimpleNamespace
+
+    from shuffy_emulator import paths
+    link = SimpleNamespace(link=SimpleNamespace(encoder=True, on_turn=[]))
+    monkeypatch.setitem(sys.modules, "link", link)
+    spec = importlib.util.spec_from_file_location("pretend_evdev", paths.PACKAGE / "guest" / "pi" / "evdev.py")
+    evdev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evdev)
+    only_the_name, dial = evdev.InputDevice(evdev.PATH), evdev.InputDevice(evdev.PATH)
+    seen = []
+
+    def turn():
+        for _ in range(3000):
+            for fn in link.link.on_turn:
+                fn(-1)
+            seen.extend(e.value for e in dial.read() if e.type == evdev.ecodes.EV_REL)
+    turning = threading.Thread(target=turn, daemon=True)
+    turning.start()
+    turning.join(10)
+    assert not turning.is_alive() and seen == [-1] * 3000
+    assert dial.read_one() is None and len(list(only_the_name.read())) == evdev.KEPT
+    with pytest.raises(BlockingIOError):
+        only_the_name.read()
+    dial.close()
+    only_the_name.close()

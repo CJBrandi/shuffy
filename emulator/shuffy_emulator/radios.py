@@ -1,7 +1,7 @@
 """NetworkManager, BlueZ, BlueALSA and hostnamed on the emulated bus, and the made-up air around the shuffy.
 
-What they say follows their documentation and what is known of their behaviour. It has not been
-compared with a real Pi. The times are shorter than real ones. No radio of this computer is used.
+What they say follows their documentation, and what the framework's tests saw on a real Debian 13 with
+pretend radios (software/tests/real). It has not been compared with a real Pi. The times are shorter than real ones. No radio of this computer is used.
 """
 
 import asyncio
@@ -24,6 +24,7 @@ BLUEALSA = "org.bluealsa"
 A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb"
 PSK, SAE, EAP = 0x188, 0x488, 0x288         # key management bits of an access point, with CCMP
 SCAN_S, STEP_S, LOST_S, PAIR_S, FOUND_S = 1.5, 0.15, 2.5, 0.8, 0.4
+WAKE_S = 0.6            # a radio that was just switched on is not ready at once
 GONE_S = 30.0           # an unpaired device is forgotten this long after the search ended
 
 
@@ -44,6 +45,8 @@ class Gadget:
     name: str
     uuids: tuple[str, ...] = (A2DP_SINK, "0000111e-0000-1000-8000-00805f9b34fb")
     icon: str = "audio-headphones"
+    kind: int = 0x240404        # Class: headphones
+    shy: bool = False           # says what it can do only when it is paired
     answers: bool = True
 
     @property
@@ -52,10 +55,10 @@ class Gadget:
 
 
 NETWORKS = [Network("Home", 82, times=2), Network("Cafe", 61, 0, "", "10.0.0.7"), Network("School", 45, EAP),
-            Network("Büro 5", 38, PSK | SAE, "käse & brot"), Network("", 30), Network("Far Away", 12, answers=False)]
-GADGETS = [Gadget("00:1B:66:00:00:01", "Pocket Buds"), Gadget("00:1B:66:00:00:02", "Big Cans"),
+            Network("Büro 5", 38, PSK | SAE, "kaese & brot"), Network("", 30), Network("Far Away", 12, answers=False)]
+GADGETS = [Gadget("00:1B:66:00:00:01", "Pocket Buds"), Gadget("00:1B:66:00:00:02", "Big Cans", shy=True),
            Gadget("00:1B:66:00:00:03", "Lost Buds", answers=False),
-           Gadget("00:1B:66:00:00:04", "Desk Keyboard", ("00001124-0000-1000-8000-00805f9b34fb",), "input-keyboard")]
+           Gadget("00:1B:66:00:00:04", "Desk Keyboard", ("00001124-0000-1000-8000-00805f9b34fb",), "input-keyboard", 0x002540)]
 
 # what `emu break` can break here, besides the name of a network or of headphones
 BREAKS = {
@@ -81,13 +84,15 @@ class Radios:
         self.paired: dict[str, dict] = {}       # address -> {"trusted": bool}
         self.wifi_on = True
         self.network: Network | None = None     # the one shuffy is connected to
-        self.connected: str | None = None       # address of the headphones or the like
+        self.connected: list[str] = []          # addresses of the headphones and the like, those that came last at the end
         self._file: Path | None = None
         self._hostname_file: Path | None = None
         self._number = 0
         self._join: asyncio.Task | None = None
         self._scan: asyncio.Task | None = None
         self._last_scan = 0.0
+        self._waking: asyncio.Task | None = None
+        self._switching = False                 # the Bluetooth radio is being switched on or off
         self._searching: set[str] = set()
         self._agent: tuple[str, str] | None = None
         self._tasks: set[asyncio.Task] = set()
@@ -114,8 +119,10 @@ class Radios:
     def stop(self):
         for task in list(self._tasks):
             task.cancel()
-        self._join = self._scan = None
-        self.network = self.connected = self._agent = None
+        self._join = self._scan = self._waking = None
+        self._switching = False
+        self.network = self._agent = None
+        self.connected = []
         self._searching.clear()
         for service in (self.nm, self.bluez, self.bluealsa, self.host):
             service.stop()
@@ -176,8 +183,8 @@ class Radios:
                     self._run(self._autoconnect())
         elif gadget := next((g for g in GADGETS if g.name.casefold() == what), None):
             if self.bluez.owner:
-                if broken and self.connected == gadget.address:
-                    self._lose_headphones()
+                if broken:
+                    self._lose_headphones(gadget)
                 elif not broken:
                     self._run(self._come_back(gadget))
         self.on_change()
@@ -287,17 +294,23 @@ class Radios:
     def _request_scan(self, sender, options):
         if not self.wifi_on:
             raise Fault(DEVICE + ".NotAllowed", "Scanning not allowed while unavailable")
+        if self._waking:                # ends at once, and has found nothing
+            self.nm.set(WLAN, WIRELESS, LastScan=int(time.monotonic() * 1000))
+            return
         if self._scan and not self._scan.done():
             raise Fault(DEVICE + ".NotAllowed", "Scanning not allowed while already scanning")
         if time.monotonic() - self._last_scan < 1.0:
             raise Fault(DEVICE + ".NotAllowed", "Scanning not allowed immediately following previous scan")
 
-        async def scan():
-            await asyncio.sleep(SCAN_S)
-            self._last_scan = time.monotonic()
-            self._show_networks()
-            self.nm.set(WLAN, WIRELESS, LastScan=int(time.monotonic() * 1000))
-        self._scan = self._run(scan())
+        self._scan = self._run(self._look_around())
+
+    async def _look_around(self):
+        await asyncio.sleep(SCAN_S)
+        if not self.nm.owner:
+            return
+        self._last_scan = time.monotonic()
+        self._show_networks()
+        self.nm.set(WLAN, WIRELESS, LastScan=int(time.monotonic() * 1000))
 
     def _set_wifi(self, on: bool):
         if on == self.wifi_on:
@@ -306,10 +319,20 @@ class Radios:
         self._save()
         self.nm.set(NM_PATH, NM, WirelessEnabled=on)
         self._cancel_join()
+        if self._waking:
+            self._waking.cancel()
+            self._waking = None
         if on:
-            self._state(30, 2)
-            self._show_networks()
-            self._run(self._autoconnect())
+            async def wake():
+                await asyncio.sleep(WAKE_S)
+                self._waking = None
+                if not self.nm.owner:
+                    return
+                self._state(30, 42)
+                self._scan = self._run(self._look_around())
+                await self._scan
+                await self._autoconnect()
+            self._waking = self._run(wake())
         else:
             if self._scan:
                 self._scan.cancel()
@@ -385,7 +408,7 @@ class Radios:
     def _usable(self, device: str):
         if device not in ("/", WLAN):
             raise Fault(NM + ".UnknownDevice", "Device not found")
-        if not self.wifi_on:
+        if not self.wifi_on or self._waking:
             raise Fault(NM + ".UnknownDevice", "No suitable device found for this connection (device wlan0 not available because device is not available).")
 
     def _deactivate(self, sender, active):
@@ -422,6 +445,12 @@ class Radios:
             return self._fail(53)
         if security is not None:
             password = security.get("psk", ("s", ""))[1]
+            if password and password != network.password and network.rsn & 0x400:       # knows WPA3
+                # with WPA3 a wrong password looks like a network that does not answer. Seen on a real NetworkManager
+                for state in (60, 40, 50):
+                    self._state(state)
+                await asyncio.sleep(LOST_S)
+                return self._fail(53)
             if password:
                 await asyncio.sleep(3 * STEP_S)     # the network refuses it, and NetworkManager asks for another one
             if password != network.password:
@@ -481,7 +510,7 @@ class Radios:
             "SetDiscoveryFilter": Method("a{sv}", "", lambda s, f: None), "RemoveDevice": Method("o", "", self._remove_device),
         }, {"Address": Property("s", "B8:27:EB:00:00:02"), "AddressType": Property("s", "public"), "Name": Property("s", self.hostname()),
             "Alias": Property("s", self.hostname(), lambda v: self.bluez.set(HCI, "org.bluez.Adapter1", Alias=v)),
-            "Class": Property("u", 0), "Powered": Property("b", True, self._power), "Discovering": Property("b", False),
+            "Class": Property("u", 0), "Powered": Property("b", False, self._power), "Discovering": Property("b", False),
             "Discoverable": Property("b", False, lambda v: self.bluez.set(HCI, "org.bluez.Adapter1", Discoverable=v)),
             "Pairable": Property("b", True, lambda v: self.bluez.set(HCI, "org.bluez.Adapter1", Pairable=v)),
             "UUIDs": Property("as", ["0000110a-0000-1000-8000-00805f9b34fb"])})})
@@ -491,7 +520,7 @@ class Radios:
         for g in GADGETS:
             if g.address in self.paired:
                 self._show(g)
-                self._run(self._come_back(g))
+        self._run(self._switch(True))       # BlueZ switches the radio on by itself
 
     def _gadget(self, path: str) -> Gadget:
         return next(g for g in GADGETS if g.path == path)
@@ -512,17 +541,30 @@ class Radios:
             "Connect": Method("", "", lambda s: self._connect_gadget(g)), "Disconnect": Method("", "", lambda s: self._disconnect_gadget(g)),
         }, {"Address": Property("s", g.address), "AddressType": Property("s", "public"), "Name": Property("s", g.name),
             "Alias": Property("s", g.name, lambda v: self.bluez.set(g.path, d, Alias=v)), "Icon": Property("s", g.icon),
-            "Class": Property("u", 0x240404), "Paired": Property("b", bool(known)), "Bonded": Property("b", bool(known)),
+            "Class": Property("u", g.kind), "Paired": Property("b", bool(known)), "Bonded": Property("b", bool(known)),
             "Trusted": Property("b", bool(known and known["trusted"]), trust), "Blocked": Property("b", False),
             "Connected": Property("b", False), "ServicesResolved": Property("b", False), "LegacyPairing": Property("b", False),
-            "UUIDs": Property("as", list(g.uuids)), "Adapter": Property("o", HCI),
+            "UUIDs": Property("as", list(g.uuids) if known or not g.shy else []), "Adapter": Property("o", HCI),
             **({} if known else {"RSSI": Property("n", -52)})})})
 
     def _powered(self):
         if not self.bluez.get(HCI, "org.bluez.Adapter1", "Powered"):
             raise Fault("org.bluez.Error.NotReady", "Resource Not Ready")
 
-    def _power(self, on: bool):
+    async def _power(self, on: bool):
+        if self._switching:
+            raise Fault("org.bluez.Error.Busy", "")
+        if on != self.bluez.get(HCI, "org.bluez.Adapter1", "Powered"):
+            await self._switch(on)
+
+    async def _switch(self, on: bool):
+        self._switching = True
+        try:
+            await asyncio.sleep(STEP_S)
+        finally:
+            self._switching = False
+        if not self.bluez.owner:
+            return
         if not on:
             self._lose_headphones()
             self._searching.clear()
@@ -560,7 +602,7 @@ class Radios:
         async def forget():
             await asyncio.sleep(GONE_S)
             for g in GADGETS:
-                if not self._searching and g.address not in self.paired and self.connected != g.address and self.bluez.owner:
+                if not self._searching and g.address not in self.paired and g.address not in self.connected and self.bluez.owner:
                     self.bluez.remove(g.path)
         self._run(forget())
 
@@ -600,11 +642,11 @@ class Radios:
             raise Fault("org.bluez.Error.AuthenticationRejected", "Authentication Rejected")
         self.paired[g.address] = {"trusted": self.bluez.get(g.path, "org.bluez.Device1", "Trusted")}
         self._save()
-        self.bluez.set(g.path, "org.bluez.Device1", Paired=True, Bonded=True)
+        self.bluez.set(g.path, "org.bluez.Device1", Paired=True, Bonded=True, UUIDs=list(g.uuids))
 
     async def _connect_gadget(self, g: Gadget):
         self._powered()
-        if self.connected == g.address:
+        if g.address in self.connected:
             return
         if not g.answers or not self._here(g.name):
             await asyncio.sleep(LOST_S)
@@ -615,13 +657,14 @@ class Radios:
         self._have(g)
 
     def _have(self, g: Gadget):
-        self._lose_headphones()         # one at a time is all shuffy needs
-        self.connected = g.address
+        if g.address in self.connected:
+            return
+        self.connected.append(g.address)
         self.bluez.set(g.path, "org.bluez.Device1", Connected=True, ServicesResolved=True)
         if A2DP_SINK in g.uuids and "a2dp" not in self.broken:
             async def sound():
                 await asyncio.sleep(FOUND_S)
-                if self.connected == g.address:
+                if g.address in self.connected:
                     path = f"/org/bluealsa/hci0/dev_{g.address.replace(':', '_')}/a2dpsrc/sink"
                     self.bluealsa.add(path, {"org.bluealsa.PCM1": Interface({}, {
                         "Device": Property("o", g.path), "Sequence": Property("u", 0), "Transport": Property("s", "A2DP-source"),
@@ -633,32 +676,33 @@ class Radios:
         self.on_change()
 
     def headphones(self) -> Gadget | None:
-        """Those that sound can go to now."""
-        return next((g for g in GADGETS if g.address == self.connected
-                     and any(g.address.replace(":", "_") in p for p in self.bluealsa.objects)), None)
+        """Those that sound can go to now: BlueALSA takes the ones that came last."""
+        return next((g for a in reversed(self.connected) for g in GADGETS if g.address == a
+                     and any(a.replace(":", "_") in p for p in self.bluealsa.objects)), None)
 
-    def _lose_headphones(self):
-        g = next((g for g in GADGETS if g.address == self.connected), None)
-        if g is None:
-            return
-        self.connected = None
-        for path in [p for p in self.bluealsa.objects if "/dev_" in p]:
-            self.bluealsa.remove(path)
-        self.on_headphones_gone()
-        self.bluez.set(g.path, "org.bluez.Device1", Connected=False, ServicesResolved=False)
-        self.on_change()
+    def _lose_headphones(self, only: Gadget | None = None):
+        for g in GADGETS:
+            if g.address not in self.connected or only not in (None, g):
+                continue
+            had_the_sound = self.headphones() is g
+            self.connected.remove(g.address)
+            for path in [p for p in self.bluealsa.objects if g.address.replace(":", "_") in p]:
+                self.bluealsa.remove(path)
+            if had_the_sound:
+                self.on_headphones_gone()
+            self.bluez.set(g.path, "org.bluez.Device1", Connected=False, ServicesResolved=False)
+            self.on_change()
 
     def _disconnect_gadget(self, g: Gadget):
-        if self.connected != g.address:
+        if g.address not in self.connected:
             raise Fault("org.bluez.Error.NotConnected", "Not Connected")
-        self._lose_headphones()
+        self._lose_headphones(g)
 
     def _remove_device(self, sender, path):
         if path not in self.bluez.objects or path == HCI:
             raise Fault("org.bluez.Error.DoesNotExist", "Does Not Exist")
         g = self._gadget(path)
-        if self.connected == g.address:
-            self._lose_headphones()
+        self._lose_headphones(g)
         self.paired.pop(g.address, None)
         self._save()
         self.bluez.remove(path)
@@ -666,7 +710,7 @@ class Radios:
     async def _come_back(self, g: Gadget):
         """Known headphones that are switched on connect by themselves. BlueZ asks the agent if they are not trusted."""
         await asyncio.sleep(PAIR_S)
-        if not self.bluez.owner or not self._here(g.name) or not g.answers or g.address not in self.paired or self.connected:
+        if not self.bluez.owner or not self._here(g.name) or not g.answers or g.address not in self.paired or g.address in self.connected:
             return
         if not self.bluez.get(HCI, "org.bluez.Adapter1", "Powered"):
             return

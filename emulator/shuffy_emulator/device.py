@@ -281,7 +281,7 @@ class Device:
             "wifi": r.wifi_on, "network": r.network and r.network.name, "address": r.network and r.network.address, "online": r.online(),
             "networks": [{"name": n.name, "strength": n.strength, "password": n.password, "kind": {0: "open", radios.EAP: "needs a user name"}.get(
                 n.rsn, "password"), "answers": n.answers, "there": n.name.casefold() not in self.broken} for n in radios.NETWORKS],
-            "bluetooth": [{"name": g.name, "paired": g.address in r.paired, "connected": g.address == r.connected, "answers": g.answers,
+            "bluetooth": [{"name": g.name, "paired": g.address in r.paired, "connected": g.address in r.connected, "answers": g.answers,
                            "there": g.name.casefold() not in self.broken} for g in radios.GADGETS],
             "host": r.hostname(), "levels": {c: v for c, v in self.sound.levels.items()}, "outputs": [
                 {"name": o.name, "on": o.on, "loudness": self._loudness(o.device).strip()} for o in self.mpd.settings.outputs],
@@ -482,7 +482,7 @@ class Device:
                 "latch": self.board.latch, "starts": self.starts, "music": self.mpd.state, "song": self.mpd.title(),
                 "volume": self.mpd.volume, "pictures": self.pictures, "choice": self.choice, "player": self.player,
                 "network": self.radios.network and self.radios.network.name, "headphones": next(
-                    (g.name for g in radios.GADGETS if g.address == self.radios.connected), None),
+                    (g.name for g in radios.GADGETS if g.address in self.radios.connected[-1:]), None),
                 "sound": next((f"{o.name}{self._loudness(o.device)}" for o in self.mpd.settings.outputs if o.on), "no output"),
                 "mixer": self.mpd.has_volume(), "broken": sorted(self.broken)}
 

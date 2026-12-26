@@ -108,7 +108,10 @@ def join(name, password=None):
             new, old, reason = m.body
             if new == 100: return path, None
             if new == 120: return path, reason
-path, reason = join("Büro 5", "wrong password"); assert reason == 7, reason
+path, reason = join("Büro 5", "wrong password"); assert reason == 53, reason       # WPA3: as if it did not answer
+call(NM, path, NM + ".Settings.Connection", "Delete")
+until(lambda: state() == 100)
+path, reason = join("Home", "wrong password"); assert reason == 7, reason           # WPA2
 call(NM, path, NM + ".Settings.Connection", "Delete")
 until(lambda: state() == 100)                                       # back home by itself
 assert get(NM, get(NM, get(NM, wlan, NM + ".Device", "ActiveConnection"), NM + ".Connection.Active", "Connection"), NM + ".Settings.Connection", "Unsaved") is False
@@ -116,13 +119,17 @@ assert join("Far Away", "shuffy123")[1] == 53
 assert error(NM, NMP, NM, "AddAndActivateConnection", "a{sa{sv}}oo", {"802-11-wireless": {"ssid": ("ay", b"Home")},
              "802-11-wireless-security": {"psk": ("s", "short")}}, wlan, points["Home"][0]) == NM + ".Settings.Connection.InvalidProperty"
 assert error(NM, NMP, NM, "AddAndActivateConnection", "s", "x") == "org.freedesktop.DBus.Error.InvalidArgs"
-path, reason = join("Büro 5", "käse & brot"); assert reason is None
+path, reason = join("Büro 5", "kaese & brot"); assert reason is None
 assert "psk" not in call(NM, path, NM + ".Settings.Connection", "GetSettings")[0].get("802-11-wireless-security", {})
 assert join("Cafe")[1] is None
 put(NM, NMP, NM, "WirelessEnabled", ("b", False)); assert state() == 20
 try: socket.getaddrinfo("example.org", 80); raise AssertionError("online")
 except socket.gaierror: pass
-put(NM, NMP, NM, "WirelessEnabled", ("b", True)); until(lambda: state() == 100)
+put(NM, NMP, NM, "WirelessEnabled", ("b", True)); assert state() == 20                  # not ready yet
+last = get(NM, wlan, NM + ".Device.Wireless", "LastScan"); time.sleep(0.01)
+call(NM, wlan, NM + ".Device.Wireless", "RequestScan", "a{sv}", {})
+assert get(NM, wlan, NM + ".Device.Wireless", "LastScan") != last and not call(NM, wlan, NM + ".Device.Wireless", "GetAllAccessPoints")[0]
+until(lambda: state() == 100)
 print("saved", len(call(NM, NMP + "/Settings", NM + ".Settings", "ListConnections")[0]), flush=True)
 until(lambda: state() != 100, 20)                                   # the test takes the network away
 until(lambda: error(NM, NMP, NM, "GetDevices") == "org.freedesktop.DBus.Error.ServiceUnknown" if not alive() else False, 20)
@@ -155,23 +162,27 @@ BLUETOOTH = '''
 B, HCI, D = "org.bluez", "/org/bluez/hci0", "org.bluez.Device1"
 objects = lambda name="org.bluez", path="/": call(name, path, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")[0]
 find = lambda name: next((p for p, o in objects().items() if D in o and o[D]["Alias"][1] == name), None)
-assert get(B, HCI, "org.bluez.Adapter1", "Powered") is True and not find("Big Cans")
+until(lambda: get(B, HCI, "org.bluez.Adapter1", "Powered")); assert not find("Big Cans")      # BlueZ switches it on itself
 call(B, "/org/bluez", "org.bluez.AgentManager1", "RegisterAgent", "os", "/agent", "NoInputNoOutput")
 call(B, "/org/bluez", "org.bluez.AgentManager1", "RequestDefaultAgent", "o", "/agent")
 assert error(B, HCI, "org.bluez.Adapter1", "StopDiscovery") == "org.bluez.Error.Failed"
 call(B, HCI, "org.bluez.Adapter1", "SetDiscoveryFilter", "a{sv}", {"Transport": ("s", "bredr")})
 call(B, HCI, "org.bluez.Adapter1", "StartDiscovery")
 cans, lost = until(lambda: find("Big Cans")), until(lambda: find("Lost Buds"))
-until(lambda: find("Desk Keyboard")); call(B, HCI, "org.bluez.Adapter1", "StopDiscovery")
-assert "0000110b-0000-1000-8000-00805f9b34fb" in get(B, cans, D, "UUIDs")
+board = until(lambda: find("Desk Keyboard")); call(B, HCI, "org.bluez.Adapter1", "StopDiscovery")
+audio = lambda p: get(B, p, D, "Class") >> 8 & 31 == 4
+assert audio(cans) and not audio(board) and get(B, cans, D, "UUIDs") == []          # these say what they can do only later
 assert error(B, lost, D, "Pair") == "org.bluez.Error.ConnectionAttemptFailed"
 print("pair", flush=True); until(lambda: Path("/var/tmp/go").exists())
 assert error(B, cans, D, "Pair") == "org.bluez.Error.AuthenticationRejected"
 print("refused", flush=True); until(lambda: not Path("/var/tmp/go").exists())
-call(B, cans, D, "Pair"); assert error(B, cans, D, "Pair") == "org.bluez.Error.AlreadyExists"
+call(B, cans, D, "Pair"); assert "0000110b-0000-1000-8000-00805f9b34fb" in get(B, cans, D, "UUIDs"); assert error(B, cans, D, "Pair") == "org.bluez.Error.AlreadyExists"
 put(B, cans, D, "Trusted", ("b", True)); call(B, cans, D, "Connect")
 pcms = lambda: [o["org.bluealsa.PCM1"]["Device"][1] for o in objects("org.bluealsa", "/org/bluealsa").values() if "org.bluealsa.PCM1" in o]
 until(pcms); assert pcms() == [cans]
+call(B, HCI, "org.bluez.Adapter1", "StartDiscovery"); buds = until(lambda: find("Pocket Buds")); call(B, HCI, "org.bluez.Adapter1", "StopDiscovery")
+call(B, buds, D, "Pair"); call(B, buds, D, "Connect"); until(lambda: len(pcms()) == 2); assert get(B, cans, D, "Connected")      # two at once
+call(B, buds, D, "Disconnect"); assert pcms() == [cans]
 print("connected", flush=True)
 until(lambda: not get(B, cans, D, "Connected"), 20); assert not pcms()
 print("lost", flush=True)
@@ -214,6 +225,7 @@ songs = [l[6:] for l in mpd("listallinfo") if l.startswith("file: ")]
 assert "demo/über.wav" in songs and "Title: Über" in mpd("listallinfo") and "Artist: Émile Noir" in mpd("listallinfo")
 said = mpd("command_list_begin\\nupdate\\nstatus\\ncommand_list_end"); assert sum(l.startswith("updating_db: ") for l in said) == 2, said
 until(lambda: not any(l.startswith("updating_db") for l in mpd("status")))
+lists = Path("/srv/music/playlists"); lists.rename(Path("/srv/music/away")); assert mpd("listplaylists")[-1].startswith("ACK [52@0]"); Path("/srv/music/away").rename(lists)
 assert mpd("listplaylists")[0] == "playlist: Evening" and "file: gone/not here.wav" in mpd('listplaylist "Evening"')
 assert mpd('listplaylist "no"') == ["ACK [50@0] {listplaylist} No such playlist"]
 assert "outputname: bluetooth" in mpd("outputs") and mpd("setvol 5") == ["ACK [52@0] {setvol} problems setting volume"]
