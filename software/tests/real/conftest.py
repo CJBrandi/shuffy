@@ -5,8 +5,10 @@ afterwards: a virtual machine with Debian, and SHUFFY_REAL=1. Otherwise they are
 """
 
 import os
+import shutil
 import subprocess
 import time
+from pathlib import Path
 
 import pytest
 
@@ -26,10 +28,18 @@ def until(condition, seconds=10.0, what="it did not happen"):
     return result
 
 
+def empty(folder):
+    """No songs of the tests before. MPD forgets them too: otherwise it offers them until it has looked again."""
+    run("systemctl", "stop", "mpd.socket", "mpd", check=False)
+    Path("/var/lib/mpd/tag_cache").unlink(missing_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.iterdir():
+        shutil.rmtree(old) if old.is_dir() and not old.is_symlink() else old.unlink()
+
+
 @pytest.fixture(scope="session")
 def card():
     """What is played on device 0 of this card can be recorded from its device 1."""
-    from pathlib import Path
     etc = Path(__file__).parents[2] / "etc"
     run("modprobe", "snd-aloop", "id=sndrpihifiberry", "pcm_substreams=1")     # one, like the real DAC: the mixer needs that
     Path("/etc/asound.conf").write_text((etc / "asound-os.conf").read_text())

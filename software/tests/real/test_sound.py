@@ -7,7 +7,7 @@ from array import array
 from pathlib import Path
 
 import pytest
-from conftest import run, until
+from conftest import empty, run, until
 from sound import RATE, loudest, tone
 
 from shuffy.core.services import ServiceError
@@ -19,6 +19,7 @@ MUSIC = Path("/srv/music")
 
 @pytest.fixture(scope="module", autouse=True)
 def songs(card):
+    empty(MUSIC)
     for n, seconds in (("a", 60), ("b", 60), ("c", 2.5), ("d", 60)):
         tone(MUSIC / "Ann" / f"{n}.wav", seconds)
     odd = MUSIC / "odd"
@@ -51,7 +52,8 @@ def do(service, call, **args):
 
 
 def test_the_very_first_sound_is_not_too_loud(card):
-    """ALSA makes its control at the maximum. This has to be the first test: afterwards there is a control."""
+    """ALSA makes its control at the maximum."""
+    run("alsactl", "clean", card)       # of the tests before
     assert "Shuffy Playback Volume" not in run("amixer", "-c", card, "controls")
     recorder = subprocess.Popen(["arecord", "-q", "-D", "hw:sndrpihifiberry,1,0", "-f", "S32_LE", "-r", str(RATE), "-c", "2", "-t", "raw",
                                  "-d", "4"], stdout=subprocess.PIPE)
