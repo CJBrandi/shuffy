@@ -271,16 +271,28 @@ class MusicService(Service):
 
     # -- for the headphones, and the end ------------------------------------------------------------
     def switch(self, output: str, headphones: str | None = None, go_on: bool = True):
-        """The sound moves to this output. It is silent until the volume there is set."""
+        """The sound moves to this output. It is silent until the volume there is set.
+        While MPD is not there, only the volume moves: MPD gets the output when it comes."""
+        with self._lock:
+            if self._mpd is None:
+                self._volume.use(output, headphones)
+                return
+
         def move(mpd):
             playing = mpd.status().get("state") == "play"
             if playing:
                 mpd.command("pause 1")
+            other = self._volume.state()["output"] == output == "bluetooth"     # from one pair to another
             self._volume.use(output, headphones)
-            mpd.output(output)
+            mpd.output(output, again=other)
             if playing and go_on:
                 self._sound(mpd, "pause 0")
-        self._change(move)
+        try:
+            self._change(move)
+        except ServiceError:
+            if self._mpd is not None or self._volume.state()["output"] == output:
+                raise
+            self._volume.use(output, headphones)        # MPD died just now
 
     def close(self):
         """shuffy goes off: silence first. With a connection of its own, because the others may be busy."""
