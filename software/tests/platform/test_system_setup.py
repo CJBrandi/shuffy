@@ -347,13 +347,14 @@ class User(NamedTuple):
     pw_gid: int = 20
 
 
-def test_the_user_from_imager_may_use_shuffy(system, tmp_path):
+def test_the_user_from_imager_may_use_shuffy(system, tmp_path, monkeypatch):
     """Imager's user is made at the first start of a card, long after shuffy was installed on it."""
     ann, bob = tmp_path / "ann", tmp_path / "bob"
     ann.mkdir(), (bob / "Music").mkdir(parents=True)
     ran, owners = [], []
     users = [User("ann", str(ann)), User("bob", str(bob)), User("gone", str(tmp_path / "gone"))]
-    system_setup.welcome(users, run=lambda command, **options: ran.append(command), chown=lambda path, uid, gid, **options: owners.append((Path(path), uid, options)))
+    monkeypatch.setattr("os.chown", lambda path, uid, gid, **options: owners.append((Path(path), uid, options)))
+    system_setup.welcome(users, run=lambda command, **options: ran.append(command))
     assert ran == [["usermod", "-aG", "shuffy", name] for name in ("ann", "bob", "gone")]
     assert os.readlink(ann / "Music") == "/srv/music" and owners == [(ann / "Music", 501, {"follow_symlinks": False})]
     assert not (bob / "Music").is_symlink()

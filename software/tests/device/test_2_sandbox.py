@@ -83,10 +83,17 @@ def test_a_normal_app_draws_saves_and_keeps_it(tmp_path):
     assert os.stat("/var/lib/shuffy-apps/com.example.probe/count").st_uid >= 61184       # a user that is made up for it
 
 
-def test_what_an_app_cannot_reach(tmp_path):
+@pytest.fixture
+def saved_network():
+    file = Path("/etc/NetworkManager/system-connections/home.nmconnection")
+    file.write_text("psk=secret")
+    file.chmod(0o600)
+    yield
+    file.unlink()       # or the test of uninstalling finds it
+
+
+def test_what_an_app_cannot_reach(tmp_path, saved_network):
     Path("/srv/music/song.mp3").write_text("x")
-    Path("/etc/NetworkManager/system-connections/home.nmconnection").write_text("psk=secret")
-    os.chmod("/etc/NetworkManager/system-connections/home.nmconnection", 0o600)
     start(tmp_path, """
     import os, pathlib
     (pathlib.Path(os.environ["SHUFFY_DATA"]) / "secret").write_text("mine")
