@@ -9,11 +9,10 @@
   const screen = $('screen'), knob = $('knob'), knobImg = knob.querySelector('img'), live = $('live');
   const ctx = screen.getContext('2d'), font = new Image();
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const buttons = [...document.querySelectorAll('[data-do]')];
 
   let power = 'dark';                    // dark, splash, on, stopping, off
   let playing = true, volume = 30, song = 0, angle = 0, name = 'shuffy', network = '', headphones = '';
-  let stack = [], press = null, clicks = 0, clickTimer = 0;
+  let stack = [], press = null, clicks = 0, clickTimer = 0, described = '', seen = true;
   const top = () => stack[stack.length - 1];
   const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
   const wrap = (n, size) => ((n % size) + size) % size;
@@ -34,9 +33,9 @@
     rows.forEach((bits, r) => { for (let c = 0; c < 16; c++) if (bits >> (15 - c) & 1) ctx.fillRect(x + c, y + r, 1, 1); });
   }
 
-  function draw() {
+  function draw() { paint(); describe(); }
+  function paint() {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    knobImg.style.transform = 'rotate(' + angle + 'deg)';
     if (power === 'splash') middle(26, 'Shuffy OS');
     else if (power === 'stopping') middle(26, 'Powering off');
     else if (power === 'on') {
@@ -46,20 +45,15 @@
         middle(34, 'Power off in ' + Math.ceil((OFF_MS - held) / 1000));
       } else top().draw(held);
     }
-    describe();
   }
 
   function describe() {
     const off = { dark: 'starting', splash: 'starting', stopping: 'powering off', off: 'switched off' }[power];
+    const words = off || top().say();
+    if (words === described) return;
+    described = words;
     knob.setAttribute('aria-valuenow', volume);
-    knob.setAttribute('aria-valuetext', off || top().say());
-    const words = power === 'on' ? top().words() : { hold: power === 'off' ? 'Power on' : '' };
-    buttons.forEach(b => {
-      const word = words[b.dataset.do];
-      const none = { on: 'Only in Music', dark: 'Starting', splash: 'Starting' }[power] || 'Switched off';
-      b.querySelector('span').textContent = word || none;
-      b.setAttribute('aria-disabled', String(!word));
-    });
+    knob.setAttribute('aria-valuetext', words);
   }
   function tell(s) { live.textContent = s || (power === 'on' ? top().say() : ''); }
 
@@ -77,7 +71,7 @@
     setTimeout(() => { if (power === 'on' && top() === s) { fn(); draw(); } }, ms);
   }
 
-  function list(title, rows, holdWord) {
+  function list(title, rows) {
     let at = 0;
     return {
       draw() {
@@ -91,16 +85,14 @@
       },
       turn(n) { at = clamp(at + n, 0, rows().length - 1); tell(); },
       click() { const r = rows()[at]; if (r.go) r.go(); },
-      say() { const r = rows()[at]; return title + ': ' + r.text + (r.right ? ', ' + r.right : ''); },
-      words: () => ({ left: 'Up', right: 'Down', click: rows()[at].go ? 'Select' : 'Nothing here', hold: holdWord || 'Back' })
+      say() { const r = rows()[at]; return title + ': ' + r.text + (r.right ? ', ' + r.right : ''); }
     };
   }
   function message(title, lines) {
     return {
       draw() { text(0, 0, title); lines().forEach((l, i) => text(0, 18 + i * 14, clip(l))); },
       turn() {}, click() { back(); },
-      say: () => title + ': ' + lines().join(' '),
-      words: () => ({ left: 'Nothing here', right: 'Nothing here', click: 'Back', hold: 'Back' })
+      say: () => title + ': ' + lines().join(' ')
     };
   }
 
@@ -133,17 +125,14 @@
         this.shown += (this.at - this.shown) * .3;
         if (Math.abs(this.at - this.shown) < .02) { this.shown = this.at; this.sliding = false; }
         else requestAnimationFrame(go);
-        if (power === 'on' && top() === menu) draw();
+        if (power === 'on' && top() === menu) paint();
       };
       requestAnimationFrame(go);
     },
     onPower() { return tiles[this.at].name === 'Power'; },
     turn(n) { this.at = clamp(this.at + n, 0, tiles.length - 1); this.slide(); tell(); },
     click() { const t = tiles[this.at]; if (t.open) open(t.open()); else tell('Hold the knob for 3 seconds to power off'); },
-    say() { return 'Menu: ' + tiles[this.at].name; },
-    words() {
-      return { left: 'Move left', right: 'Move right', click: this.onPower() ? 'Hold instead' : 'Open', hold: this.onPower() ? 'Power off' : 'Already at the menu' };
-    }
+    say() { return 'Menu: ' + tiles[this.at].name; }
   };
 
   // ---- Music: the layout of software/shuffy/ui.py ----
@@ -163,8 +152,7 @@
     click() { playing = !playing; tell(); },
     double() { skip(1); tell(); },
     triple() { skip(-1); tell(); },
-    say: () => 'Music: ' + (playing ? 'playing ' : 'paused ') + songs[song] + ', volume ' + volume + '%',
-    words: () => ({ left: 'Quieter', right: 'Louder', click: playing ? 'Pause' : 'Play', double: 'Next song', triple: 'Previous song', hold: 'Back to the menu' })
+    say: () => 'Music: ' + (playing ? 'playing ' : 'paused ') + songs[song] + ', volume ' + volume + '%'
   };
   function setVolume(n) { volume = clamp(volume + n * STEP, 0, 100); }
   function volumeBar() { box(0, 58, Math.floor((WIDTH - 2) * volume / 100) + 1, 4); }
@@ -177,13 +165,12 @@
       { text: 'Volume', right: volume + '%', go: () => open(volumePage) },
       { text: 'Name', right: clip(name, 12), go: () => open(typing('Name:', name, s => { name = s; back(); })) },
       { text: 'About', go: () => open(about()) }
-    ], 'Back to the menu');
+    ]);
   }
   const volumePage = {
     draw() { text(0, 0, 'Volume'); middle(26, volume + '%'); volumeBar(); },
     turn: setVolume, click() { back(); },
-    say: () => 'Volume ' + volume + '%',
-    words: () => ({ left: 'Quieter', right: 'Louder', click: 'Done', hold: 'Back' })
+    say: () => 'Volume ' + volume + '%'
   };
   function bluetooth() {
     let found = false, joining = '';
@@ -208,7 +195,6 @@
         open(typing('Password:', '', () => {
           const wait = message('Wi-Fi', () => ['Joining ' + n + '...']);
           wait.click = () => {};
-          wait.words = () => ({ left: 'Joining', right: 'Joining', click: 'Joining', hold: 'Cancel' });
           replace(wait);
           later(1000, () => { network = n; back(); });
         }));
@@ -275,8 +261,7 @@
         if (value) { value = value.slice(0, -1); return true; }
         return false;
       },
-      say: () => label + ' ' + (value || 'empty') + '. ' + (letter < 0 ? shown(groups[group]) : letters()[letter]),
-      words: () => ({ left: 'Move left', right: 'Move right', click: letter < 0 && groups[group] === 'Done' ? 'Finish' : 'Choose', hold: letter >= 0 ? 'Back to groups' : value ? 'Delete a letter' : 'Back' })
+      say: () => label + ' ' + (value || 'empty') + '. ' + (letter < 0 ? shown(groups[group]) : letters()[letter])
     };
   }
 
@@ -287,10 +272,10 @@
       { text: 'Nearby', go: () => open(list('Nearby', () => [
         { text: 'Home', right: 'Wi-Fi' }, { text: 'Library', right: 'Wi-Fi' }, { text: 'Upstairs', right: 'Wi-Fi' }, { text: 'Headphones', right: 'BT' }, { text: 'Kitchen speaker', right: 'BT' }])) },
       { text: 'Drop', go: () => open(message('Drop', () => ['On your phone, open', address(), 'Code: 4821'])) }
-    ], 'Back to the menu');
+    ]);
   }
   function breakout() {
-    let paddle, ball, bricks, state, last = 0;
+    let paddle, ball, bricks, state, last = 0, running = false;
     function reset() {
       paddle = 52; ball = { x: 64, y: 57, vx: 34, vy: -42 }; state = 'ready';
       bricks = [];
@@ -309,11 +294,13 @@
     }
     reset();
     const self = {
-      start() {
+      run() {                            // frames only while the ball moves and the screen is in view
+        if (running) return;
+        running = true; last = performance.now();
         const frame = t => {
-          if (power !== 'on' || top() !== self) return;
-          const dt = Math.min(.04, (t - last) / 1000); last = t;
-          if (state === 'play') { move(dt); draw(); }
+          if (!seen || state !== 'play' || power !== 'on' || top() !== self) { running = false; return; }
+          move(Math.min(.04, Math.max(0, t - last) / 1000)); last = t;
+          paint();
           requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
@@ -325,9 +312,8 @@
         if (state !== 'play') middle(32, { ready: 'Click to start', won: 'You won!', lost: 'Click to try again' }[state]);
       },
       turn(n) { paddle = clamp(paddle + n * 8, 0, WIDTH - 24); if (state === 'ready') ball.x = paddle + 10; },
-      click() { if (state === 'play') return; if (state !== 'ready') reset(); else state = 'play'; tell(); },
-      say: () => 'Breakout: ' + { ready: 'click to start', play: 'playing', won: 'you won', lost: 'missed, click to try again' }[state],
-      words: () => ({ left: 'Paddle left', right: 'Paddle right', click: state === 'play' ? 'Nothing here' : 'Start', hold: 'Back' })
+      click() { if (state === 'play') return; if (state !== 'ready') reset(); else { state = 'play'; self.run(); } tell(); },
+      say: () => 'Breakout: ' + { ready: 'click to start', play: 'playing', won: 'you won', lost: 'missed, click to try again' }[state]
     };
     return self;
   }
@@ -351,6 +337,7 @@
   // ---- the knob ----
   function turn(n) {
     angle += n * DETENT;
+    knobImg.style.transform = 'rotate(' + angle + 'deg)';
     if (power === 'on') top().turn(n);
     draw();
   }
@@ -429,16 +416,10 @@
   knob.addEventListener('keyup', e => { if ((e.key === 'Enter' || e.key === ' ') && !drag) { e.preventDefault(); up(false); } });
   knob.addEventListener('blur', () => { if (!drag) up(true); });
 
-  // ---- the buttons below ----
-  const acts = {
-    left: () => turn(-1), right: () => turn(1),
-    click: () => act('click'), double: () => act('double'), triple: () => act('triple'),
-    hold() {
-      if (power === 'off') boot();
-      else if (power === 'on') { if (top() === menu && menu.onPower()) shutDown(); else back(); }
-    }
-  };
-  buttons.forEach(b => b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') !== 'true') acts[b.dataset.do](); }));
+  new IntersectionObserver(e => {
+    seen = e[e.length - 1].isIntersecting;
+    if (seen && power === 'on' && top().run) top().run();
+  }).observe(screen);
 
   font.onload = boot;
   font.src = base + 'font.png';
