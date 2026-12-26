@@ -105,6 +105,11 @@ class Files:
         parts = self._parts(path)
         if not parts or (self._music and parts == ["music"]):
             raise FilesError("That is a folder")
+        if writing and not self._music and parts[:-1] == ["music"]:
+            try:
+                os.mkdir(self._root / "music", 0o775)       # the one folder every shared folder has
+            except OSError:
+                pass        # it is there, or the next line says what is wrong
         folder = self._folder(parts[:-1])
         try:
             if writing:

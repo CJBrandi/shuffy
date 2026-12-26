@@ -1,7 +1,9 @@
 """A real app, locked in by systemd as on the device: sounds, the shared folder and the file picker."""
 
+import http.client
 import os
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -150,5 +152,63 @@ def test_a_locked_in_app(card, shared, monkeypatch, permissions):
             assert any(line.startswith("files:") and line.endswith(word) for line in lines), lines
     finally:
         core.close()
+        shutil.rmtree(PLACE, ignore_errors=True)
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+DROP = """
+import runpy, secrets, sys
+sys.path.insert(0, "{app}")
+import receive
+secrets.randbelow = lambda n: 123456
+start = receive.Receiver.start
+def told(self, *args):
+    start(self, *args)
+    print("port", self.port)
+receive.Receiver.start = told
+runpy.run_path("{app}/main.py", run_name="__main__")
+"""
+
+
+def test_drop_locked_in(shared, monkeypatch):
+    """The real Drop app in its real cage: a phone in the network sends a song, and MPD can read it."""
+    shutil.rmtree(PLACE, ignore_errors=True)
+    software = Path(__file__).parents[2]
+    shutil.copytree(software / "shuffy", PLACE / "shuffy")
+    shutil.copytree(software / "apps" / "drop", PLACE / "app")
+    (PLACE / "app" / "run.py").write_text(DROP.format(app=PLACE / "app"))
+    toml = PLACE / "app" / "shuffy.toml"
+    toml.write_text(toml.read_text().replace('run = "main.py"', 'run = "run.py"'))
+    run("chmod", "-R", "a+rX", str(PLACE))
+    monkeypatch.setattr(sandbox, "PACKAGE_ROOT", str(PLACE))
+    run("ip", "address", "replace", "10.55.0.1/24", "dev", "lo")       # not 127.0.0.1: apps are kept from that
+    folder = Path(tempfile.mkdtemp(prefix="shf", dir="/run"))
+    folder.chmod(0o755)
+    lines: list[str] = []
+    runner = sandbox.SandboxRunner(on_line=lines.append)
+    core = Core(show=lambda frame: None, controls=Controls(), runner=runner, apps=[load_manifest(PLACE / "app")],
+                socket_path=folder / "app.sock", poweroff=lambda: None, splash_s=0, services=[])
+    (folder / "app.sock").chmod(0o666)
+    saved = Path("/srv/music/From a phone.mp3")
+    try:
+        core.launch("shuffy.drop")
+        end = time.monotonic() + 15
+        while not any(line.startswith("port ") for line in lines):
+            assert time.monotonic() < end, "\n".join(lines)
+            core.step(0.02)
+        port = int(next(line for line in lines if line.startswith("port ")).split()[1])
+        host = f"{socket.gethostname().split('.')[0].lower()}.local:{port}"
+        song = os.urandom(3_000_000)
+        for code, status in (("000000", 401), ("123456", 200)):
+            phone = http.client.HTTPConnection("10.55.0.1", port, timeout=10)
+            phone.request("POST", "/upload?name=From%20a%20phone.mp3", song, {"Host": host, "X-Shuffy-Code": code})
+            assert phone.getresponse().status == status, lines
+            phone.close()
+        assert saved.read_bytes() == song and saved.group() == "shuffy-files"
+        run("runuser", "-u", "nobody", "--", "test", "-r", str(saved))
+    finally:
+        core.close()
+        saved.unlink(missing_ok=True)
+        run("ip", "address", "del", "10.55.0.1/24", "dev", "lo")
         shutil.rmtree(PLACE, ignore_errors=True)
         shutil.rmtree(folder, ignore_errors=True)

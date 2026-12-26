@@ -460,7 +460,7 @@ def test_install_while_the_simulator_runs(tmp_path, root):
     save = tmp_path / "home" / ".cache" / "shuffy-sim" / "test.snake"
     sim = Sim(tmp_path)                     # shuffy's own apps, and the installed ones
     try:
-        assert "4 apps" in shuffy(tmp_path, "status").stdout
+        assert "6 apps" in shuffy(tmp_path, "status").stdout
         assert shuffy(tmp_path, "run", "snake").returncode == 1
         r = shuffy(tmp_path, "install", snake(tmp_path, "1.0.0"), "--yes")
         assert r.returncode == 0 and r.stderr == ""
@@ -474,7 +474,7 @@ def test_install_while_the_simulator_runs(tmp_path, root):
         shuffy(tmp_path, "run", "snake")
         sim.wait_for("snake 2.0.0 is open")
         assert shuffy(tmp_path, "remove", "snake", "--yes", "--delete-data").returncode == 0
-        assert not save.exists() and "4 apps" in shuffy(tmp_path, "status").stdout
+        assert not save.exists() and "6 apps" in shuffy(tmp_path, "status").stdout
     finally:
         assert sim.stop() == 0
     assert not (root / "command.sock").exists() and "Traceback" not in "".join(sim.lines)
@@ -510,7 +510,7 @@ def test_two_simulators(tmp_path, root):
             second.wait_for("version one")
         finally:
             assert second.stop() == 0
-        assert "4 apps" in shuffy(tmp_path, "status").stdout
+        assert "6 apps" in shuffy(tmp_path, "status").stdout
     finally:
         assert first.stop() == 0
 

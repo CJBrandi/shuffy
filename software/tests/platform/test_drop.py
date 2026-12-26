@@ -17,6 +17,7 @@ import pytest
 from helpers import APPS, on_screen
 from PIL import Image
 
+from shuffy import files as shared_files
 from shuffy.manifest import load_manifest
 from shuffy.sdk.screen import Screen
 
@@ -592,3 +593,35 @@ def test_the_server_stops_with_the_app(rig, tmp_path, leave):
     with pytest.raises(OSError):
         socket.create_connection(("127.0.0.1", d.port), timeout=1)
     s.close()
+
+
+# -- with the real library, not the stand-in ----------------------------------------------------------
+
+@pytest.mark.parametrize("music", ["outside", "inside", "missing"])
+def test_with_the_real_library(tmp_path, music):
+    """On a shuffy, music/ is a link to another folder; in the simulator it is a plain one, or not there yet."""
+    root, songs = tmp_path / "shared", tmp_path / "songs"
+    root.mkdir()
+    if music == "outside":
+        songs.mkdir()
+        (root / "music").symlink_to(songs)
+    elif music == "inside":
+        (root / "music").mkdir()
+    r = receive.Receiver(shared_files.Files(root, music=songs if music == "outside" else None, write=True))
+    r.code = CODE
+    r.start(0)
+    try:
+        for body in (b"one", b"two"):
+            assert upload(r, "Song.mp3", body)[0] == 200
+        assert upload(r, "notes.txt", b"text")[0] == 200
+        s = start_upload(r, "half.mp3", 1000, b"half")
+        s.close()
+        end = time.monotonic() + 5
+        while r.status().failed == 0:
+            assert time.monotonic() < end
+            time.sleep(0.01)
+    finally:
+        r.stop()
+    place = songs if music == "outside" else root / "music"
+    assert {p.name: p.read_bytes() for p in place.iterdir()} == {"Song.mp3": b"one", "Song (2).mp3": b"two"}
+    assert (root / "notes.txt").read_bytes() == b"text"
