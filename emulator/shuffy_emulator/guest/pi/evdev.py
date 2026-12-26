@@ -3,7 +3,7 @@
 import collections
 import select
 import socket
-import struct
+import threading
 import time
 
 import link as _link
@@ -23,6 +23,7 @@ class InputEvent(_Event):
 
 
 PATH = "/dev/input/event0"
+KEPT = 256          # events nobody has read yet. Older ones are lost
 
 
 def list_devices(input_device_dir="/dev/input"):
@@ -37,30 +38,41 @@ class InputDevice:
         self._out, self._in = socket.socketpair()       # a real file number, so that select() works on it
         self._out.setblocking(False)
         self.fd = self._out.fileno()
+        self._waiting: collections.deque[InputEvent] = collections.deque(maxlen=KEPT)
+        self._lock = threading.Lock()
         _link.link.on_turn.append(self._turned)
 
     def _turned(self, steps):
+        """Never waits: a program may open the dial only to read its name. Linux drops what nobody reads, too."""
         now = time.time()
-        for _ in range(abs(steps)):
-            self._in.sendall(struct.pack("=dhhi", now, ecodes.EV_REL, ecodes.REL_X, 1 if steps > 0 else -1)
-                             + struct.pack("=dhhi", now, ecodes.EV_SYN, ecodes.SYN_REPORT, 0))
+        with self._lock:
+            if not self._waiting:
+                self._in.send(b"!")         # one byte for select(), as long as there is something to read
+            for _ in range(abs(steps)):
+                for kind, code, value in ((ecodes.EV_REL, ecodes.REL_X, 1 if steps > 0 else -1), (ecodes.EV_SYN, ecodes.SYN_REPORT, 0)):
+                    self._waiting.append(InputEvent(int(now), int(now % 1 * 1e6), kind, code, value))
 
     def fileno(self):
         return self.fd
 
     def read(self):
         """Everything that is waiting. BlockingIOError if nothing is."""
-        data = self._out.recv(16 * 64)
-        return iter([InputEvent(int(t), int(t % 1 * 1e6), kind, code, value)
-                     for t, kind, code, value in struct.iter_unpack("=dhhi", data)])
+        with self._lock:
+            if not self._waiting:
+                raise BlockingIOError(11, "Resource temporarily unavailable")
+            events = list(self._waiting)
+            self._waiting.clear()
+            self._out.recv(1)
+        return iter(events)
 
     def read_one(self):
-        try:
-            data = self._out.recv(16)
-        except BlockingIOError:
-            return None
-        t, kind, code, value = struct.unpack("=dhhi", data)
-        return InputEvent(int(t), int(t % 1 * 1e6), kind, code, value)
+        with self._lock:
+            if not self._waiting:
+                return None
+            event = self._waiting.popleft()
+            if not self._waiting:
+                self._out.recv(1)
+        return event
 
     def read_loop(self):
         while True:

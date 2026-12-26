@@ -315,7 +315,7 @@ class Bus:
         if interfaces is None:
             raise Fault(ERROR + "UnknownObject", f"Object does not exist at path “{path}”")
         if name == PROPERTIES:
-            return self._property_call(interfaces, member, types, body)
+            return await self._property_call(interfaces, member, types, body)
         found = [i for n, i in interfaces.items() if name in (None, n) and member in i.methods]
         if not found:
             raise Fault(ERROR + "UnknownMethod", f"No such method “{name}.{member}” at {path}")
@@ -327,7 +327,7 @@ class Bus:
             out = await out
         return method.gives, out or ()
 
-    def _property_call(self, interfaces: dict[str, Interface], member: str, types: str, body: tuple) -> tuple[str, tuple]:
+    async def _property_call(self, interfaces: dict[str, Interface], member: str, types: str, body: tuple) -> tuple[str, tuple]:
         wanted = {"Get": "ss", "GetAll": "s", "Set": "ssv"}.get(member)
         if types != wanted:
             raise Fault(ERROR + ("InvalidArgs" if wanted else "UnknownMethod"), f"Properties.{member}({types})")
@@ -346,5 +346,7 @@ class Bus:
         given, value = body[2]
         if given != prop.type:
             raise Fault(ERROR + "InvalidArgs", f"Property “{body[1]}” is of type “{prop.type}”, not “{given}”")
-        prop.write(value)
+        out = prop.write(value)
+        if asyncio.iscoroutine(out):
+            await out
         return "", ()

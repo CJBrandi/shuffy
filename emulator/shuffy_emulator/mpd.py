@@ -419,6 +419,8 @@ class PretendMpd:
         return {p.stem: p for p in sorted(self._playlists.glob("*.m3u"))} if self._playlists and self._playlists.is_dir() else {}
 
     def _do_listplaylists(self):
+        if not (self._playlists and self._playlists.is_dir()):
+            raise MpdError(52, "Failed to open directory")
         return [line for name in self._lists() for line in (f"playlist: {name}", "Last-Modified: 2026-01-01T00:00:00Z")]
 
     def _entries(self, name: str) -> list[str]:
