@@ -195,6 +195,43 @@ def test_the_shuffy_command(shuffy, tmp_path, capfd):
     assert typed(capfd, "status")[0] == 0      # the socket of the one that was cut off is not in the way
 
 
+SAVES = """
+from shuffy import FilesError
+said = []
+@app.on_select
+def save():
+    try:
+        with app.files.open("music/sent.txt", "xb") as f: f.write(b"a song")
+        said.append(" ".join(e.name for e in app.files.list()) + " " + str(app.files.free() > 10**9))
+    except FilesError as exc: said.append(str(exc))
+app.on_draw(lambda s: (s.text(0, 0, "saver"), [s.text(0, 14 + 12 * i, t) for i, t in enumerate(said)]))
+"""
+
+
+@needs_os
+def test_an_app_saves_in_the_shared_folder(shuffy, tmp_path):
+    """music/ of the shared folder is the folder MPD plays from, on every kind of computer."""
+    app(tmp_path / "os", "Asaver", SAVES)
+    toml = tmp_path / "os" / "apps" / "asaver" / "shuffy.toml"
+    toml.write_text(toml.read_text() + 'permissions = ["files-write"]\n')
+    shuffy.ask("load", source=str(tmp_path / "os"))
+    song = paths.CARD / "srv" / "music" / "sent.txt"
+    song.unlink(missing_ok=True)
+    shuffy.ask("on")
+    until(lambda: "Aclicks" in text(shuffy))
+    shuffy.ask("turn", steps=1)
+    until(lambda: "Asaver" in text(shuffy))
+    press(shuffy, 0.15)
+    until(lambda: "saver" in text(shuffy) and "Asaver" not in text(shuffy))
+    press(shuffy, 0.15)
+    until(lambda: "music True" in text(shuffy))
+    assert song.read_bytes() == b"a song"
+    time.sleep(0.6)
+    press(shuffy, 0.15)
+    until(lambda: "That name is taken" in text(shuffy))
+    song.unlink()
+
+
 @pytest.fixture
 def long_home(monkeypatch):
     home = Path(tempfile.mkdtemp(prefix="emu")).resolve() / ("long " * 20 + "x")
