@@ -40,6 +40,12 @@ Do this first, without headphones. Write down each number.
 ## Both at once
 16. The Pi has one antenna for Wi-Fi and Bluetooth. Search for Wi-Fi and copy a song over Wi-Fi while music plays over Bluetooth. Short gaps are possible. Write them down.
 
+## Sounds and files of apps
+19. With a test app that has `sound`: its tone at 30 % is as loud as music at 30 %, never louder, also as the very first sound after switching on. A short tone is heard at all, and not late by more than a moment.
+20. A tone while music plays on the jack: both are heard. Over Bluetooth the tone is not heard and the music goes on; without music it is heard.
+21. An app with `files-write` saves a song into `music/`: it shows up in Music. Over SSH the file can be read and deleted by your user.
+22. `app.pick_file(".txt")` with a file copied over SSH into `/srv/shuffy`: it is listed and opens.
+
 ## Battery and speed
 17. Time from switching on to the menu, and from the first click on Music to the first sound.
 18. How long the battery lasts: jack with the radios off, and Bluetooth.
