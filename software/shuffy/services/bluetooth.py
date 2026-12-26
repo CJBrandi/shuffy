@@ -23,13 +23,14 @@ AGENT_PATH = "/shuffy/agent"
 PLAYS_SOUND = "0000110b-0000-1000-8000-00805f9b34fb"
 AUDIO = 4                   # the major part of a device's Class
 STAYS_ON_S = 60.0           # the radio, after a search, if there are no known headphones
+BUSY_S = 2.0
 
 
 def _plays(device: dict) -> bool:
-    uuids = device.get("UUIDs") or []
-    if uuids:
-        return PLAYS_SOUND in uuids
-    return (device.get("Class", 0) >> 8) & 0x1F == AUDIO      # it says what it can do only once it is connected
+    if PLAYS_SOUND in (device.get("UUIDs") or []):
+        return True
+    # before the first connection it may not say everything it can do
+    return not device["Paired"] and (device.get("Class", 0) >> 8) & 0x1F == AUDIO
 
 
 class BluetoothService(Follower):
@@ -62,11 +63,11 @@ class BluetoothService(Follower):
     def _devices(self) -> dict[str, dict]:
         """Everything BlueZ knows of that plays sound: path -> properties."""
         objects = self._bus.objects(BLUEZ)
-        self._radio = next((p for p, o in objects.items() if RADIO in o), "")
+        self._radio = min((p for p, o in objects.items() if RADIO in o), default="")       # hci0, the one inside
         if not self._radio:
             raise ServiceError(self.not_there)
         self._on = objects[self._radio][RADIO]["Powered"]
-        return {p: o[DEVICE] for p, o in objects.items() if DEVICE in o and _plays(o[DEVICE])}
+        return {p: o[DEVICE] for p, o in objects.items() if DEVICE in o and p.startswith(self._radio + "/") and _plays(o[DEVICE])}
 
     def _lines(self) -> set[str]:
         """The devices that sound can go to now."""
@@ -98,12 +99,17 @@ class BluetoothService(Follower):
         return {"name": devices[self._using]["Alias"] if self._using in devices else None}
 
     def _power(self, on: bool):
-        if on != self._on:
-            try:
-                self._bus.set(BLUEZ, self._radio, RADIO, "Powered", "b", on)
-                self._on = on
-            except BusError as exc:
-                log.warning("Bluetooth radio: %s", exc.name)
+        with self._looking:             # one thread at a time: BlueZ refuses the second
+            until = time.monotonic() + BUSY_S
+            while on != self._on:
+                try:
+                    self._bus.set(BLUEZ, self._radio, RADIO, "Powered", "b", on)
+                    self._on = on
+                except BusError as exc:
+                    # .Busy: somebody else is switching it, BlueZ itself for example
+                    if not exc.name.endswith(".Busy") or time.monotonic() > until or self._closed.wait(0.05):
+                        log.warning("Bluetooth radio: %s", exc.name)
+                        return
 
     def _introduce(self):
         try:
@@ -177,8 +183,9 @@ class BluetoothService(Follower):
     def _discover(self, found):
         """Search until found() or until the time is over."""
         self._on_until = time.monotonic() + max(STAYS_ON_S, 2 * self._search_s)
-        self._devices()
-        self._power(True)
+        with self._looking:
+            self._devices()
+            self._power(True)
         try:
             self._tell(self._radio, RADIO, "SetDiscoveryFilter", "a{sv}", {"Transport": ("s", "bredr")})
             self._tell(self._radio, RADIO, "StartDiscovery")

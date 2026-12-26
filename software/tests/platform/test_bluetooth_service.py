@@ -251,6 +251,18 @@ def test_only_things_that_play_sound_are_listed(real):
     assert [d["name"] for d in w.do("search")] == ["New Buds", "Pocket Buds"]      # a new one may not say yet what it can do, but its class does
 
 
+def test_headphones_that_say_only_a_part_of_what_they_can_do(real):
+    handsfree = "0000111e-0000-1000-8000-00805f9b34fb"
+    w = real({POCKET: Buds("Pocket Buds", (handsfree,)), BIG: Buds("Phone", (handsfree,), kind=0x5A020C)})
+    assert [d["name"] for d in w.do("search")] == ["Pocket Buds"]
+
+
+def test_the_radio_inside_is_used_and_not_another_one(real):
+    w = real()
+    w.bluez.stick = True
+    assert len(w.do("search")) == 3 and w.bluez.on
+
+
 def test_radio_is_off_until_it_is_needed(real):
     w = real()
     w.state()
@@ -260,6 +272,24 @@ def test_radio_is_off_until_it_is_needed(real):
     w.do("connect", id=POCKET)
     w.do("forget", id=POCKET)
     w.until(lambda: not w.bluez.on)
+
+
+def test_search_while_the_radio_is_already_being_switched_on(real):
+    """By the other thread, that has just looked. Seen with BlueZ 5.82."""
+    w = real()
+    w.state()
+    w.bluez.switch_s = 0.1
+    w.bluetooth._on_until = time.monotonic() + 60
+    w.bluetooth._news.set()
+    w.until(w.bluez.switching.locked)
+    assert len(w.do("search")) == 3 and w.bluez.on
+
+
+def test_somebody_else_is_switching_the_radio(real):
+    w = real()
+    w.state()
+    w.bluez.busy = 2
+    assert len(w.do("search")) == 3 and w.bluez.on
 
 
 def test_radio_goes_on_for_known_headphones(real):
