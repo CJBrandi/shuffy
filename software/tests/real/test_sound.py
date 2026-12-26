@@ -1,0 +1,177 @@
+"""Real ALSA and MPD. The loudness is measured, not read back."""
+
+import shutil
+import subprocess
+import time
+from array import array
+from pathlib import Path
+
+import pytest
+from conftest import run, until
+from sound import RATE, loudest, tone
+
+from shuffy.core.services import ServiceError
+from shuffy.services.music import MusicService
+from shuffy.services.volume import VolumeService
+
+MUSIC = Path("/srv/music")
+
+
+@pytest.fixture(scope="module", autouse=True)
+def songs(card):
+    for n, seconds in (("a", 60), ("b", 60), ("c", 2.5), ("d", 60)):
+        tone(MUSIC / "Ann" / f"{n}.wav", seconds)
+    odd = MUSIC / "odd"
+    odd.mkdir(exist_ok=True)
+    for name in ('quo"te.wav', "back\\slash.wav", "さくら's.wav"):
+        shutil.copy(MUSIC / "Ann" / "c.wav", odd / name)
+    lists = MUSIC / "playlists"
+    lists.mkdir(exist_ok=True)
+    (lists / "Morning.m3u").write_text("Ann/b.wav\nnot/there.wav\nodd/さくら's.wav\n", encoding="utf-8")
+    (lists / "Empty.m3u").write_text("")
+    run("chmod", "-R", "a+rX", str(MUSIC))
+    yield
+    run("systemctl", "stop", "mpd", check=False)
+
+
+@pytest.fixture
+def volume():
+    return VolumeService()
+
+
+@pytest.fixture
+def music(volume):
+    service = MusicService(volume)
+    yield service
+    service.close()
+
+
+def do(service, call, **args):
+    return service.calls[call].run(args)
+
+
+def test_the_very_first_sound_is_not_too_loud(card):
+    """ALSA makes its control at the maximum. This has to be the first test: afterwards there is a control."""
+    assert "Shuffy Playback Volume" not in run("amixer", "-c", card, "controls")
+    recorder = subprocess.Popen(["arecord", "-q", "-D", "hw:sndrpihifiberry,1,0", "-f", "S32_LE", "-r", str(RATE), "-c", "2", "-t", "raw",
+                                 "-d", "4"], stdout=subprocess.PIPE)
+    time.sleep(0.3)
+    volume = VolumeService()
+    volume.prepare("wired")
+    player = subprocess.Popen(["aplay", "-q", "-d", "2", str(MUSIC / "Ann/a.wav")])
+    out, _ = recorder.communicate(timeout=15)
+    player.wait(10)
+    peak = max(map(abs, array("i", out)))
+    assert 0 < peak < 2**31 * 10 ** (-31 / 20)      # 30 % is -31.3 dB
+
+
+@pytest.mark.parametrize("percent, db", [(100, -9.0), (50, -23.7), (30, -31.3), (10, -43.7), (2, -58.8), (0, None)])
+def test_loudness(volume, percent, db):
+    volume.prepare("wired")
+    do(volume, "change", steps=(percent - 30) // 2)
+    assert volume.state()["percent"] == percent
+    player = subprocess.Popen(["aplay", "-q", str(MUSIC / "Ann/a.wav")])
+    try:
+        time.sleep(0.4)
+        found = loudest(0.3)
+    finally:
+        player.kill(), player.wait()
+    assert found is None if db is None else abs(found - db) < 0.3
+
+
+def test_two_programs_at_once_stay_below_full(volume):
+    """Each is at the limit, so together they are at most 6 dB more, and nothing is cut off."""
+    volume.prepare("wired")
+    do(volume, "change", steps=50)
+    players = [subprocess.Popen(["aplay", "-q", str(MUSIC / "Ann/a.wav")]) for _ in range(2)]
+    try:
+        time.sleep(0.5)
+        assert loudest(0.3) <= -2.9
+    finally:
+        for p in players:
+            p.kill(), p.wait()
+
+
+def test_music(music, volume):
+    page = until(lambda: (p := do(music, "list", what="songs"))["total"] == 7 and p)
+    names = [i["text"] for i in page["items"]]
+    assert {"a", "b", "c", "d", 'quo"te', "back\\slash", "さくら's"} == set(names)
+    assert [i["text"] for i in do(music, "list", what="playlists")["items"]] == ["Empty", "Morning"]
+    do(music, "play", what="songs", id=None, at=names.index("a"))
+    state = music.state()
+    assert state["title"] == "a" and state["playing"] and state["duration"] == 60.0
+    assert abs(loudest(0.3) - -31.3) < 0.3          # MPD itself does nothing to the loudness
+    do(music, "toggle")
+    assert not music.state()["playing"]
+    before = music.state()["elapsed"]
+    time.sleep(0.5)
+    assert music.state()["elapsed"] == before
+    do(music, "toggle"), do(music, "next")
+    assert music.state()["title"] == names[names.index("a") + 1] and music.state()["playing"]
+    do(music, "previous")
+    assert music.state()["title"] == "a"
+
+
+def test_a_song_ends_and_the_next_one_follows(music):
+    told = []
+    music.changed = lambda: told.append(music.state()["title"])
+    names = [i["text"] for i in do(music, "list", what="songs")["items"]]
+    do(music, "play", what="songs", at=names.index("c"))
+    until(lambda: music.state()["title"] == names[names.index("c") + 1], 6)
+    assert music.state()["playing"] and told[-1] == music.state()["title"]
+
+
+def test_playlist_and_its_end(music):
+    do(music, "play", what="playlist", id="Morning", at=1)
+    assert music.state()["title"] == "さくら's"
+    until(lambda: music.state()["ended"], 6)
+    assert not music.state()["playing"]
+    do(music, "toggle")
+    assert music.state()["title"] == "b" and music.state()["playing"]
+    with pytest.raises(ServiceError, match="This playlist is empty"):
+        do(music, "play", what="playlist", id="Empty")
+
+
+def test_new_and_deleted_songs(music):
+    do(music, "list", what="songs")
+    shutil.copy(MUSIC / "Ann/c.wav", MUSIC / "new.wav")
+    until(lambda: "new" in [i["text"] for i in do(music, "list", what="songs")["items"]], 15)
+    (MUSIC / "new.wav").unlink()
+    until(lambda: "new" not in [i["text"] for i in do(music, "list", what="songs")["items"]], 15)
+
+
+def test_mpd_is_killed_and_restarted(music):
+    do(music, "play", what="songs")
+    told = []
+    def alive():
+        try:
+            return music.state() is not None
+        except ServiceError:
+            return False
+    music.changed = lambda: told.append(alive())
+    run("systemctl", "kill", "-s", "KILL", "mpd")
+    until(lambda: False in told)
+    until(alive, 15)
+    until(lambda: not music.state()["playing"])         # after a start it never sounds by itself
+    do(music, "play", what="songs", at=1)
+    assert music.state()["playing"]
+
+
+def test_shuffy_is_started_again_while_music_plays(music):
+    do(music, "play", what="songs", at=0)
+    again = MusicService(VolumeService())
+    try:
+        assert again.state()["playing"] and again.state()["title"] == music.state()["title"]
+    finally:
+        again.close()
+    until(lambda: not music.state()["playing"])         # close() pauses
+
+
+def test_the_volume_cannot_be_set(music, volume, monkeypatch):
+    music.state()
+    monkeypatch.setenv("PATH", "/nothing")
+    volume._ready.clear()
+    with pytest.raises(ServiceError, match="No sound"):
+        do(music, "play", what="songs")
+    monkeypatch.undo()
+    assert loudest(0.2) is None

@@ -1,14 +1,25 @@
-"""The real services: what shuffy does with music, volume and radios on the device.
+"""The real services: what shuffy does with music, volume, radios and the device itself.
 
 They have the calls and states of the simulator's pretend ones (sim/pretend.py).
-Wi-Fi, Bluetooth and the device's own settings are not built yet.
 """
 
+from collections.abc import Callable
+
 from ..core.services import Service
-from .music import MusicService
-from .volume import VolumeService
+from ..core.settings import Settings
+from ..manifest import Manifest
 
 
-def real_services() -> list[Service]:
+def real_services(settings: Settings, apps: Callable[[], list[Manifest]], bus=None) -> list[Service]:
+    from ..bus import Bus       # not above: the simulator needs parts of this folder, but not jeepney
+    from .bluetooth import BluetoothService
+    from .music import MusicService
+    from .system import SystemService
+    from .volume import VolumeService
+    from .wifi import WifiService
+    bus = bus or Bus()
     volume = VolumeService()
-    return [volume, MusicService(volume)]
+    music = MusicService(volume)
+    bluetooth = BluetoothService(bus, volume, music)
+    bluetooth.begin()           # at once: known headphones may connect by themselves
+    return [volume, music, WifiService(bus), bluetooth, SystemService(settings, apps, bus)]

@@ -2,7 +2,7 @@
 
 For the emulator, which imitates these parts. Belongs to `2026-12-25-shuffy-real-services.md`.
 
-Status: **sections 1 and 2 are built** (`software/shuffy/services/music.py`, `volume.py`), tested with a pretend MPD and ALSA only. The rest is a draft without code. Written from documentation and from memory. **[?]** still has to be confirmed on real Linux. When the code differs, this file is changed in the same commit.
+Status: **built** (`software/shuffy/services`), and checked with Debian 13: MPD 0.24.4, NetworkManager 1.52.1, BlueZ 5.82, BlueALSA 4.3.1 (`software/tests/real`, pretend radios and sound card). When the code differs, this file is changed in the same commit.
 
 Not used: `nmcli`, `bluetoothctl`, `hostnamectl`, `timedatectl`, `alsactl`, `python3-dbus`, GLib.
 
@@ -19,6 +19,7 @@ Not used: `nmcli`, `bluetoothctl`, `hostnamectl`, `timedatectl`, `alsactl`, `pyt
 - Also in `status`: `updating_db` while MPD is still looking for songs.
 - Not used: `next`, `previous`, `noidle`, `setvol`, `random`, `find`, `list`, `lsinfo`, `seek`, `albumart`
 - Handled specially: `ACK [50@...]` (no such song or playlist), connection refused or closed, `error` in `status` (sound card gone)
+- Without the folder `playlists`, `listplaylists` answers `ACK [52@0] {listplaylists} Failed to open ...`. That is a shuffy without playlists, not one without music.
 
 ## 2. Programs
 Bare name, argument list, no shell.
@@ -56,8 +57,12 @@ System bus: `DBUS_SYSTEM_BUS_ADDRESS`, otherwise the standard socket. Client: je
 | `.Settings.Connection` | `GetSettings`, `Update`, `Delete` |
 | `.IP4Config` | `AddressData` |
 
-- State 100 is connected, 120 is failed. Reason 7 (no secrets) is a wrong password **[?]**, 53 is network not found, 5 and 15 to 17 are no address.
-- `RequestScan` refused because the last search was a moment ago: ignored **[?]**
+- State 100 is connected, 120 is failed. Taken from the signal `StateChanged`, because `StateReason` is overwritten a moment later.
+- Wrong password with WPA2: 120 with reason 7 (no secrets), after about 7 seconds.
+- **Wrong password with WPA3, or WPA2 and WPA3 together: 120 with reason 53 (network not found), after 25 seconds.** Never 7. States: 40, 50, 60, 40, 50, 120. shuffy says "Wrong password" if the network is seen and strong enough (25 or more), otherwise "No answer".
+- A new network that failed stays saved until it is deleted. shuffy deletes it.
+- `RequestScan` refused because the last search was a moment ago: ignored.
+- Just switched on, `State` is 20 for a moment, and a search ends at once with nothing. shuffy waits up to 5 seconds for 30.
 - Whether there is internet behind the network is not looked at.
 
 **`org.bluez`**
@@ -68,12 +73,15 @@ System bus: `DBUS_SYSTEM_BUS_ADDRESS`, otherwise the standard socket. Client: je
 | `AgentManager1` at `/org/bluez` | `RegisterAgent(path, "NoInputNoOutput")`, `RequestDefaultAgent` |
 | `Agent1`, ours, called by BlueZ | `RequestAuthorization`, `AuthorizeService`, `Cancel`, `Release` |
 | `Adapter1` | `Powered` (read, write), `SetDiscoveryFilter`, `StartDiscovery`, `StopDiscovery`, `RemoveDevice` |
-| `Device1` | `Address`, `Name`, `Alias`, `UUIDs`, `Paired`, `Trusted` (write), `Connected`; `Pair`, `Connect`, `Disconnect` |
+| `Device1` | `Address`, `Name`, `Alias`, `UUIDs`, `Class`, `Paired`, `Trusted` (write), `Connected`; `Pair`, `Connect`, `Disconnect` |
 
-- Only devices with UUID `0000110b-0000-1000-8000-00805f9b34fb` (plays sound) are shown.
+- Shown are devices with UUID `0000110b-0000-1000-8000-00805f9b34fb` (plays sound), and new ones whose `Class` says audio: before the first connection they may not say everything they can do.
+- `SetDiscoveryFilter` with `Transport` `bredr`.
+- `Powered` while it is being switched already: `org.bluez.Error.Busy`. shuffy tries again for 2 seconds.
+- With several radios, `GetManagedObjects` has them in any order. shuffy uses the one with the lowest name, `hci0`.
 - Handled specially, all `org.bluez.Error.`: `AuthenticationFailed`, `AuthenticationRejected`, `AuthenticationTimeout`, `ConnectionAttemptFailed`, `Failed`, `NotReady`, `InProgress`, `AlreadyExists`
 
-**`org.bluealsa`** at `/org/bluealsa`: `GetManagedObjects`, `InterfacesAdded`, `InterfacesRemoved`; `PCM1` with `Device` and `Transport` **[?]**. It appears shortly after `Device1.Connected` and goes away with the headphones.
+**`org.bluealsa`** at `/org/bluealsa`: `GetManagedObjects`, `InterfacesAdded`, `InterfacesRemoved`; `PCM1` with `Device` (the path of the `Device1` in BlueZ) and `Transport` (`A2DP-source`). It appears shortly after `Device1.Connected` and goes away with the headphones.
 
 **`org.freedesktop.hostname1`** at `/org/freedesktop/hostname1`: `SetStaticHostname(name, false)`, `SetHostname(name, false)`
 

@@ -17,7 +17,7 @@ class World:
         self.clock, self.waited = Clock(), []
         self.settings = Settings(tmp_path / "device")
         self.services = {s.name: s for s in pretend_services(
-            self.settings, list(apps), clock=self.clock, wait=self.waited.append, rng=random.Random(1), **options)}
+            self.settings, lambda: list(apps), clock=self.clock, wait=self.waited.append, rng=random.Random(1), **options)}
         self.changes = []
         for name, s in self.services.items():
             s.changed = lambda name=name: self.changes.append(name)

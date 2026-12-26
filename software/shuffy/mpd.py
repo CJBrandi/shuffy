@@ -140,7 +140,13 @@ class MPDClient:
     def playlists(self) -> dict[str, list[str]]:
         """Name -> files, also those that are not there."""
         out = {}
-        for line in self.command("listplaylists"):
+        try:
+            lines = self.command("listplaylists")
+        except MPDError as exc:
+            if exc.code is None:
+                raise           # the connection
+            return out          # there is no folder for them
+        for line in lines:
             if line.startswith("playlist: "):
                 name = line.removeprefix("playlist: ")
                 try:
@@ -166,8 +172,8 @@ class MPDClient:
                 first += exc.at + 1
         return missing
 
-    def output(self, name: str):
-        """Only this one. Does nothing if MPD has no output of that name."""
+    def output(self, name: str, again: bool = False):
+        """Only this one. Does nothing if MPD has no output of that name. `again`: close it first."""
         found, number = {}, ""
         for line in self.command("outputs"):
             key, _, value = line.partition(": ")
@@ -176,6 +182,8 @@ class MPDClient:
             elif key == "outputname":
                 found[value] = number
         if name in found:
+            if again:
+                self.command(f"disableoutput {found[name]}")
             self.command(f"enableoutput {found[name]}")
             for other in found.keys() - {name}:
                 self.command(f"disableoutput {found[other]}")

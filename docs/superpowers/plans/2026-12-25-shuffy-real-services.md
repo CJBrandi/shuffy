@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-Status: **waiting for the owner's review. Nothing built.**
+Status: **built.** Tested with pretend programs, and with the real MPD, ALSA, NetworkManager, BlueZ and BlueALSA of Debian 13 on pretend radios and a pretend sound card (`software/tests/real`). Nothing has run on a real shuffy: `docs/hardware-test.md` is what to check there.
 
 **Goal:** Music and Settings do on a real shuffy what they do in the simulator: play songs, change the volume, join Wi-Fi, use Bluetooth headphones, rename the device.
 

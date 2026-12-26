@@ -5,6 +5,7 @@ import threading
 import pytest
 from helpers import APPS, Person, write_app
 
+from shuffy.core.services import ServiceError
 from shuffy.core.settings import Settings
 from shuffy.manifest import load_manifest
 
@@ -412,3 +413,34 @@ def test_wifi_that_stops_working_while_it_connects(p):
     connection.set()
     p.r.run_for(0.3)
     p.sees("No answer from inside")
+
+
+def test_a_volume_that_cannot_be_changed_says_so(p):
+    call = p.services["volume"].calls["change"]
+    def broken(args):
+        raise ServiceError("No sound")
+    p.choose("Volume")
+    p.sees("Wired headphones")
+    p.services["volume"].calls["change"] = call._replace(run=broken)
+    p.turn(1)
+    p.sees("can't change")
+    p.services["volume"].calls["change"] = call
+    p.turn(1)
+    p.sees("Wired headphones")
+    assert p.state("volume")["percent"] == 32
+
+
+def test_waiting_moves_but_does_not_draw_all_the_time(p):
+    search = slow(p)
+    p.choose("Wi-Fi")
+    p.sees("Searching...")
+    before = len(p.r.shown)
+    p.r.run_for(1.5)
+    pictures = p.r.shown[before:]
+    assert 3 <= len(pictures) <= 8 and len(set(pictures)) >= 3
+    search.set()
+    p.sees(chosen=" Home")
+    p.r.run_for(0.3)
+    before = len(p.r.shown)
+    p.r.run_for(0.8)
+    assert len(p.r.shown) == before         # and a list stands still

@@ -23,7 +23,7 @@ from ..manifest import API
 from .data import Data
 from .screen import Screen
 from .services import Music, Volume, Wifi
-from .ui import Ui
+from .ui import MOVE_S, Ui
 
 NOT_STARTED = "Start this app with: shuffy sim <folder>"
 MAX_OPEN = 8            # requests sent and not answered; the core refuses more
@@ -210,7 +210,7 @@ class App:
         waiting = self._receive(wait=True)
         self._welcomed = True
         self.permissions = tuple(waiting.pop(0)["permissions"])     # the first message is always the welcome
-        last = next_tick = time.monotonic()
+        last = next_tick = moved = time.monotonic()
         while True:
             for message in waiting:
                 self._handle(message)
@@ -226,8 +226,12 @@ class App:
                 return
             self._tell_clicks()
             self._ask()
+            if self.ui.moving and now >= moved + MOVE_S:
+                moved, self._dirty = now, True
             self._show()
             pause = max(0.0, next_tick - time.monotonic()) if self._tick else None
+            if self.ui.moving:
+                pause = MOVE_S if pause is None else min(pause, MOVE_S)
             for key, _ in selector.select(pause):
                 if key.fileobj == self._wake_r:
                     os.read(self._wake_r, 4096)

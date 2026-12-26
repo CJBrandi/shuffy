@@ -9,12 +9,9 @@ Failure rules, the same as in shuffy.app:
     systemd starts it again.
   - GPIO24 (LATCH) is not touched here at all. The systemd shutdown hook drives it low.
 
-Music and volume are real (shuffy/services). They need etc/asound-os.conf and etc/mpd-os.conf in
-place of today's two files; without them there is no sound at all, never a loud one. Wi-Fi,
-Bluetooth and the device's settings are not there yet: Settings says so.
-
-Apps run as ordinary processes of the same user, which is root in shuffy.service. There is
-no sandbox yet: only start apps you trust.
+Music, volume, Wi-Fi, Bluetooth and the device's settings are in shuffy/services. The sound needs
+etc/asound-os.conf and etc/mpd-os.conf in place of today's two files; without them there is no sound
+at all, never a loud one. A part of Linux that is missing makes its screen say so, nothing else.
 """
 
 import argparse
@@ -129,12 +126,13 @@ def main(argv: list[str] | None = None):
     stop = threading.Event()
     store = Store(args.data)
     app_service = AppService(Installer(store, args.apps, args.data / "data"))
+    settings = Settings(args.data / "device")
     runner = ProcessRunner(args.data / "data", on_line=lambda line: log.info("app: %s", line))
     with tempfile.TemporaryDirectory(prefix="shuffy-") as folder:
         core = Core(show=surface.show_frame, controls=knob, apps=find_apps(args.apps, store), poweroff=poweroff,
-                    runner=runner, socket_path=Path(folder) / "app.sock", services=[app_service, *real_services()],
+                    runner=runner, socket_path=Path(folder) / "app.sock", services=[app_service, *real_services(settings, lambda: core.apps)],
                     own=lambda app: app.folder.resolve().parent == args.apps.resolve(),     # its place, not its id
-                    boot=Settings(args.data / "device").start_app)
+                    boot=settings.start_app)
         commands = CommandServer(command_path(args.data), core, runner, lambda: find_apps(args.apps, store))
         app_service.installer.changed = commands.tell
         try:

@@ -5,6 +5,7 @@ the function you give, after the screen has closed, so that function may open th
 """
 
 import textwrap
+import time
 from collections.abc import Callable
 
 from .keyboard import Keyboard
@@ -12,6 +13,7 @@ from .screen import LINE_H, Screen
 
 COLUMNS = 21
 PART = 50       # rows of a long menu that are fetched at once
+MOVE_S = 0.25   # how often a screen that waits moves
 ROW_H = 10      # letters are 11 high: only the tails of g, p and y touch the next row
 
 
@@ -125,6 +127,8 @@ class _Busy:
     def draw(self, s: Screen):
         for i, line in enumerate(self.lines[:3]):
             s.text((s.WIDTH - s.text_width(line)) // 2, 12 + i * LINE_H, line)
+        step = int(time.monotonic() / MOVE_S) % 10      # there and back: it may take a minute, and must not look stuck
+        s.rect(34 + 10 * min(step, 10 - step), 48, 10, 2, fill=True)
         hint = "hold: leave"
         s.text((s.WIDTH - s.text_width(hint)) // 2, 53, hint)
 
@@ -218,6 +222,11 @@ class Ui:
     def clear(self):
         """Take all open screens away, without calling anything. An app.ask() that still waits is given up."""
         self._screens.clear()       # the same list: Busy looks into it
+
+    @property
+    def moving(self) -> bool:
+        """Does the open screen change by itself?"""
+        return bool(self._screens) and isinstance(self._screens[-1], _Busy)
 
     @staticmethod
     def row(left: str, right: str = "") -> str:

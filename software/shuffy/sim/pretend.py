@@ -3,16 +3,16 @@
 The real services have the same calls and states, so the apps cannot tell the difference.
 """
 
-import importlib.metadata
 import random
 import threading
 import time
 from collections.abc import Callable
 
 from ..core.services import Call, Service, ServiceError, arg
-from ..core.settings import NAME_LENGTH, Settings, host_name
+from ..core.settings import Settings
 from ..manifest import Manifest
 from ..services.library import Library, Song
+from ..services.system import SystemService
 
 SEARCH_S, CONNECT_S = 2.0, 1.5
 VOLUME_STEP = 2
@@ -267,53 +267,25 @@ class PretendBluetooth(Service):
         return {"name": self.DEVICES.get(self._connected)}
 
 
-class PretendSystem(Service):
-    name = "system"
+class PretendSystem(SystemService):
+    """The real one, but it does not touch the computer it runs on."""
 
-    def __init__(self, settings: Settings, apps: list[Manifest], wait):
-        super().__init__()
-        self._settings, self._wait = settings, wait
-        self._apps = apps       # the simulator changes this list when apps are installed or removed
-        self.calls = {"apps": Call(lambda args: [{"id": i, "name": n} for i, n in self._names.items()], own=True),
-                      "start_app": Call(self._start_app, own=True), "rename": Call(self._rename, own=True),
-                      "about": Call(self._about, own=True), "check_update": Call(self._check_update, own=True)}
+    def __init__(self, settings: Settings, apps: Callable[[], list[Manifest]], wait):
+        super().__init__(settings, apps)
+        self._wait = wait
 
-    @property
-    def _names(self) -> dict[str, str]:
-        return {a.id: a.name for a in sorted(self._apps, key=lambda a: a.name.casefold()) if a.id != "shuffy.settings"}
-
-    def _start_app(self, args: dict):
-        app_id = arg(args, "id", str, None)
-        if app_id is not None and app_id not in self._names:
-            raise ServiceError("That app is gone")
-        self._settings.start_app = app_id
-        self.changed()
-
-    def _rename(self, args: dict):
-        name = arg(args, "name", str).strip()
-        if not 1 <= len(name) <= NAME_LENGTH or not name.isprintable():
-            raise ServiceError(f"A name has 1 to {NAME_LENGTH} characters")
-        self._settings.device_name = name
-        self.changed()
+    def _name_in_network(self, host: str):
+        pass
 
     def _about(self, args: dict) -> dict:
-        try:
-            version = importlib.metadata.version("shuffy")
-        except importlib.metadata.PackageNotFoundError:
-            version = "unknown"
-        return {"version": version, "system": "Simulator", "storage": "12 GB free"}
+        return {**super()._about(args), "system": "Simulator", "storage": "12 GB free"}
 
     def _check_update(self, args: dict) -> str:
         self._wait(CONNECT_S)
         return "This is a simulator. There is nothing to update."
 
-    def state(self) -> dict:
-        start = self._settings.start_app
-        return {"name": self._settings.device_name, "host": host_name(self._settings.device_name), "start_app": start,
-                "start_name": self._names.get(start, "Menu")}
 
-
-def pretend_services(settings: Settings, apps: list[Manifest], *, clock: Callable[[], float] = time.monotonic,
+def pretend_services(settings: Settings, apps: Callable[[], list[Manifest]], *, clock: Callable[[], float] = time.monotonic,
                      wait: Callable[[float], None] = time.sleep, rng: random.Random | None = None,
                      songs: list[Song] | None = None, playlists: dict[str, list[str]] | None = None) -> list[Service]:
     if songs is None:

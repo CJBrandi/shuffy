@@ -8,6 +8,7 @@ from shuffy import App
 app = App()
 music: dict = {}                    # what the player does, see docs/apps/protocol.md
 volume = None                       # or {"percent", "output"}; music plays without it too
+stuck = None                        # when turning did not change the volume
 heard = 0.0                         # when `music` arrived: the song goes on without news
 back = None                         # what leads from the playing screen to where the user came from
 
@@ -31,8 +32,13 @@ def music_changed(state):
 
 
 def volume_changed(state):
-    global volume
-    volume = state
+    global volume, stuck
+    volume, stuck = state, None
+
+
+def volume_stuck(error):
+    global stuck
+    stuck = time.monotonic()
 
 
 def music_failed(error):
@@ -67,7 +73,7 @@ def triple():
 @app.on_move
 def move(steps):
     if back:
-        app.volume.change(steps)
+        app.volume.change(steps, volume_stuck)
 
 
 @app.on_back
@@ -104,7 +110,9 @@ def draw(screen):
         screen.text(8, 0, "playing")
     else:
         screen.text(0, 0, "stopped" if music["ended"] else "paused")
-    if volume:
+    if stuck and time.monotonic() < stuck + 2:     # not a message, which would cover the song
+        screen.text(screen.WIDTH - screen.text_width("can't change"), 0, "can't change")
+    elif volume:
         level = "BT " * (volume["output"] == "bluetooth") + f"{volume['percent']}%"
         screen.text(screen.WIDTH - screen.text_width(level), 0, level)
 
