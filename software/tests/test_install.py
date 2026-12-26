@@ -1,50 +1,88 @@
-"""Static checks of install.sh, plus its music section run inside a temp folder."""
+"""Static checks of install.sh and the files in etc/, plus its music section run inside a temp folder.
+
+The whole installer runs in tests/device, on a started Raspberry Pi OS.
+"""
 
 import os
 import pathlib
 import pwd
+import re
 import stat
 import subprocess
+import tomllib
 
 import pytest
 
-from shuffy import bootconfig
+import shuffy
+from shuffy import bootconfig, system_setup
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INSTALL = (ROOT / "install.sh").read_text()
+CODE = "\n".join(line for line in INSTALL.splitlines() if not line.lstrip().startswith("#"))
+UNIT = (ROOT / "etc/systemd/system/shuffy.service").read_text()
 
 
 def test_install_script_is_valid_sh():
-    subprocess.run(["sh", "-n", str(ROOT / "install.sh")], check=True)
+    for script in ("install.sh", "etc/shuffy-command", "etc/shuffy-latch"):
+        subprocess.run(["sh", "-n", str(ROOT / script)], check=True)
 
 
 def test_everything_the_code_imports_is_installed():
-    packages = INSTALL.split("apt-get install -y")[1].split("\nif ")[0].split()
-    for name in ["python3-venv", "python3-pil", "python3-spidev", "python3-lgpio",
-                 "python3-evdev", "mpd", "raspi-utils"]:
+    packages = CODE.split('PACKAGES="')[1].split('"')[0].split()
+    for name in ["python3-pil", "python3-spidev", "python3-lgpio", "python3-evdev", "python3-luma.oled", "python3-jeepney", "python3-pip",
+                 "mpd", "bluez-alsa-utils", "libasound2-plugin-bluez", "raspi-utils"]:
         assert name in packages
-    assert "luma.oled" in INSTALL and "--system-site-packages" in INSTALL
 
 
-def test_mpd_socket_is_disabled_after_mpd_is_enabled():
-    assert INSTALL.index("systemctl enable mpd.service") < INSTALL.index("systemctl disable mpd.socket")
+def test_nothing_is_changed_before_the_checks():
+    first_change = min(CODE.index(word) for word in ("mkdir", "rm -rf", "apt-get", "dpkg --configure"))
+    assert max(CODE.index(word) for word in ("Nothing was changed.\"\nfi", "1 GB of free space", "is not complete")) < first_change
+
+
+def test_it_never_restarts_and_never_touches_the_latch():
+    assert not re.search(r"\breboot\b|shutdown|systemctl (poweroff|restart)", CODE.split("cat <<END")[0])
+    assert "pinctrl 24" not in CODE and "GPIO24" not in CODE
+
+
+def test_the_service_starts_shuffy_os():
+    assert "ExecStart=/usr/bin/python3 -m shuffy.core\n" in UNIT and "mpd" not in UNIT
+    assert "Type=notify" in UNIT and "StartLimitIntervalSec=0" in UNIT and "KillMode=mixed" in UNIT
+    seconds = float(UNIT.split("WatchdogSec=")[1].split()[0])
+    from shuffy.core.__main__ import WATCHDOG_S
+    assert 2 * WATCHDOG_S < seconds
+
+
+def test_latch_hook_and_boot_settings_are_installed():
+    targets = {to: mode for _, to, mode in system_setup.FILES}
+    assert targets["/usr/lib/systemd/system-shutdown/shuffy-latch"] == 0o755
+    assert ("/boot/firmware/config.txt", "config.txt") in system_setup.EDITED
+    assert all((ROOT / "etc" / name).is_file() for name, _, _ in system_setup.FILES)
 
 
 def test_mpd_config_and_sound_card():
-    mpd = (ROOT / "etc/mpd.conf.shuffy").read_text().split()
+    mpd = (ROOT / "etc/mpd-os.conf").read_text().split()
     assert mpd[mpd.index("music_directory") + 1] == '"/srv/music"'
-    assert mpd[mpd.index("user") + 1] == '"mpd"'
-    asound = (ROOT / "etc/asound.conf").read_text()
-    cards = [line.split()[1] for line in asound.splitlines() if line.split()[:1] == ["card"]]
-    assert cards == ["sndrpihifiberry"]
+    assert mpd[mpd.index("user") + 1] == '"mpd"' and mpd[mpd.index("bind_to_address") + 1] == '"127.0.0.1"'
+    asound = (ROOT / "etc/asound-os.conf").read_text()
+    cards = {line.split()[1] for line in asound.splitlines() if line.split()[:1] == ["card"]}
+    assert cards == {"sndrpihifiberry"}
     assert "dtoverlay=hifiberry-dac" in bootconfig.BLOCK          # the driver that makes a card of that name
-    assert 'mixer_type "software"' in " ".join(mpd)
 
 
-def run_music_section(tmp_path):
-    section = "set -eu\n" + INSTALL[INSTALL.index('echo "== music'):INSTALL.index("if [ -e /etc/mpd.conf ]")]
-    env = dict(os.environ, MUSIC=str(tmp_path / "srv/music"), HOME_DIR=str(tmp_path / "home"),
-               USER_NAME=pwd.getpwuid(os.getuid()).pw_name)
+def test_version(tmp_path, monkeypatch):
+    here = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    line = re.search(r'VERSION="\$\((.*)\)"', INSTALL)[1].replace("$SRC", str(ROOT))
+    assert subprocess.run(["sh", "-c", line], capture_output=True, text=True).stdout.strip() == here
+    (tmp_path / "shuffy").mkdir()
+    monkeypatch.setattr(shuffy, "__file__", str(tmp_path / "shuffy/__init__.py"))
+    (tmp_path / "VERSION").write_text("7.8.9\n")
+    assert shuffy.version() == "7.8.9"
+
+
+def run_music_section(tmp_path, owner=True):
+    section = "set -eu\n" + INSTALL[INSTALL.index('if [ ! -d "$MUSIC" ]'):INSTALL.index("# -- what is not needed")]
+    env = dict(os.environ, MUSIC=str(tmp_path / "srv/music"), HOME_DIR=str(tmp_path / "home") if owner else "",
+               OWNER=pwd.getpwuid(os.getuid()).pw_name if owner else "")
     (tmp_path / "srv").mkdir(exist_ok=True)
     (tmp_path / "home").mkdir(exist_ok=True)
     subprocess.run(["sh", "-c", section], env=env, check=True, capture_output=True)
@@ -55,6 +93,11 @@ def test_music_folder_is_0755_and_linked(tmp_path):
     music, link = run_music_section(tmp_path)
     assert stat.S_IMODE(music.stat().st_mode) == 0o755
     assert os.readlink(link) == str(music)
+
+
+def test_music_folder_without_a_user(tmp_path):
+    music, link = run_music_section(tmp_path, owner=False)
+    assert music.is_dir() and not link.is_symlink()
 
 
 @pytest.mark.parametrize("kind", ["folder", "file", "dangling link"])

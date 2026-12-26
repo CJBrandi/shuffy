@@ -9,3 +9,17 @@ def __getattr__(name):      # loaded only when asked for: the music player start
         from .sdk.screen import Screen
         return Screen
     raise AttributeError(f"module 'shuffy' has no attribute {name!r}")
+
+
+def version() -> str:
+    """The installer writes the file VERSION. On a computer, pip knows it."""
+    from importlib import metadata
+    from pathlib import Path
+    try:
+        return (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        pass
+    try:
+        return metadata.version("shuffy")
+    except metadata.PackageNotFoundError:
+        return "unknown"

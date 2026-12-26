@@ -21,7 +21,7 @@ class System:
 
     def __init__(self, folder: Path):
         self.root, self.ours, self.said = folder / "root", folder / "ours", []
-        self.units = {"mpd.service": "enabled", "mpd.socket": "enabled", "quiet.service": "disabled", "off.service": "masked", "fixed.service": "static"}
+        self.units = {"mpd.service": "enabled", "mpd.socket": "enabled", "quiet.service": "disabled", "off.service": "masked", "fixed.service": "static", "bluealsa.service": "enabled"}
         self.write("/etc/mpd.conf", "the first\n")
         self.write("/etc/secret.conf", "for root only\n", 0o600)
         self.write(CONFIG, "# config\ndtparam=audio=on\n")
@@ -49,6 +49,10 @@ class System:
     def run(self, command, **options):
         assert command[0] == "systemctl"
         verb, unit, out, code = command[1], command[-1], "", 0
+        if verb == "daemon-reload":
+            return type("Result", (), {"stdout": "", "returncode": 0})
+        if unit not in self.units and self.exists(f"/etc/systemd/system/{unit}"):
+            self.units[unit] = "disabled"
         state = self.units.get(unit, "not-found")
         if verb == "is-enabled":
             out, code = state + "\n", 0 if state in ("enabled", "static") else 1
@@ -56,6 +60,7 @@ class System:
             assert state not in ("masked", "not-found"), f"systemctl refuses to enable {unit}"
             self.units[unit] = "enabled"
         elif verb == "disable":
+            assert state != "masked", unit
             self.units[unit] = "disabled"
         elif verb == "mask":
             self.units[unit] = "masked"
@@ -73,7 +78,8 @@ class System:
         for p in sorted(self.root.rglob("*")):
             mode = stat.S_IMODE(p.lstat().st_mode) if not p.is_symlink() else None
             files[str(p.relative_to(self.root))] = (mode, os.readlink(p) if p.is_symlink() else p.read_text() if p.is_file() else None)
-        return files, dict(self.units)
+        ours = [u for u in self.units if u.startswith("shuffy") and not self.exists(f"/etc/systemd/system/{u}")]
+        return files, {u: state for u, state in self.units.items() if u not in ours}
 
 
 @pytest.fixture
@@ -260,3 +266,73 @@ def test_damaged_record_is_not_guessed(system):
     with pytest.raises(system_setup.SetupError, match="record.json"):
         system.setup().restore()
     assert system.read("/etc/mpd.conf") == "ours 1\n"
+
+
+# -- what the installer changes ----------------------------------------------------------------------
+ETC = Path(__file__).parents[2] / "etc"
+CMDLINE = "/boot/firmware/cmdline.txt"
+
+
+def test_everything_the_installer_changes_can_be_put_back(system):
+    system.write(CMDLINE, "console=tty1 root=PARTUUID=22d631a0-02 rootwait resize\n")
+    system.units |= {u: "enabled" for u in ("apt-daily.timer", "man-db.timer", "udisks2.service")}
+    before = system.picture()
+    s = system.setup()
+    system_setup.install(s, ETC, brought=["mpd", "bluez-alsa-utils"])
+    first = system.picture()
+    assert system.units["shuffy.service"] == "enabled" and system.units["mpd.socket"] == "masked"
+    assert {system.units[u] for u in ("mpd.service", "apt-daily.timer", "man-db.timer", "udisks2.service")} == {"disabled"}
+    assert system.read("/etc/mpd.conf") == (ETC / "mpd-os.conf").read_text() and system.read("/etc/asound.conf") == (ETC / "asound-os.conf").read_text()
+    assert "cgroup_enable=memory" in system.read(CMDLINE) and "gpio=24=op,dh" in system.read(CONFIG)
+    assert system.exists("/etc/shuffy-device") and os.access(system.root / "usr/local/bin/shuffy", os.X_OK) and os.access(system.root / "usr/lib/systemd/system-shutdown/shuffy-latch", os.X_OK)
+    system_setup.install(system.setup(), ETC, brought=[])
+    assert {k: v for k, v in system.picture()[0].items() if "shuffy-setup" not in k} == {k: v for k, v in first[0].items() if "shuffy-setup" not in k}
+    assert system.setup().restore() == []
+    # what came with the packages stays off: MPD would open its port to the whole network
+    assert system.picture() == (before[0], before[1] | {"mpd.service": "disabled", "mpd.socket": "disabled", "bluealsa.service": "disabled"})
+
+
+def test_who_had_mpd_before_gets_it_back(system):
+    before = dict(system.units)
+    system_setup.install(system.setup(), ETC, brought=[])
+    system.setup().restore()
+    assert system.units["mpd.service"] == before["mpd.service"] and system.units["mpd.socket"] == before["mpd.socket"]
+
+
+def test_the_word_in_cmdline_was_there_before(system):
+    system.write(CMDLINE, "console=tty1 cgroup_enable=memory\n")
+    assert system.setup().edit(CMDLINE, "cmdline.txt") is False
+    system.setup().restore()
+    assert system.read(CMDLINE) == "console=tty1 cgroup_enable=memory\n"
+
+
+def test_block_of_the_old_player_is_taken_out_too(system):
+    system.write(CONFIG, bootconfig.apply(system.read(CONFIG)))
+    assert system.setup().edit(CONFIG, "config.txt") is False
+    system.setup().restore()
+    assert system.read(CONFIG) == "# config\ndtparam=audio=on\n"
+
+
+def test_cloud_init_is_switched_off_and_on_again(system):
+    system.write("/etc/cloud/cloud.cfg", "x")
+    before = system.picture()
+    system_setup.main(["no-cloud-init"], system.setup())
+    assert system.exists("/etc/cloud/cloud-init.disabled")
+    system_setup.main(["restore"], system.setup())
+    assert system.picture() == before
+
+
+def test_restore_says_which_files_stay(system, capsys):
+    system.setup().put(system.source("ours\n"), "/etc/mpd.conf")
+    system.write("/etc/mpd.conf", "mine\n")
+    assert system_setup.main(["restore"], system.setup()) == 0
+    assert "/etc/mpd.conf was changed" in " ".join(system.said) and "/etc/mpd.conf.before-shuffy" in " ".join(system.said)
+
+
+def test_nothing_was_brought(system):
+    """What install.sh passes then is an empty text."""
+    system.units["man-db.timer"] = "enabled"
+    before = system.picture()
+    assert system_setup.main(["install", "--brought", ""], system.setup()) == 0 and system.units["man-db.timer"] == "disabled"
+    assert system_setup.main(["restore"], system.setup()) == 0
+    assert system.picture() == before

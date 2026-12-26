@@ -6,14 +6,19 @@ move, and doing everything again finishes what was cut off.
 
     <root>/var/lib/shuffy-setup/record.json     what was changed, and how it was before
     <root>/var/lib/shuffy-setup/originals/      the files as they were
+
+    python3 -m shuffy.system_setup install [--brought mpd,...]     used by install.sh
+    python3 -m shuffy.system_setup restore
 """
 
+import argparse
 import hashlib
 import json
 import os
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 from . import bootconfig
@@ -21,6 +26,30 @@ from . import bootconfig
 HOME = "/var/lib/shuffy-setup"
 NEW = ".shuffy-new"                 # a file that is being written
 OLD_PLAYER = ".shuffy-orig"         # what the installer of the old player kept
+
+
+FILES = [       # from software/etc, to the system, rights
+    ("mpd-os.conf", "/etc/mpd.conf", 0o644),
+    ("asound-os.conf", "/etc/asound.conf", 0o644),
+    ("shuffy-device", "/etc/shuffy-device", 0o644),
+    ("shuffy-command", "/usr/local/bin/shuffy", 0o755),
+    ("shuffy-latch", "/usr/lib/systemd/system-shutdown/shuffy-latch", 0o755),
+    ("systemd/system.conf.d/90-shuffy-watchdog.conf", "/etc/systemd/system.conf.d/90-shuffy-watchdog.conf", 0o644),
+    ("systemd/system/bluealsa.service.d/shuffy.conf", "/etc/systemd/system/bluealsa.service.d/shuffy.conf", 0o644),
+    ("systemd/system/userconfig.service.d/shuffy.conf", "/etc/systemd/system/userconfig.service.d/shuffy.conf", 0o644),
+    ("systemd/system/shuffy-first-start.service", "/etc/systemd/system/shuffy-first-start.service", 0o644),
+    ("systemd/system/shuffy.service", "/etc/systemd/system/shuffy.service", 0o644),
+]
+EDITED = [("/boot/firmware/config.txt", "config.txt"), ("/boot/firmware/cmdline.txt", "cmdline.txt")]
+OFF = {         # unit: the package it came with. shuffy starts MPD itself; bluealsa-aplay plays what other devices send
+    "mpd.service": "mpd", "bluealsa-aplay.service": "bluez-alsa-utils", "apt-daily.timer": "", "apt-daily-upgrade.timer": "", "man-db.timer": "", "e2scrub_all.timer": "", "e2scrub_reap.service": "",
+    "NetworkManager-wait-online.service": "", "ModemManager.service": "", "udisks2.service": "", "rpi-eeprom-update.service": "",
+}
+MASKED = {      # something else would start these: MPD's port for the whole network, and a login on the serial port
+    "mpd.socket": "mpd", "serial-getty@ttyS0.service": "", "serial-getty@ttyAMA0.service": "",
+}
+ON = {"bluealsa.service": "bluez-alsa-utils", "shuffy-first-start.service": "", "shuffy.service": ""}
+NO_CLOUD_INIT = "/etc/cloud/cloud-init.disabled"
 
 
 class SetupError(Exception):
@@ -164,9 +193,11 @@ class SystemSetup:
         file = self._at(path)
         if not file.exists():
             return False
-        self._record["edits"][path] = kind
         old = file.read_text(encoding="utf-8")
         new = bootconfig.EDITS[kind][0](old)
+        if new == old and path not in self._record["edits"] and bootconfig.BEGIN not in old:
+            return False        # it was there before us, so it stays
+        self._record["edits"][path] = kind
         self._save()
         if new != old:
             _write(file, new.encode(), stat.S_IMODE(file.stat().st_mode))
@@ -174,41 +205,52 @@ class SystemSetup:
         return new != old
 
     # -- services --------------------------------------------------------------------------------
+    def _state(self, unit: str) -> str:
+        return self._systemctl("is-enabled", unit) or "not-found"
+
+    def _bring(self, unit: str, verb: str, state: str):
+        """systemd is told once, at the end (reload): each time would take a second on the Pi."""
+        if state != {"enable": "enabled", "disable": "disabled", "mask": "masked"}[verb]:
+            self._systemctl(verb, "--no-reload", unit)
+
+    def reload(self):
+        self._systemctl("daemon-reload")
+
     def _systemctl(self, *words: str) -> str:
         result = self._run(["systemctl", *words], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         return (result.stdout or "").strip()
 
-    def _change(self, verb: str, unit: str):
-        state = self._systemctl("is-enabled", unit)
-        if verb != "enable" and state in ("", "not-found"):
+    def _change(self, verb: str, unit: str, before: str | None = None):
+        state = self._state(unit)
+        if verb != "enable" and state == "not-found":
             return
         if unit not in self._record["units"]:
-            self._record["units"][unit] = state or "not-found"
+            self._record["units"][unit] = before or state
             self._save()
         if state == "masked" and verb == "disable":     # it is off already
             return
-        self._systemctl(verb, unit)
+        self._bring(unit, verb, state)
 
-    def enable(self, unit: str):
-        self._change("enable", unit)
+    def enable(self, unit: str, before: str | None = None):
+        self._change("enable", unit, before)
 
-    def disable(self, unit: str):
-        self._change("disable", unit)
+    def disable(self, unit: str, before: str | None = None):
+        """`before`: what it goes back to, if not to what it is now."""
+        self._change("disable", unit, before)
 
-    def mask(self, unit: str):
-        self._change("mask", unit)
+    def mask(self, unit: str, before: str | None = None):
+        self._change("mask", unit, before)
 
     # -- back ------------------------------------------------------------------------------------
     def restore(self) -> list[str]:
         """Everything as it was. Returns the files that stay because somebody has changed them."""
         for unit, before in self._record["units"].items():
-            if before == "masked":
-                self._systemctl("mask", unit)
-                continue
-            if self._systemctl("is-enabled", unit) == "masked":
-                self._systemctl("unmask", unit)
-            if before in ("enabled", "disabled", "not-found"):
-                self._systemctl("enable" if before == "enabled" else "disable", unit)
+            state = self._state(unit)
+            if before != "masked" and state == "masked":
+                self._systemctl("unmask", "--no-reload", unit)
+                state = self._state(unit)
+            if before in ("masked", "enabled", "disabled", "not-found") and state != "not-found":
+                self._bring(unit, {"masked": "mask", "enabled": "enable"}.get(before, "disable"), state)
         for path, kind in self._record["edits"].items():
             file = self._at(path)
             if file.exists():
@@ -226,6 +268,7 @@ class SystemSetup:
             (self._home / "record.json").unlink(missing_ok=True)        # first: without it nothing is done again
             shutil.rmtree(self._home)
         self._record = self._load()
+        self.reload()
         return changed
 
     def _put_back(self, path: Path, entry: dict) -> bool:
@@ -244,3 +287,42 @@ class SystemSetup:
         elif there is not None:
             os.unlink(path)
         return True
+
+
+def install(setup: SystemSetup, etc: Path, brought: list[str]):
+    """Everything shuffy changes on a system. `brought`: packages that were not there before shuffy.
+    Their services stay off when shuffy goes: MPD would open its port to the whole network."""
+    for name, to, mode in FILES:
+        setup.put(etc / name, to, mode)
+    for path, kind in EDITED:
+        setup.edit(path, kind)
+    for units, change in ((OFF, setup.disable), (MASKED, setup.mask), (ON, setup.enable)):
+        for unit, package in units.items():
+            change(unit, "disabled" if package in brought else None)
+    setup.reload()
+
+
+def main(argv: list[str] | None = None, setup: SystemSetup | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python3 -m shuffy.system_setup")
+    parser.add_argument("what", choices=["install", "restore", "no-cloud-init"])
+    parser.add_argument("--brought", default="")
+    args = parser.parse_args(argv)
+    try:
+        setup = setup or SystemSetup()
+        etc = Path(__file__).resolve().parents[1] / "etc"
+        if args.what == "install":
+            install(setup, etc, [p for p in args.brought.split(",") if p])
+        elif args.what == "no-cloud-init":
+            setup.put(etc / "no-cloud-init", NO_CLOUD_INIT)
+        else:
+            for path in setup.restore():
+                original = Path(f"{path}.before-shuffy")
+                setup._say(f"{path} was changed since shuffy was installed, so it stays. How it was before shuffy, if it was there: {original}")
+    except (SetupError, OSError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

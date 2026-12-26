@@ -1,0 +1,3 @@
+#!/bin/sh
+# -P: Python does not look into the folder where somebody stands
+PYTHONPATH=/opt/shuffy/current exec /usr/bin/python3 -P -m shuffy.cli "$@"

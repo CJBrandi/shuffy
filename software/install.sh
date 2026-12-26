@@ -1,86 +1,117 @@
 #!/bin/sh
-# shuffy installer. Run ONCE with sudo on the Pi (Raspberry Pi OS Lite 64-bit, Trixie or Bookworm).
-# Safe to run again: packages, copies, config.txt block and units are replaced in place.
-# It does not reboot. Reboot yourself after it finishes.
+# Installs Shuffy OS on a Raspberry Pi with Raspberry Pi OS Lite, 64-bit, Trixie:   sudo sh install.sh
+#
+# Run it again to update, or to finish what was cut off. It never restarts the Pi: a restart cuts
+# the power of a shuffy. What it changes on the system is listed in shuffy/system_setup.py, which
+# keeps the originals: "sudo shuffy uninstall" puts them back.
+#
+# SHUFFY_IMAGE=1: this runs inside an SD card image that is being built, so nothing is started.
 set -eu
 
-if [ "$(id -u)" -ne 0 ]; then
-    echo "run as root: sudo sh install.sh" >&2
-    exit 1
+stop() { echo "$*" >&2; exit 1; }
+say() { echo "== $*"; }
+
+# -- may it run here? Nothing is changed before this is known --------------------------------------
+[ "$(id -u)" -eq 0 ] || stop "Run it with sudo: sudo sh install.sh"
+[ -r /etc/os-release ] && . /etc/os-release
+if [ "${VERSION_CODENAME:-}" != trixie ] || [ "$(dpkg --print-architecture 2>/dev/null)" != arm64 ] || [ ! -f /boot/firmware/config.txt ]; then
+    stop "shuffy needs Raspberry Pi OS Lite, 64-bit, Trixie. This is ${PRETTY_NAME:-something else}. Nothing was changed."
 fi
+[ "$(df -m --output=avail /opt | tail -1)" -ge 1000 ] || stop "shuffy needs 1 GB of free space on the card. Nothing was changed."
+exec 9> /run/lock/shuffy-install
+flock -n 9 || stop "Another installation is running."
+MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)"
+case "${SHUFFY_IMAGE:-}$MODEL" in
+    1*|*"Zero 2"*) ;;
+    *) echo "This is not a Raspberry Pi Zero 2 W (${MODEL:-unknown}). shuffy was made for that one; going on anyway." ;;
+esac
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
-INSTALL=/opt/shuffy
-CONFIG=/boot/firmware/config.txt
-USER_NAME="${SUDO_USER:-pi}"
-HOME_DIR="$(getent passwd "$USER_NAME" | cut -d: -f6)"
-MUSIC=/srv/music
-if [ -z "$HOME_DIR" ]; then
-    echo "user $USER_NAME not found: run as your normal user with: sudo sh install.sh" >&2
-    exit 1
+HOME_OF=/opt/shuffy
+VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' "$SRC/pyproject.toml")"
+[ -n "$VERSION" ] || stop "$SRC is not complete. Nothing was changed."
+
+# -- packages --------------------------------------------------------------------------------------
+say "Packages"
+KEEP=/var/lib/shuffy-setup
+mkdir -p "$KEEP"
+if [ ! -e "$KEEP/brought" ]; then       # written once: after a power cut, half of them may be there already
+    BROUGHT=
+    for p in mpd bluez-alsa-utils; do
+        [ "$(dpkg-query -W -f '${db:Status-Status}' $p 2>/dev/null)" = installed ] || BROUGHT="$BROUGHT,$p"
+    done
+    echo "${BROUGHT#,}" > "$KEEP/brought.new"; sync "$KEEP/brought.new"; mv "$KEEP/brought.new" "$KEEP/brought"
+fi
+export DEBIAN_FRONTEND=noninteractive
+PACKAGES="python3-pil python3-luma.oled python3-jeepney python3-spidev python3-lgpio python3-evdev python3-pip
+    mpd alsa-utils bluez bluez-alsa-utils libasound2-plugin-bluez raspi-utils network-manager"
+dpkg --configure -a                     # an installation that was cut off
+MISSING=
+for p in $PACKAGES; do
+    [ "$(dpkg-query -W -f '${db:Status-Status}' $p 2>/dev/null)" = installed ] || MISSING="$MISSING $p"
+done
+if [ -n "$MISSING" ]; then              # an update of shuffy alone needs no network
+    APT="apt-get -q -o DPkg::Lock::Timeout=300"
+    $APT update
+    $APT install -y --no-install-recommends $MISSING
 fi
 
-echo "== packages"
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y \
-    python3-venv python3-pil python3-spidev python3-lgpio \
-    python3-evdev mpd mpc alsa-utils raspi-utils
-if ! command -v pinctrl >/dev/null 2>&1; then
-    echo "WARNING: pinctrl not found. The shutdown hook falls back to raspi-gpio. Install raspi-utils if neither exists." >&2
-fi
-
-echo "== python code and display driver"
-python3 -m venv --system-site-packages "$INSTALL/venv"
-"$INSTALL/venv/bin/pip" install --quiet --upgrade luma.oled
-rm -rf "$INSTALL/shuffy"
-cp -a "$SRC/shuffy" "$INSTALL/shuffy"
-find "$INSTALL/shuffy" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
-
-echo "== config.txt (block between markers, backup kept)"
-if [ ! -e "$CONFIG.shuffy-orig" ]; then
-    cp -a "$CONFIG" "$CONFIG.shuffy-orig"
-fi
-PYTHONPATH="$INSTALL" python3 -m shuffy.bootconfig "$CONFIG"
-
-echo "== audio (dmix, one format)"
-if [ -e /etc/asound.conf ] && [ ! -e /etc/asound.conf.shuffy-orig ]; then
-    cp -a /etc/asound.conf /etc/asound.conf.shuffy-orig
-fi
-install -m 0644 "$SRC/etc/asound.conf" /etc/asound.conf
-
-echo "== systemd: watchdog, shutdown hook, service"
-install -d /etc/systemd/system.conf.d
-install -m 0644 "$SRC/etc/systemd/system.conf.d/90-shuffy-watchdog.conf" /etc/systemd/system.conf.d/
-install -d /usr/lib/systemd/system-shutdown
-install -m 0755 "$SRC/etc/shuffy-latch" /usr/lib/systemd/system-shutdown/shuffy-latch
-install -m 0644 "$SRC/etc/systemd/system/shuffy.service" /etc/systemd/system/shuffy.service
-
-echo "== music: $MUSIC (mode 0755, owned by $USER_NAME), MPD runs as user mpd"
-install -d -m 0755 "$MUSIC"
-chown "$USER_NAME" "$MUSIC"
-chmod 0755 "$MUSIC"
-if [ -e "$HOME_DIR/Music" ] || [ -L "$HOME_DIR/Music" ]; then
-    echo "$HOME_DIR/Music already exists: left as it is"
+# -- the program: complete next to the old one, then one move switches over --------------------------
+say "Shuffy OS $VERSION"
+NEW=$HOME_OF/versions/.new
+rm -rf "$NEW"; mkdir -p "$NEW"
+for part in shuffy apps etc; do cp -r "$SRC/$part" "$NEW/$part"; done
+find "$NEW" \( -name __pycache__ -o -name .DS_Store \) -prune -exec rm -rf {} +
+echo "$VERSION" > "$NEW/VERSION"
+chown -R root:root "$NEW"; chmod -R u=rwX,go=rX "$NEW"
+if [ -d $HOME_OF/current/shuffy ] && diff -rq -x __pycache__ "$NEW" $HOME_OF/current/ >/dev/null; then
+    rm -rf "$NEW"                       # it is this one already
 else
+    python3 -m compileall -q "$NEW/shuffy" "$NEW/apps"
+    N=1; while [ -e "$HOME_OF/versions/$VERSION-$N" ]; do N=$((N + 1)); done
+    sync -f "$NEW"
+    mv "$NEW" "$HOME_OF/versions/$VERSION-$N"
+    ln -sfn "versions/$VERSION-$N" $HOME_OF/current.new
+    mv -T $HOME_OF/current.new $HOME_OF/current
+    sync -f $HOME_OF
+fi
+
+# -- the system --------------------------------------------------------------------------------------
+say "Settings of the system"
+cd $HOME_OF/current
+PYTHONPATH=$HOME_OF/current python3 -m shuffy.system_setup install --brought "$(cat "$KEEP/brought")"
+
+OWNER="${SUDO_USER:-}"
+[ -n "$OWNER" ] && [ "$OWNER" != root ] || OWNER="$(getent passwd 1000 | cut -d: -f1)"
+groupadd -f --system shuffy             # who is in it may use the shuffy command without sudo
+[ -z "$OWNER" ] || usermod -aG shuffy "$OWNER"
+
+MUSIC=/srv/music
+HOME_DIR="$([ -z "$OWNER" ] || getent passwd "$OWNER" | cut -d: -f6)"
+say "Music: $MUSIC"
+if [ ! -d "$MUSIC" ]; then
+    install -d -m 0755 "$MUSIC"
+    [ -z "$OWNER" ] || chown "$OWNER" "$MUSIC"
+fi
+if [ -d "$HOME_DIR" ] && [ ! -e "$HOME_DIR/Music" ] && [ ! -L "$HOME_DIR/Music" ]; then
     ln -s "$MUSIC" "$HOME_DIR/Music"
-    chown -h "$USER_NAME" "$HOME_DIR/Music"
-    echo "linked $HOME_DIR/Music -> $MUSIC"
+    chown -h "$OWNER" "$HOME_DIR/Music"
 fi
-if [ -e /etc/mpd.conf ] && [ ! -e /etc/mpd.conf.shuffy-orig ]; then
-    cp -a /etc/mpd.conf /etc/mpd.conf.shuffy-orig
+
+# -- what is not needed any more ---------------------------------------------------------------------
+rm -rf $HOME_OF/shuffy $HOME_OF/venv    # the old player
+ls -dt $HOME_OF/versions/*/ | tail -n +3 | while read -r old; do
+    [ "$(readlink -f "$old")" = "$(readlink -f $HOME_OF/current)" ] || rm -rf "$old"
+done
+
+if [ -z "${SHUFFY_IMAGE:-}" ]; then
+    systemctl stop mpd.service mpd.socket 2>/dev/null || true       # Debian starts it at once, with its own settings
+    [ -x /usr/bin/pinctrl ] || echo "pinctrl is missing: shuffy could not switch its power off. Install raspi-utils." >&2
+    cat <<END
+
+Shuffy OS $VERSION is installed. It starts when the Pi starts the next time:
+    sudo poweroff
+then hold the knob until the screen lights up.
+To remove it: sudo shuffy uninstall
+END
 fi
-install -m 0644 "$SRC/etc/mpd.conf.shuffy" /etc/mpd.conf
-
-echo "== enable services (they start after the reboot, with the overlays)"
-systemctl daemon-reload
-systemctl enable mpd.service
-# Debian's mpd.socket would open port 6600 to the whole network and override
-# bind_to_address in mpd.conf. Enabling mpd.service pulls it in, so disable it.
-systemctl disable mpd.socket
-systemctl enable shuffy.service
-
-echo "== checks"
-if [ -x /usr/bin/pinctrl ] || command -v pinctrl >/dev/null 2>&1; then echo "pinctrl: ok"; fi
-bash -n "$SRC/etc/shuffy-latch" && echo "hook syntax: ok"
-aplay -l 2>/dev/null | grep -q sndrpihifiberry && echo "DAC sound card present" || echo "no sound card yet: expected until the reboot"
-echo "done. Reboot now: sudo reboot"

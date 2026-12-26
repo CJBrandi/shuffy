@@ -1,13 +1,12 @@
 """The device itself: its name, the app it starts with, what is on it."""
 
-import importlib.metadata
 import logging
 import platform
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from .. import config
+from .. import config, version
 from ..core.services import Call, Service, ServiceError, arg
 from ..core.settings import NAME_LENGTH, Settings, host_name
 from ..manifest import Manifest
@@ -62,11 +61,7 @@ class SystemService(Service):
             log.warning("the name is not known in the network: %s", exc)
 
     def _about(self, args: dict) -> dict:
-        try:
-            version = importlib.metadata.version("shuffy")
-        except importlib.metadata.PackageNotFoundError:
-            version = "unknown"
-        return {"version": version, "system": self._system(), "storage": _free(Path(config.MUSIC_DIR))}
+        return {"version": version(), "system": self._system(), "storage": _free(Path(config.MUSIC_DIR))}
 
     def _system(self) -> str:
         try:

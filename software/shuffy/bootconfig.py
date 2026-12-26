@@ -61,8 +61,23 @@ def remove(text: str) -> str:
     return text[:begin] + text[end + len(END) + 1:]
 
 
+MEMORY = "cgroup_enable=memory"      # the Zero 2 W starts with the opposite; apps have a limit
+
+
+def apply_cmdline(text: str) -> str:
+    """cmdline.txt is one line. Linux reads it at the start."""
+    if MEMORY in text.split():
+        return text
+    line = text.removesuffix("\n")
+    return f"{line} {MEMORY}{text[len(line):]}"
+
+
+def remove_cmdline(text: str) -> str:
+    return text.replace(f" {MEMORY}", "", 1)
+
+
 # what system_setup.py may do to a file that is not ours: (put our part in, take it out)
-EDITS = {"config.txt": (apply, remove)}
+EDITS = {"config.txt": (apply, remove), "cmdline.txt": (apply_cmdline, remove_cmdline)}
 
 
 def apply_file(path: str) -> bool:

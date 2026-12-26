@@ -77,3 +77,19 @@ def test_remove_gives_the_original_back(text):
 
 def test_remove_keeps_lines_added_later():
     assert bootconfig.remove(apply(ORIGINAL) + "arm_freq=900\n") == ORIGINAL + "arm_freq=900\n"
+
+
+LINE = "console=serial0,115200 console=tty1 root=PARTUUID=22d631a0-02 rootfstype=ext4 fsck.repair=yes rootwait resize cfg80211.ieee80211_regdom=DE\n"
+
+
+@pytest.mark.parametrize("text", [LINE, LINE.strip(), "root=/dev/sda1  quiet \n"])
+def test_cmdline_stays_one_line_and_keeps_every_word(text):
+    put, take = bootconfig.EDITS["cmdline.txt"]
+    new = put(text)
+    assert new.strip().count("\n") == 0 and new.split() == text.split() + ["cgroup_enable=memory"]
+    assert put(new) == new and take(new) == text
+
+
+def test_cmdline_keeps_words_that_came_later():
+    put, take = bootconfig.EDITS["cmdline.txt"]
+    assert take(put(LINE).replace("\n", " quiet\n")).split() == LINE.split() + ["quiet"]
