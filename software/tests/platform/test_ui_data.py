@@ -379,3 +379,22 @@ def test_clear_takes_everything_away(d):
     busy = d.ui.busy("Wait", lambda: d.answers.append("left"))
     d.ui.clear()
     assert not d.ui.open and not busy.close() and d.answers == []
+
+
+def test_waiting_looks_alive(d, monkeypatch):
+    """Connecting can take 40 seconds: something has to move."""
+    from shuffy.sdk import ui
+    now = [100.0]
+    monkeypatch.setattr(ui.time, "monotonic", lambda: now[0])
+    d.ui.busy("Connecting...", None)
+    assert d.ui.moving
+    pictures = set()
+    for _ in range(4):
+        d.shows("Connecting...")
+        s = ui.Screen()
+        d.ui.draw(s)
+        pictures.add(s.frame())
+        now[0] += 0.25
+    assert len(pictures) == 4
+    d.ui.message("Done")
+    assert not d.ui.moving

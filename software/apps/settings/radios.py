@@ -107,8 +107,8 @@ class WifiPage:
             self.app.ui.message(f"Connected to {network['name']}.", back)
 
         def failed(error):
-            again = password is not None and error == "Wrong password"
-            self.app.ui.message(error, (lambda: self._password(n, password)) if again else back)
+            again = error == "Wrong password"       # also of a known network: it was changed at the router
+            self.app.ui.message(error, (lambda: self._password(n, password or "")) if again else back)
         self.app.ask(f"Connecting to {network['name']}...", "wifi.join", {"id": network["id"], "password": password},
                      joined, back, failed)
 
@@ -192,7 +192,8 @@ class BluetoothPage:
     def _connect(self, device: dict, left, after_error=None):
         """after_error() follows the message that it did not work."""
         def failed(error):
-            self.app.ui.message(f"{error}\nPut the headphones in pairing mode.", after_error or left)
+            hint = "Are they switched on?" if device["known"] else "Put the headphones in pairing mode."
+            self.app.ui.message(f"{error}\n{hint}" if error == "No answer" else error, after_error or left)
         self.app.ask(f"Connecting to {device['name']}...", "bluetooth.connect", {"id": device["id"]},
                      lambda _: self.app.ui.message(f"Sound now comes from {device['name']}.", lambda: self.open(device["name"])),
                      left, failed)
