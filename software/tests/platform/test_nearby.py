@@ -157,6 +157,13 @@ def test_turning_does_nothing_there_and_back_leaves_the_app_only_from_the_list()
     assert not r.back()
 
 
+def test_an_error_over_a_page_is_left_with_one_hold():
+    r = radar(net("a"))
+    r.select()
+    r.failed("Wi-Fi is off", 1)
+    assert not r.back()
+
+
 def test_no_click_while_there_is_an_error():
     r = radar(net("a"))
     r.failed("No answer", 1)
@@ -248,3 +255,10 @@ def test_goes_out_of_range_while_looked_at(p):
     soon(p, "Home", "Out of range")
     p.services["wifi"].NETWORKS = {"Home": (1, True, True)}
     soon(p, "Signal: weak")
+
+
+def test_a_network_that_cannot_be_joined_says_so(p):
+    p.turn(2)
+    p.sees(chosen="School")
+    p.click()
+    p.sees("School", "shuffy cannot join it")

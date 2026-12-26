@@ -62,8 +62,8 @@ class Radar:
             self.history = [self.shown["strength"]]
 
     def back(self) -> bool:
-        """False if there is nothing to go back to."""
-        if not self.shown:
+        """False if there is nothing to go back to. An error covers the page, so then there is not."""
+        if not self.shown or self.error:
             return False
         self.shown = None
         self.move(0)        # its row may be gone

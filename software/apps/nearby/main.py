@@ -83,8 +83,13 @@ def draw_network(screen, network):
     screen.text(0, 11, name[21:42])
     if radar.in_range:
         screen.text(0, 24, f"Signal: {WORDS[network['strength']]}")
-        kind = "Password" if network["secure"] else "Open"
-        screen.text(0, 35, "Connected" if network["connected"] else kind)
+        if network["connected"]:
+            kind = "Connected"
+        elif not network["supported"]:
+            kind = "shuffy cannot join it"
+        else:
+            kind = "Password" if network["secure"] else "Open"
+        screen.text(0, 35, kind)
     else:
         screen.text(0, 24, "Out of range")
     # one column for each search, the newest at the right
