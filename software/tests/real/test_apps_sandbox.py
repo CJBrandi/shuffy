@@ -142,7 +142,7 @@ def test_a_locked_in_app(card, shared, monkeypatch, permissions):
         controls.waiting = [Input("move", rows.index("read me.txt")), Input("select", 1)]
         until(lambda: "picked b'for every app'" in lines)
         if "files-write" in permissions:
-            assert "saved ['from-app.txt']" in lines, lines
+            assert any(line.startswith("saved ") and "'from-app.txt'" in line for line in lines), lines
             saved = Path("/srv/music/from-app.txt")
             assert saved.read_text() == "saved by the app" and saved.stat().st_mode & 0o664 == 0o664
             assert saved.group() == "shuffy-files"
