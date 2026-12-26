@@ -229,6 +229,7 @@ class Device:
                 self._service.module = firmware.OS if not self.player else firmware.PLAYER if named == firmware.OS else named
             if self._service.module != named:
                 what = "the old player" if self.player else "Shuffy OS"
+                self._service.wants_mpd |= self.player      # it relied on its own shuffy.service for that; Shuffy OS starts MPD itself
                 self.say(f"starting {what} ({self._service.module}). On a real shuffy, shuffy.service starts {named}")
             self._pins = firmware.read_config((root / "config.txt").read_text(encoding="utf-8"))
             if self._pins.latch:
@@ -257,13 +258,16 @@ class Device:
         self.sound.reset(self._settings(root, "asound-os.conf", "asound.conf"))
         self.radios.start(paths.CARD)
         self._radios_changed()
+        self.mpd.settings = self._mpd_settings(root)        # for emu status, until something starts it
         if self._service.wants_mpd and "mpd" not in self.broken:
             await self._start_mpd(root)
 
-    async def _start_mpd(self, root: Path):
+    def _mpd_settings(self, root: Path) -> Settings:
         file = self._settings(root, "mpd-os.conf", "mpd.conf.shuffy")
-        settings = Settings.read(file.read_text(encoding="utf-8")) if file.is_file() else Settings([replace(o) for o in OS_OUTPUTS], "/srv/music/playlists")
-        await self.mpd.start(paths.CARD, settings)
+        return Settings.read(file.read_text(encoding="utf-8")) if file.is_file() else Settings([replace(o) for o in OS_OUTPUTS], "/srv/music/playlists")
+
+    async def _start_mpd(self, root: Path):
+        await self.mpd.start(paths.CARD, self._mpd_settings(root))
 
     def _loudness(self, device: str) -> str:
         pcm = self.sound.pcms.get(device)

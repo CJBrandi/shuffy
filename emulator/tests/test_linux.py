@@ -222,6 +222,7 @@ assert amixer("cget", ALSA).returncode == 1                         # no control
 assert silent("shuffy").returncode == 0 and "  : values=255,255" in amixer("cget", ALSA).stdout
 assert amixer("cset", ALSA, "144").returncode == 0 and "  : values=144,144" in amixer("cget", ALSA).stdout
 assert silent("shuffy_bluetooth").returncode == 1                   # no headphones
+assert subprocess.run(["systemctl", "start", "mpd"]).returncode == 0       # as Shuffy OS does. The older shuffy.service has started it already
 until(lambda: mpd("ping") == ["OK"])
 songs = [l[6:] for l in mpd("listallinfo") if l.startswith("file: ")]
 assert "demo/über.wav" in songs and "Title: Über" in mpd("listallinfo") and "Artist: Émile Noir" in mpd("listallinfo")
