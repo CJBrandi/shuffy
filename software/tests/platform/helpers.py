@@ -249,14 +249,15 @@ class Person:
         self._until(lambda: not any(self.now(t) or self.now(t, True) for t in texts), f"{texts} did not go")
 
     def type(self, text):
-        """Type with the knob. Letters of the first page only, and digits."""
-        groups = ["abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz", "01234", "56789"]
+        """Type with the knob. Letters of the first page only, digits, and spaces."""
+        groups = ["abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz", "01234", "56789", " "]
         at = 0
         for c in text:
             group = next(i for i, g in enumerate(groups) if c in g)
             self.r.controls.push("move", group - at)
-            self.r.controls.push("select")
-            self.r.controls.push("move", groups[group].index(c))
+            if c != " ":            # a space has no second step
+                self.r.controls.push("select")
+                self.r.controls.push("move", groups[group].index(c))
             self.push("select")
             at = group
         self.r.controls.push("move", -1 - at)       # Done is one step to the left of the first group
