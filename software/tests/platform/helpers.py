@@ -157,7 +157,7 @@ class Person:
         self.settings = Settings(tmp_path / "device")
         apps = [load_manifest(APPS / app), *others]
         self.waits = []         # put an Event here to make the next search or connection wait for it
-        services = [*pretend_services(self.settings, apps, wait=self._wait, **pretend), *more]
+        services = [*pretend_services(self.settings, lambda: apps, wait=self._wait, **pretend), *more]
         self.services = {s.name: s for s in services}
         self._whole = {name: self.services[name].state for name in broken}
         for name in broken:
