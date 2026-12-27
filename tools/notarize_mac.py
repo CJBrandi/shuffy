@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Signs the Mac emulator with the owner's certificate and has Apple notarize it. Only works on the owner's Mac.
+"""Signs the Mac emulator with the owner's certificate and has Apple notarize it. release.yml does this for every release.
 
-    tools/notarize_mac.py v0.4.0            # the one in this draft release, before it is published
-    tools/notarize_mac.py some/file.zip     # one on this computer
+    tools/notarize_mac.py emulator/dist/shuffy-emulator-mac.zip
 
-The Apple login is in the keychain: xcrun notarytool store-credentials. GifRelay uses the same one.
+The certificate must be in the keychain. The Apple login is a key in NOTARY_KEY_FILE, NOTARY_KEY_ID and NOTARY_ISSUER_ID,
+or without those the one that `xcrun notarytool store-credentials GifRelay` has put into the keychain.
 """
 
-import hashlib
 import json
 import os
 import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 IDENTITY = os.environ.get("SHUFFY_SIGN", "Developer ID Application")
-PROFILE = os.environ.get("SHUFFY_NOTARY", "GifRelay")
-NAME = "shuffy-emulator-mac.zip"
+LOGIN = (["--key", os.environ["NOTARY_KEY_FILE"], "--key-id", os.environ["NOTARY_KEY_ID"], "--issuer", os.environ["NOTARY_ISSUER_ID"]]
+         if "NOTARY_KEY_FILE" in os.environ else ["--keychain-profile", "GifRelay"])
 MACH_O = (b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe")
 # Apps for the shuffy may bring Python packages, and those are not signed with this certificate
 ENTITLEMENTS = {"com.apple.security.cs.disable-library-validation": True}
@@ -46,38 +46,19 @@ def notarize(file: Path):
         run("codesign", "--verify", "--deep", "--strict", app)
 
         run("ditto", "-c", "-k", "--norsrc", "--keepParent", app, work / "submit.zip")
-        answer = json.loads(run("xcrun", "notarytool", "submit", work / "submit.zip", "--keychain-profile", PROFILE, "--wait",
+        answer = json.loads(run("xcrun", "notarytool", "submit", work / "submit.zip", *LOGIN, "--wait",
                                 "--output-format", "json", stdout=subprocess.PIPE).stdout)
         print(f"Apple: {answer['status']}, {answer['id']}")
         if answer["status"] != "Accepted":
-            run("xcrun", "notarytool", "log", answer["id"], "--keychain-profile", PROFILE)
+            run("xcrun", "notarytool", "log", answer["id"], *LOGIN)
             sys.exit(1)
         run("xcrun", "stapler", "staple", app)
         run("spctl", "--assess", "--type", "execute", "--verbose", app)
-        run("ditto", "-c", "-k", "--norsrc", "--keepParent", app, work / NAME)
-        (work / NAME).replace(file)
-
-
-def release(tag: str):
-    draft = json.loads(run("gh", "release", "view", tag, "--json", "isDraft", stdout=subprocess.PIPE).stdout)["isDraft"]
-    if not draft:
-        sys.exit(f"{tag} is published already: its files must not change any more")
-    with tempfile.TemporaryDirectory() as temporary:
-        file, sums = Path(temporary, NAME), Path(temporary, "SHA256SUMS")
-        run("gh", "release", "download", tag, "--dir", temporary, "--pattern", NAME, "--pattern", sums.name)
-        old = hashlib.sha256(file.read_bytes()).hexdigest()
-        text = sums.read_text()
-        if old not in text:
-            sys.exit(f"{NAME} is not the file in SHA256SUMS")
-        notarize(file)
-        sums.write_text(text.replace(old, hashlib.sha256(file.read_bytes()).hexdigest()))
-        run("gh", "release", "upload", tag, file, sums, "--clobber")
+        run("ditto", "-c", "-k", "--norsrc", "--keepParent", app, work / "stapled.zip")
+        shutil.move(work / "stapled.zip", file)
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    if sys.argv[1].endswith(".zip"):
-        notarize(Path(sys.argv[1]).resolve())
-    else:
-        release(sys.argv[1])
+    notarize(Path(sys.argv[1]).resolve())

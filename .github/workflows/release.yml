@@ -40,9 +40,55 @@ jobs:
             out/shuffy-os.rpi-imager-manifest
             out/shuffy.tar.gz
           compression-level: 0
-  draft:
+  notarize:         # the environment "release" holds the certificate, and only for version tags
     if: github.ref_type == 'tag'
     needs: [build, emulator]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: shuffy-emulator-macos-latest
+      - name: The certificate
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf %s "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+      - name: Sign, and have Apple notarize it
+        env:
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          NOTARY_KEY_FILE: ${{ runner.temp }}/notary.p8
+        run: |
+          printf '%s\n' "$NOTARY_KEY" > "$NOTARY_KEY_FILE"
+          python3 tools/notarize_mac.py shuffy-emulator-mac.zip
+      - name: Remove the certificate and the key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shuffy-emulator-macos-latest        # instead of the one that is not notarized
+          path: shuffy-emulator-mac.zip
+          overwrite: true
+          compression-level: 0
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [build, emulator, notarize]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
