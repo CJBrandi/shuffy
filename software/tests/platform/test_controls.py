@@ -183,3 +183,12 @@ def test_wakes_while_a_press_is_open():
 
 def test_system_inputs():
     assert SYSTEM == {"home", "power_off"}
+
+
+def test_turn_after_app_exit_cannot_flush_an_old_click():
+    c = knob(multi=True)
+    assert press(c, 1.0, 0.1) == []
+    c.multi = False
+    c.turned(1)
+    assert c.poll(1.2) == [Input("move", 1)]
+    assert c.next_wakeup(1.2) is None

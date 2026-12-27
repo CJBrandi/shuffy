@@ -271,10 +271,14 @@ class BluetoothService(Follower):
             pass        # it is so already
 
     def _disconnect(self, args: dict):
+        address = arg(args, "id", str, None)
+
         def work():
-            path = self._using
-            self._release()
-            if path:
+            with self._looking:
+                path = self._using
+                if not path or (address is not None and self._find(address)[0] != path):
+                    return
+                self._release()
                 self._tell(path, DEVICE, "Disconnect")
         self._change(work)
 

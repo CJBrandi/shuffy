@@ -316,7 +316,9 @@ class PretendBluetooth(Service):
         self.changed()
 
     def _disconnect(self, args: dict):
-        self._use(None)
+        address = arg(args, "id", str, None)
+        if address is None or address == self._connected:
+            self._use(None)
 
     def _forget(self, args: dict):
         device = arg(args, "id", str)

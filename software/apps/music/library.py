@@ -41,12 +41,12 @@ class Library:
 
     def _names(self, what: str, title: str, at: int, left, empty: str):
         """All playlists or artists. Choosing one shows its songs."""
-        def show(total, fetch, ids):
+        def show(total, fetch, ids, selected):
             def chosen(n):
                 one = "artist" if what == "artists" else "playlist"
                 name, text = ids[n]
                 self._songs(one, name, text, 0, lambda: self._names(what, title, n, left, empty))
-            self.app.ui.long_menu(title, total, fetch, chosen, at, left)
+            return self.app.ui.long_menu(title, total, fetch, chosen, selected, left)
         self._open({"what": what}, at, left, empty, show)
 
     # -- lists of songs --------------------------------------------------------------------------
@@ -56,44 +56,58 @@ class Library:
 
     def _songs(self, what: str, id: str | None, title: str, at: int, left):
         """`at` counts the row "Shuffle" too."""
-        def show(total, fetch, ids):
+        def show(total, fetch, ids, selected):
             def chosen(n):
                 back = lambda: self._songs(what, id, title, n, left)
                 which = {"shuffle": True} if n == 0 else {"at": n - 1, "song": ids[n - 1][0]}
                 self._play({"what": what, "id": id, **which}, back)
-            self.app.ui.long_menu(title, total, fetch, chosen, at, left, ["Shuffle"])
-        self._open({"what": what, "id": id}, max(0, at - 1), left,
-                   "This playlist is empty" if what == "playlist" else NO_MUSIC, show)
+            return self.app.ui.long_menu(title, total, fetch, chosen, selected, left, ["Shuffle"])
+        self._open({"what": what, "id": id}, at, left,
+                   "This playlist is empty" if what == "playlist" else NO_MUSIC, show, head=1)
 
     def _play(self, args: dict, back):
         self.app.ask(WAIT, "music.play", args, lambda _: self.show_player(back), back)
 
     # -- how a list is fetched -------------------------------------------------------------------
-    def _open(self, args: dict, at: int, left, empty: str, show):
-        """Fetch the part around `at`, then show(total, fetch, ids). ids: position -> (id, text)."""
-        ids: dict[int, tuple[str, str]] = {}
-
-        def keep(first, page) -> list[str]:
-            ids.update({first + i: (item["id"], item["text"]) for i, item in enumerate(page["items"])})
-            return [item["text"] for item in page["items"]]
-
-        begin = at - at % 50
-        def here(page):
+    def _open(self, args: dict, at: int, left, empty: str, show, head=0):
+        """Fetch the part around `at`, then show(total, fetch, ids, selected). ids: position -> (id, text)."""
+        def here(page, begin, selected):
             if not page["total"]:
                 self.app.ui.message(empty, left)
                 return
+            ids = {}
+
+            def keep(first, part):
+                ids.update({first + i: (item["id"], item["text"]) for i, item in enumerate(part["items"])})
+                return [item["text"] for item in part["items"]]
+
             texts = keep(begin, page)
 
             def fetch(first, done):
                 if first == begin:
                     done(texts)
-                else:
-                    def failed(error):
-                        done([])
+                    return
+
+                def failed(error):
+                    done([])
+                    if self.app.ui.is_current(menu):
                         self.app.ui.message(error)
-                    self.app.request("music.list", {**args, "first": first}, lambda more: done(keep(first, more)), failed)
-            show(page["total"], fetch, ids)
-        self.app.ask(WAIT, "music.list", {**args, "first": begin}, here, left)
+
+                def received(more):
+                    if more["total"] == page["total"]:
+                        done(keep(first, more))
+                    elif self.app.ui.is_current(menu):
+                        # Rebuild with the new bounds and discard old row-to-file mappings.
+                        self.app.ui.clear()
+                        here(more, first, menu.at)
+                    else:
+                        done([])
+
+                self.app.request("music.list", {**args, "first": first}, received, failed)
+            menu = show(page["total"], fetch, ids, selected)
+
+        first = max(0, at - head) // 50 * 50
+        self.app.ask(WAIT, "music.list", {**args, "first": first}, lambda page: here(page, first, at), left)
 
     def _by_letter(self, what: str, title: str, left, show):
         """show(at, left) opens the list. A long one starts at the letter that was picked."""

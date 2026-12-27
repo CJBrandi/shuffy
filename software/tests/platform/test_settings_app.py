@@ -517,3 +517,33 @@ def test_country_first_on_a_fresh_card(p):
     assert p.state("wifi")["on"] and p.state("wifi")["country"] == "DE"
     p.back(), p.click()
     p.sees("Cafe (open)", chosen=" Home")       # not asked again
+
+
+def test_headphone_actions_follow_the_connection(p):
+    radio = p.services["bluetooth"]
+    radio.calls["connect"].run({"id": "01"})
+    p.choose("Bluetooth"), p.choose("*Pocket Buds")
+    p.sees(chosen="Disconnect")
+    radio.calls["connect"].run({"id": "02"})
+    p.sees("Pocket Buds", chosen="Connect")
+    p.back()
+    p.sees("*Big Cans")
+
+
+def test_about_tracks_wifi_loss_and_recovery(p):
+    wifi = p.services["wifi"]
+    wifi.calls["join"].run({"id": "Home", "password": PASSWORD})
+    p.sees("Home")
+    p.choose("About")
+    p.sees("192.168.1.23")
+    wifi.calls["power"].run({"on": False})
+    p.sees("none")
+    p.choose("IP")
+    p.sees("IP:", "none")
+    p.breaks("wifi")
+    p.sees("unavailable")
+    p.mend()
+    wifi.calls["power"].run({"on": True})
+    p.sees("192.168.1.23")
+    p.click()
+    p.sees(chosen="IP")

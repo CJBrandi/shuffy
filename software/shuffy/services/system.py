@@ -66,14 +66,20 @@ class SystemService(Service):
         app_id = arg(args, "id", str, None)
         if app_id is not None and app_id not in self._names():
             raise ServiceError("That app is gone")
-        self._settings.start_app = app_id
+        try:
+            self._settings.start_app = app_id
+        except OSError:
+            raise ServiceError("Could not save the start app. Check the SD card.") from None
         self.changed()
 
     def _rename(self, args: dict):
         name = arg(args, "name", str).strip()
         if not 1 <= len(name) <= NAME_LENGTH or not name.isprintable():
             raise ServiceError(f"A name has 1 to {NAME_LENGTH} characters")
-        self._settings.device_name = name
+        try:
+            self._settings.device_name = name
+        except OSError:
+            raise ServiceError("Could not save the name. Check the SD card.") from None
         self.changed()
         self._name_in_network(host_name(name))
 

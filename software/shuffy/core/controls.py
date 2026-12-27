@@ -47,13 +47,23 @@ class Controls(Protocol):
 
 class KnobControls:
     def __init__(self, start_pressed: bool, now: float):
-        self.multi = False
+        self._multi = False
         self._waiting: list[tuple] = []     # what the hardware reported and poll() has not seen yet
         self._level = start_pressed         # the button after everything in _waiting
         self._down_at: float | None = None  # stays None for the press that switched shuffy on: it is no input
         self._holds = 0                     # how many of _HOLDS have acted in this press
         self._clicks = 0
         self._up_at = 0.0
+
+    @property
+    def multi(self) -> bool:
+        return self._multi
+
+    @multi.setter
+    def multi(self, on: bool):
+        self._multi = on
+        if not on:
+            self._clicks = 0   # discard before a queued turn can flush the old app's click
 
     # -- called by whatever reads the hardware ---------------------------------------
     def turned(self, steps: int):
@@ -112,9 +122,7 @@ class KnobControls:
                 self._report_clicks(out)
                 self._holds += 1
                 out.append(Input(name))
-        if not self.multi:
-            self._clicks = 0        # still waiting when its app went away: meant for nobody else
-        elif self._down_at is None and now >= self._up_at + GAP_S:
+        if self._down_at is None and now >= self._up_at + GAP_S:
             self._report_clicks(out)
 
     def _released(self, at: float, out: list[Input]):

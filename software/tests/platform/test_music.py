@@ -1,6 +1,7 @@
 """The Music app as somebody uses it: a real app and core, a pretend player."""
 
 import random
+import threading
 import time
 
 import pytest
@@ -360,3 +361,56 @@ def test_a_volume_that_stops_working(music):
     p.sees("playing")
     p.mend()
     p.sees("30%")
+
+
+def test_last_track_still_plays_after_an_earlier_one_disappears(music):
+    p = music(**few(3))
+    p.choose("All songs")
+    p.sees("Track 02")
+    p.services["music"].library.songs.pop(0)
+    p.choose("Track 02")
+    p.sees("playing", "Track 02")
+
+
+@pytest.mark.parametrize("remaining", [0, 50, 52])
+def test_playlist_shrinks_while_scrolling(music, remaining):
+    p = music(**few(55, {"Mix": [f"{i:02}.mp3" for i in range(55)]}))
+    p.choose("Playlists"), p.choose("Mix")
+    p.sees("Track 00")
+    del p.services["music"].library.playlists["Mix"][remaining:]
+    p.turn(55)
+    if not remaining:
+        p.sees("This playlist is")
+        return
+    last = f"Track {remaining - 1:02}"
+    p.sees(chosen=last)
+    p.click()
+    p.sees("playing", last)
+
+
+def test_late_page_error_does_not_cover_the_previous_screen(music):
+    p = music(**few(55))
+    started, resume = threading.Event(), threading.Event()
+    service = p.services["music"]
+    call = service.calls["list"]
+
+    def slow(args):
+        if args["first"] == 50:
+            started.set()
+            resume.wait(5)
+            raise ServiceError("No answer")
+        return call.run(args)
+
+    service.calls["list"] = call._replace(run=slow)
+    p.choose("All songs"), p.choose("T ")
+    p.sees(chosen="Track 00")
+    try:
+        p.turn(55)
+        p.r.until(started.is_set)
+        p.back()
+        p.sees("All songs", chosen="T ")
+    finally:
+        resume.set()
+    p.r.until(lambda: p.r.core._open == 0)
+    p.back()
+    p.sees("Music", chosen="All songs")

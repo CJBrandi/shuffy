@@ -131,3 +131,23 @@ def test_every_part_is_missing_and_switching_off_is_quick(tmp_path, linux):
     services.close(2.0)
     assert time.monotonic() - begin < 2.2
     release.set()
+
+
+@pytest.mark.parametrize("call, args", [("start_app", {"id": None}), ("rename", {"name": "Kitchen"})])
+def test_full_card_does_not_commit_a_failed_change_later(system, tmp_path, monkeypatch, call, args):
+    before = system.state()
+
+    def full(*args):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(system._settings._data, "save", full)
+        with pytest.raises(ServiceError, match="Check the SD card"):
+            system.calls[call].run(args)
+    assert system.state() == before
+    if call == "start_app":
+        system.calls["rename"].run({"name": "Desk"})
+        assert Settings(tmp_path).start_app == before["start_app"]
+    else:
+        system.calls["start_app"].run({"id": None})
+        assert Settings(tmp_path).device_name == before["name"]

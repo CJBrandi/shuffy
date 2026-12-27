@@ -219,6 +219,10 @@ class Ui:
     def open(self) -> bool:
         return bool(self._screens)
 
+    def is_current(self, screen: _Menu | _Message) -> bool:
+        """Whether this screen is still in front when a request finishes."""
+        return bool(self._screens) and self._screens[-1] is screen
+
     def clear(self):
         """Take all open screens away, without calling anything. An app.ask() that still waits is given up."""
         self._screens.clear()       # the same list: Busy looks into it
@@ -245,10 +249,12 @@ class Ui:
         return menu
 
     def long_menu(self, title: str, total: int, fetch: Callable[[int, Callable[[list[str]], None]], None],
-                  chosen: Callable[[int], None], at: int = 0, left: Callable[[], None] | None = None, first_rows=()):
+                  chosen: Callable[[int], None], at: int = 0, left: Callable[[], None] | None = None, first_rows=()) -> _LongMenu:
         """A list of any length. fetch(first, done) must call done(texts), now or later, with the
         50 texts from number `first` on, or with [] if that failed. first_rows come before them and count too."""
-        self._screens.append(_LongMenu(title, total, fetch, chosen, at, left, first_rows))
+        menu = _LongMenu(title, total, fetch, chosen, at, left, first_rows)
+        self._screens.append(menu)
+        return menu
 
     def busy(self, text: str, left: Callable[[], None] | None = None) -> "Busy":
         """Shown until close() is called on the result, or until the user goes back: then left() is called."""
@@ -260,9 +266,11 @@ class Ui:
         """A yes or no question, starting on No. answered(True) means yes."""
         self._screens.append(_Confirm(question, answered))
 
-    def message(self, text: str, done: Callable[[], None] | None = None):
+    def message(self, text: str, done: Callable[[], None] | None = None) -> _Message:
         """A text to read. Long texts scroll."""
-        self._screens.append(_Message(text, done))
+        message = _Message(text, done)
+        self._screens.append(message)
+        return message
 
     def ask_text(self, title: str, entered: Callable[[str | None], None], start: str = "", limit: int = 63):
         """Typing. entered(text) when the user is done, entered(None) if they left."""

@@ -176,6 +176,7 @@ class BluetoothPage:
         self.app, self.left = app, left
         self.state: dict = {"name": None}
         self.known: list[dict] = []
+        self._details = None
         self._menu = None
 
     def changed(self, state: dict):
@@ -186,6 +187,14 @@ class BluetoothPage:
     def _update(self, known):
         self.known = known
         self._menu.update(self._rows())
+        if self._details and self.app.ui.is_current(self._details):
+            device = next((d for d in known if d["id"] == self._device["id"]), None)
+            if device is None:
+                self.app.ui.clear()
+                self._list()
+            else:
+                self._device = device
+                self._details.update(self._actions(device))
 
     def _rows(self) -> list[str]:
         return [self.app.ui.row(("*" if d["connected"] else " ") + d["name"]) for d in self.known] + ["Find headphones"]
@@ -202,15 +211,19 @@ class BluetoothPage:
         at = names.index(name) if name in names else len(names) if name else 0
         self._menu = self.app.ui.menu("Bluetooth", self._rows(), self._chosen, at, self.left)
 
+    @staticmethod
+    def _actions(device):
+        return ["Disconnect" if device["connected"] else "Connect", "Forget"]
+
     def _chosen(self, n: int):
         if n >= len(self.known):
             self._search()
             return
-        device = self.known[n]
-        back = lambda: self._list(device["name"])
-        first = "Disconnect" if device["connected"] else "Connect"
+        self._device = self.known[n]
+        back = lambda: self._list(self._device["name"])
 
         def do(k):
+            device = self._device
             if k == 1:
                 self.app.ui.confirm(f"Forget {device['name']}?", lambda sure: change("bluetooth.forget") if sure else back())
             elif device["connected"]:
@@ -219,8 +232,9 @@ class BluetoothPage:
                 self._connect(device, back)
 
         def change(what):
+            device = self._device
             self.app.ask(WAIT, what, {"id": device["id"]}, lambda _: self.open(device["name"]), back)
-        self.app.ui.menu(device["name"], [first, "Forget"], do, left=back)
+        self._details = self.app.ui.menu(self._device["name"], self._actions(self._device), do, left=back)
 
     def _search(self):
         def back():

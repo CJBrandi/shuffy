@@ -423,3 +423,15 @@ def test_agent(real):
         handler("AuthorizeService", (w.bluez.path(BIG), SOUND))         # nobody asked for these
     with pytest.raises(Exception, match="Rejected"):
         handler("RequestPinCode", (w.bluez.path(POCKET),))
+
+
+def test_disconnect_only_the_requested_headphones(both):
+    w = both()
+    pocket, big = w.id("Pocket Buds"), w.id("Big Cans")
+    w.do("connect", id=pocket)
+    w.do("connect", id=big)
+    w.do("disconnect", id=pocket)
+    assert w.state()["name"] == "Big Cans"
+    assert w.volume.state()["output"] == "bluetooth"
+    w.do("disconnect", id=big)
+    assert w.state()["name"] is None

@@ -19,7 +19,7 @@ def back_to(row):
 bluetooth = BluetoothPage(app, back_to("Bluetooth"))
 wifi = WifiPage(app, back_to("Wi-Fi"))
 volume = VolumePage(app, back_to("Volume"))
-device = DevicePages(app, back_to("Start app"), back_to("Device name"), back_to("About"), lambda: wifi.state["address"])
+device = DevicePages(app, back_to("Start app"), back_to("Device name"), back_to("About"), lambda: "unavailable" if "wifi" in broken else wifi.state["address"])
 OPEN = (bluetooth.open, wifi.open, volume.open, device.start_app, device.name, device.about)
 
 
@@ -49,6 +49,8 @@ def main_list(at=0):
 def watch(service, keep):
     def show():
         missing.discard(service)
+        if service == "wifi":
+            device.refresh_address()
         if menu:
             menu.update(rows())
         elif not missing:

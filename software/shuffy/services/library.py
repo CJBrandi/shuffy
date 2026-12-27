@@ -96,10 +96,10 @@ class Library:
             raise ServiceError("No music yet\nCopy songs to the music folder.")
         if not songs:
             raise ServiceError("This playlist is empty" if args["what"] == "playlist" else "No songs here")
-        if not 0 <= at < len(songs):
-            raise ServiceError("That song is gone")
         wanted = arg(args, "song", str, None)
-        if wanted is not None and songs[at].file != wanted:     # the library has changed since the list was shown
+        if at < 0 or (at >= len(songs) and wanted is None):
+            raise ServiceError("That song is gone")
+        if wanted is not None and (at >= len(songs) or songs[at].file != wanted):     # the library has changed since the list was shown
             at = next((i for i, s in enumerate(songs) if s.file == wanted), None)
             if at is None:
                 raise ServiceError("That song is gone")

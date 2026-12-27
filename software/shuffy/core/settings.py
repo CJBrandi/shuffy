@@ -25,8 +25,10 @@ class Settings:
         self._start_app: str | None = start if start is None or isinstance(start, str) else "shuffy.music"
         self._device_name: str = name if isinstance(name, str) and name else "shuffy"
 
-    def _save(self):
-        self._data.save("device", {"start_app": self._start_app, "device_name": self._device_name})
+    def _save(self, start_app: str | None, device_name: str):
+        # A failed write must not become part of the next, unrelated change.
+        self._data.save("device", {"start_app": start_app, "device_name": device_name})
+        self._start_app, self._device_name = start_app, device_name
 
     @property
     def start_app(self) -> str | None:
@@ -35,8 +37,7 @@ class Settings:
 
     @start_app.setter
     def start_app(self, app_id: str | None):
-        self._start_app = app_id
-        self._save()
+        self._save(app_id, self._device_name)
 
     @property
     def device_name(self) -> str:
@@ -44,5 +45,4 @@ class Settings:
 
     @device_name.setter
     def device_name(self, name: str):
-        self._device_name = name
-        self._save()
+        self._save(self._start_app, name)
