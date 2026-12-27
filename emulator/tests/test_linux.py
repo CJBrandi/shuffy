@@ -38,7 +38,9 @@ def mpd(*lines):
     for line in lines:
         s.sendall(line.encode() + b"\\n")
         while True:
-            l = f.readline().rstrip("\\n"); out.append(l)
+            l = f.readline()
+            if not l: raise ConnectionError("MPD hung up")
+            l = l.rstrip("\\n"); out.append(l)
             if l == "OK" or l.startswith("ACK"): break
     s.close(); return out
 '''
