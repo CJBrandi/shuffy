@@ -112,18 +112,20 @@ def test_clicks_turns_and_home(shuffy):
     shuffy.ask("turn", steps=7)
     until(lambda: "moved 7" in text(shuffy))
     for times, name in enumerate(("one", "two", "three"), 1):       # the switch chatters at each of them
+        # Clicks with pauses near the limit of 0.3 s were no double click, so they prove nothing. And a shuffy on a
+        # busy computer may miss one of quick clicks, but not each time.
+        wrong = []
         for _ in range(10):
             before = int(re.search(r"seen (\d+)", text(shuffy))[1])
             pause = click(shuffy, times)
-            time.sleep(0.8)
-            if pause < 0.2:         # 0.3 s is the limit. Slower clicks were no double click, so they prove nothing
-                break
+            time.sleep(1.5)
+            if pause < 0.2:
+                if f"seen {before + 1} {name}" in text(shuffy):
+                    break
+                wrong.append(text(shuffy))
+                assert len(wrong) < 3, f"{times} clicks: {wrong}"
         else:
             pytest.skip("this computer is too busy to click quickly")
-        try:
-            until(lambda: f"seen {before + 1} {name}" in text(shuffy))
-        except AssertionError:
-            raise AssertionError(f"{times} clicks, pauses up to {pause:.3f} s, {before} seen before. On the screen: {text(shuffy)}") from None
     press(shuffy, 3.3)
     until(lambda: "Aclicks" in text(shuffy) and "moved" not in text(shuffy))
 

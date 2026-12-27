@@ -3,7 +3,7 @@
 #
 #   sudo image/build.sh <official .img.xz, see base.txt> <shuffy.tar.gz from tools/make_release.py> <folder for the result>
 #
-# The result is shuffy-<version>.img.xz and shuffy.json, the list for Raspberry Pi Imager.
+# The result is shuffy-<version>.img.xz and shuffy-os.rpi-imager-manifest, which Raspberry Pi Imager opens with a double-click.
 # It needs 8 GB of space, the internet for Debian's packages, and the programs xz, sfdisk, losetup and resize2fs.
 set -eu
 
@@ -81,5 +81,5 @@ say "Packing it"
 xz -T0 -c "$IMG" > "$OUT/shuffy-$VERSION.img.xz.new"
 mv "$OUT/shuffy-$VERSION.img.xz.new" "$OUT/shuffy-$VERSION.img.xz"
 python3 "$HERE/manifest.py" "$VERSION" "$(date -u +%F)" "https://github.com/CJBrandi/shuffy/releases/download/v$VERSION/shuffy-$VERSION.img.xz" \
-    "$OUT/shuffy-$VERSION.img.xz" "$IMG" > "$OUT/shuffy.json"
+    "$OUT/shuffy-$VERSION.img.xz" "$IMG" > "$OUT/shuffy-os.rpi-imager-manifest"
 ls -l "$OUT"

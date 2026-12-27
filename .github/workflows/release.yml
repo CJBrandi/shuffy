@@ -7,6 +7,8 @@ on:
 permissions:
   contents: read
 jobs:
+  emulator:
+    uses: ./.github/workflows/emulator.yml
   build:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -35,22 +37,30 @@ jobs:
           name: shuffy-os
           path: |
             out/*.img.xz
-            out/shuffy.json
+            out/shuffy-os.rpi-imager-manifest
             out/shuffy.tar.gz
-            out/SHA256SUMS
           compression-level: 0
   draft:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, emulator]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: shuffy-os
           path: out
-      - run: gh release create "$GITHUB_REF_NAME" out/* --draft --title "Shuffy OS ${GITHUB_REF_NAME#v}" --notes "How to install it - docs/install.md in this repository"
+          merge-multiple: true
+      - name: Everything is there
+        run: |
+          cd out
+          rm -f *.png         # pictures of the tests
+          for file in shuffy.tar.gz shuffy-*.img.xz shuffy-os.rpi-imager-manifest \
+              shuffy-emulator-{windows,mac-apple,mac-intel}.zip shuffy-emulator-linux-{x64,arm64}.tar.gz; do [ -s "$file" ] || { echo "$file is missing"; exit 1; }; done
+          sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .        # the one-line installer reads this
+          cat SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" out/* --draft --title "Shuffy OS ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

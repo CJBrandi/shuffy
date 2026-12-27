@@ -15,7 +15,10 @@ def test_manifest_has_every_field(tmp_path):
     done = subprocess.run([sys.executable, str(REPO / "image/manifest.py"), "1.2.3", "2026-12-25", "https://example.com/s.img.xz", str(packed), str(unpacked)],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    entry, = json.loads(done.stdout)["os_list"]
+    said = json.loads(done.stdout)
+    entry, = said["os_list"]
+    device, = said["imager"]["devices"]
+    assert set(entry["devices"]) <= set(device["tags"])     # else Imager hides it
     assert set(entry) == {"name", "description", "icon", "url", "extract_size", "extract_sha256", "image_download_size", "image_download_sha256",
                           "release_date", "devices", "init_format"}
     assert entry["extract_size"] == 9000 and entry["extract_sha256"] == hashlib.sha256(unpacked.read_bytes()).hexdigest()

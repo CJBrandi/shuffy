@@ -28,6 +28,17 @@ def entry(version: str, date: str, url: str, image: Path, unpacked: Path) -> dic
     }
 
 
+# Without this, Imager asks which Pi it is, and offers all of them
+SHUFFY = {
+    "name": "shuffy",
+    "description": "Raspberry Pi Zero 2 W",
+    "icon": "https://downloads.raspberrypi.com/imager/icons/RPi_Zero_2_W.png",
+    "tags": ["pi3-64bit"],
+    "default": True,
+    "matching_type": "exclusive",
+    "capabilities": [],
+}
+
 if __name__ == "__main__":
     version, date, url, image, unpacked = sys.argv[1:]
-    print(json.dumps({"os_list": [entry(version, date, url, Path(image), Path(unpacked))]}, indent=2))
+    print(json.dumps({"imager": {"devices": [SHUFFY]}, "os_list": [entry(version, date, url, Path(image), Path(unpacked))]}, indent=2))
