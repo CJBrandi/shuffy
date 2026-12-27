@@ -138,12 +138,13 @@ def test_update_and_the_version_before_stays(shuffy, tmp_path):
     copy = tmp_path / "software"
     shutil.copytree(SOFTWARE, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     toml = copy / "pyproject.toml"
-    first = os.readlink("/opt/shuffy/current")
+    ours = re.search(r'(?m)^version = "(.*)"', toml.read_text())[1]
+    assert os.readlink("/opt/shuffy/current").startswith(f"versions/{ours}-")
     for version in ("0.9.1", "0.9.2"):
         toml.write_text(re.sub(r'(?m)^version = ".*"', f'version = "{version}"', toml.read_text()))
         assert subprocess.run(["sh", str(copy / "install.sh")], capture_output=True).returncode == 0
     assert os.readlink("/opt/shuffy/current") == "versions/0.9.2-1"
-    assert sorted(os.listdir(VERSIONS)) == ["0.9.1-1", "0.9.2-1"] and first.startswith("versions/0.1")
+    assert sorted(os.listdir(VERSIONS)) == ["0.9.1-1", "0.9.2-1"]
     run("systemctl", "restart", "shuffy")
     until(lambda: "shuffy is running" in run("shuffy", "status", check=False), 20)
     assert install().returncode == 0
