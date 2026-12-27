@@ -21,7 +21,7 @@ app.run()
 
 
 def run(rig, tmp_path, permissions):
-    app = write_app(tmp_path / "app", CODE)
+    write_app(tmp_path / "app", CODE)
     (tmp_path / "app" / "shuffy.toml").write_text(
         (tmp_path / "app" / "shuffy.toml").read_text() + f"permissions = {permissions}\n")
     from shuffy.manifest import load_manifest

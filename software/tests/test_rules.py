@@ -7,7 +7,7 @@ import subprocess
 from shuffy import app as app_module
 from shuffy import config, hw
 from shuffy.power import Mode
-from test_app import Clock, FakeMpd, FakePins, FakeSurface, make_app
+from test_app import Clock, FakePins, FakeSurface, make_app
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 

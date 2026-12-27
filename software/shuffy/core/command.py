@@ -9,7 +9,6 @@ Apps have a socket of their own and are turned away here.
 
 import json
 import logging
-import os
 import shutil
 import socket
 import threading

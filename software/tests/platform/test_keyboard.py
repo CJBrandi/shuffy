@@ -1,5 +1,4 @@
 import pytest
-from test_screen import lit
 
 from shuffy.sdk.keyboard import LETTERS, SYMBOLS, Keyboard
 from shuffy.sdk.screen import Screen

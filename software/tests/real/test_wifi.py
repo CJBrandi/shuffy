@@ -109,8 +109,6 @@ def around(tmp_path_factory):
 
 @pytest.fixture
 def wifi():
-    for path in Path("/etc/NetworkManager/system-connections").glob("*"):
-        run("nmcli", "connection", "delete", "path", "x", check=False)
     bus = Bus()
     service = WifiService(bus)
     until(lambda: alive(service), 15)

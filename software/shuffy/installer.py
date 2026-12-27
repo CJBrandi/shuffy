@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .fetch import Entry, FetchError, download, get_packages, github_zip, load_catalog
-from .manifest import Manifest, choose, load_manifest
+from .manifest import Manifest, choose
 from .package import MAX_DOWNLOAD, PackageError, pack, unpack
 from .store import Busy, Installed, Store, own_apps
 

@@ -14,6 +14,7 @@ from helpers import make_wheel, write_app
 from shuffy import fetch, installer as installer_module
 from shuffy.fetch import FetchError
 from shuffy.installer import Installer, InstallError, problem
+from shuffy.manifest import load_manifest
 from shuffy.package import PackageError, pack
 from shuffy.store import Busy, Store
 
@@ -48,7 +49,7 @@ class Shop:
 
     def list_app(self, folder: Path, **changes):
         """Put it on the web server and into the app list."""
-        m, path = installer_module.load_manifest(folder), f"/listed{self.count}.zip"
+        m, path = load_manifest(folder), f"/listed{self.count}.zip"
         data = pack(folder)
         self.web.pages[path] = data
         entry = {"id": m.id, "name": m.name, "version": m.version, "summary": "", "author": "", "api": 1,

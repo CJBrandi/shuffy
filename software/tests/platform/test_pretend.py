@@ -8,7 +8,6 @@ from helpers import Clock, write_app
 
 from shuffy.core.services import ServiceError
 from shuffy.core.settings import Settings, host_name
-from shuffy.manifest import load_manifest
 from shuffy.sim.pretend import pretend_services
 
 

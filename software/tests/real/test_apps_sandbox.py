@@ -16,7 +16,6 @@ from sound import loudest
 from shuffy.core import sandbox
 from shuffy.core.controls import Input
 from shuffy.core.core import Core
-from shuffy.files import Files
 from shuffy.manifest import load_manifest
 from shuffy.services.sound import SoundService
 from shuffy.services.volume import VolumeService

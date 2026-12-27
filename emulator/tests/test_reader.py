@@ -5,7 +5,7 @@ import pytest
 from PIL import Image, ImageDraw, ImageFont
 
 from shuffy_emulator import reader
-from shuffy_emulator.cli import Usage, split
+from shuffy_emulator.cli import split
 
 FONT = getattr(ImageFont, "load_default_imagefont", ImageFont.load_default)()
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import BUTTON, SOFTWARE, differences, install, picture, run, until
+from conftest import SOFTWARE, differences, install, picture, run, until
 
 VERSIONS = Path("/opt/shuffy/versions")
 

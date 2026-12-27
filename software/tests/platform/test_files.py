@@ -165,7 +165,7 @@ def test_new_files_only(files, folder, tmp_path):
 
 def test_a_taken_name_leaves_nothing(files, folder):
     with pytest.raises(FileTaken):
-        with files.open("new", "xb") as f:
+        with files.open("new", "xb"):
             (folder / "new").write_text("theirs")
     assert (folder / "new").read_text() == "theirs" and not list(folder.glob(".*"))
 
