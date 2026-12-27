@@ -541,7 +541,7 @@ class FakeBluez:
                     self.lose(a)
         else:
             assert name == "Trusted"
-            self.trusted.add(self._at(path))
+            (self.trusted.add if value else self.trusted.discard)(self._at(path))
         self._tell()
 
     def do_RegisterAgent(self, path, agent, capability):
@@ -593,6 +593,16 @@ class FakeBluez:
         for kept in (self.found, self.paired, self.trusted):
             kept.discard(a)
         self._tell()
+
+    def calls(self, a):
+        """They are switched on and connect by themselves."""
+        if a not in self.trusted:
+            try:
+                self.linux.handlers["/shuffy/agent", "org.bluez.Agent1"]("AuthorizeService", (self.path(a), SOUND))
+            except BusError:
+                return False
+        self.arrive(a)
+        return True
 
     def arrive(self, a):
         self.connected.add(a)

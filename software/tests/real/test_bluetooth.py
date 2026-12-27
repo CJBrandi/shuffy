@@ -248,6 +248,31 @@ def test_they_connect_by_themselves(world):
     assert world.volume.state()["output"] == "bluetooth" and world.headset.hears() is not None
 
 
+def test_others_stay_out_while_a_pair_is_in_use(world, monkeypatch):
+    """There is one headset here, so it is the second pair, and the first one is only said to be there."""
+    world.connect()
+    world.do("disconnect")
+    service, first = world.bluetooth, "/org/bluez/hci0/dev_00_00_00_00_00_99"
+    lines = service._lines
+    monkeypatch.setattr(service, "_lines", lambda: lines() | {first})
+    service._using = first
+    service.look()
+    came = []
+    try:
+        world.headset.calls()
+        for _ in range(30):
+            came += lines()
+            time.sleep(0.1)
+    except BusError as exc:
+        print("refused:", exc)
+    assert not came
+    monkeypatch.undo()
+    service._using = ""
+    service.look()
+    world.headset.calls()
+    until(lambda: world.name() == "Pocket Buds", 15)
+
+
 @pytest.mark.parametrize("playing", [False, True])
 def test_shuffy_is_started_again_with_headphones_connected(world, playing):
     world.connect()

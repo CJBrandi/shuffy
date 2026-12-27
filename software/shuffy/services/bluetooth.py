@@ -97,7 +97,22 @@ class BluetoothService(Follower):
                         log.warning("headphones: %s", exc)
                         self._try(path, "Disconnect")
             self._power(bool(known) or time.monotonic() < self._on_until)
+            for path in known:
+                self._trust(path, devices[path])
         return {"name": devices[self._using]["Alias"] if self._using in devices else None}
+
+    def _welcome(self, path: str) -> bool:
+        """May these connect by themselves? Not while others have the sound: BlueALSA plays on those that came last,
+        and the volume was chosen for the others."""
+        return not self._using or path in (self._using, self._joining)
+
+    def _trust(self, path: str, device: dict):
+        """BlueZ lets trusted ones in without asking, and asks our agent about the others."""
+        if device["Trusted"] != self._welcome(path):
+            try:
+                self._bus.set(BLUEZ, path, DEVICE, "Trusted", "b", self._welcome(path))
+            except BusError as exc:
+                log.info("Bluetooth: %s", exc.name)     # they are gone, or it is tried again at the next look
 
     def _power(self, on: bool):
         with self._looking:             # one thread at a time: BlueZ refuses the second
@@ -123,12 +138,12 @@ class BluetoothService(Follower):
         self._agent = True
 
     def _asked(self, member: str, args: tuple):
-        """BlueZ asks whether a device may do something. Only known ones and the one being connected may."""
+        """BlueZ asks whether a device may do something. Only the one being connected may, and known ones while no others are in use."""
         if member in ("Release", "Cancel"):
             return
         if member in ("RequestAuthorization", "AuthorizeService"):
             try:
-                if args[0] == self._joining or self._bus.get(BLUEZ, args[0], DEVICE, "Paired"):
+                if args[0] == self._joining or self._welcome(args[0]) and self._bus.get(BLUEZ, args[0], DEVICE, "Paired"):
                     return
             except BusError:
                 pass        # it does not know them itself
@@ -230,7 +245,7 @@ class BluetoothService(Follower):
         try:
             if not device["Paired"]:
                 self._tell(path, DEVICE, "Pair", timeout=30.0)
-            self._bus.set(BLUEZ, path, DEVICE, "Trusted", "b", True)        # may connect by themselves from now on
+            self._trust(path, {"Trusted": False})       # they may connect by themselves from now on
             if path not in self._lines():
                 self._tell(path, DEVICE, "Connect", timeout=30.0)
                 until = time.monotonic() + self._connect_s

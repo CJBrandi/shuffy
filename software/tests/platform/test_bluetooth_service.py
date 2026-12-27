@@ -397,6 +397,22 @@ def test_no_radio(real):
         w.state()
 
 
+def test_others_stay_out_while_a_pair_is_in_use(real):
+    """They would get the sound at the volume that was chosen for the first pair."""
+    w = real(paired=[POCKET, BIG])
+    w.state()
+    assert w.bluez.calls(BIG)
+    w.until(lambda: w.state()["name"] == "Big Cans" and w.bluez.trusted == {BIG})
+    w.play()
+    assert not w.bluez.calls(POCKET) and w.bluez.alsa.lines == [w.bluez.path(BIG)]
+    w.do("connect", id=POCKET)          # but whoever chooses them gets them
+    w.until(lambda: w.state()["name"] == "Pocket Buds" and w.bluez.trusted == {POCKET})
+    assert w.volume.state() == {"percent": 20, "output": "bluetooth"}
+    w.do("disconnect")
+    w.until(lambda: w.bluez.trusted == {POCKET, BIG})
+    assert w.bluez.calls(BIG)
+
+
 def test_agent(real):
     w = real(paired=[POCKET])
     w.state()
