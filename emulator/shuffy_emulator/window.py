@@ -20,7 +20,7 @@ for _name in ("SDL_VIDEO_X11_WMCLASS", "SDL_VIDEO_WAYLAND_WMCLASS"):
     os.environ.setdefault(_name, "shuffy-emulator")       # what a Linux desktop calls it in its lists
 import pygame  # noqa: E402
 
-from . import cli, client, paths  # noqa: E402
+from . import cli, client, icon, paths  # noqa: E402
 
 MM = 256 / 29.4                     # the picture is 29.4 mm wide: 2 points per pixel
 CASE = pygame.Vector2(100, 60) * MM
@@ -40,14 +40,6 @@ def at(x: float, y: float) -> pygame.Vector2:
 
 KNOB, KNOB_R = at(80.5, 18.5), 13 * MM
 SCREEN = pygame.Rect(at(3.3, 23.5), (256, 128))
-
-
-def _icon() -> pygame.Surface:
-    icon = pygame.Surface((64, 64), pygame.SRCALPHA)
-    pygame.draw.rect(icon, CASE_C, (2, 12, 60, 40), border_radius=8)
-    pygame.draw.rect(icon, GLASS, (7, 25, 25, 16), border_radius=2)
-    pygame.draw.aacircle(icon, KNOB_C, (47, 34), 10)
-    return icon
 
 
 def _sleeper():
@@ -130,8 +122,8 @@ class Window:
         pygame.display.init()
         pygame.font.init()
         pygame.display.set_caption("shuffy emulator")
-        if sys.platform != "darwin":        # a Mac takes the app's own
-            pygame.display.set_icon(_icon())
+        image = icon.artwork()
+        pygame.display.set_icon(pygame.image.frombytes(image.tobytes(), image.size, "RGBA"))
         desktop = pygame.display.get_desktop_sizes()[0]
         fit = min(1.0, desktop[0] * 0.95 / SIZE[0], desktop[1] * 0.84 / SIZE[1])       # room for title and task bar
         # not pygame.SCALED: on Windows the picture turned black when the window changed size
