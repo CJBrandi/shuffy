@@ -66,3 +66,13 @@
   dock.addEventListener('pointerup', end);
   dock.addEventListener('pointercancel', end);
 })();
+
+// the line for the terminal
+(function () {
+  const button = document.getElementById('copy'), line = document.getElementById('line');
+  button.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(line.textContent); button.textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren(line); button.textContent = 'Selected'; }      // not allowed here: the visitor copies it
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  });
+})();

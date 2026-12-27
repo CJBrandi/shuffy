@@ -26,6 +26,7 @@
       <a class="mark" href="#top">shuffy</a>
       <nav aria-label="Main">
         <a href="#apart">Inside</a>
+        <a href="#os">Software</a>
         <a href="#build">Build one</a>
         <a href="https://github.com/CJBrandi/shuffy">GitHub</a>
       </nav>
@@ -34,7 +35,7 @@
     <h1>One knob.</h1>
     <div class="say">
       <p>shuffy is an open-source pocket music player that you solder together. <a href="#build">Build one</a></p>
-      <p class="hint">Try the knob: drag to turn, click to pause, hold to go back.</p>
+      <p class="hint">Try the knob: drag to turn, click to pause, hold to go back. Hold for three seconds for the menu.</p>
     </div>
 
     <div class="stage" id="stage">
@@ -74,9 +75,48 @@
     </div>
   </section>
 
+  <section class="os" id="os">
+    <h2>Shuffy OS</h2>
+    <p class="intro">The software on shuffy: a menu and small apps, all worked by the one knob. It runs on Raspberry Pi OS, without a desktop.</p>
+
+    <ul class="apps">
+      <li><img src="assets/os_music.png" width="128" height="64" loading="lazy" alt="Music, playing the song Drift by Blue Lamp"><h3>Music</h3><p>Songs, artists and playlists from the card, on wired or Bluetooth headphones.</p></li>
+      <li><img src="assets/os_drop.png" width="128" height="64" loading="lazy" alt="Drop, showing an address and a six-digit code"><h3>Drop</h3><p>Send songs from your phone. Open the address in its browser and enter the code.</p></li>
+      <li><img src="assets/os_nearby.png" width="128" height="64" loading="lazy" alt="Nearby, listing three Wi-Fi networks with bars"><h3>Nearby</h3><p>The Wi-Fi networks around you, and how strong they are as you walk.</p></li>
+      <li><img src="assets/os_apps.png" width="128" height="64" loading="lazy" alt="Get apps, listing Moonguard and Timer"><h3>Apps</h3><p>Get more from the app list, or <a href="https://github.com/CJBrandi/shuffy/blob/main/docs/apps/README.md">write your own</a> in Python.</p></li>
+      <li><img src="assets/os_settings.png" width="128" height="64" loading="lazy" alt="Settings, with Bluetooth, Wi-Fi, volume, start app and device name"><h3>Settings</h3><p>Wi-Fi, headphones, volume and which app opens first.</p></li>
+      <li><img src="assets/os_breakout.png" width="128" height="64" loading="lazy" alt="Breakout, with rows of bricks, a ball and a paddle"><h3>Breakout</h3><p>The knob is a paddle too.</p></li>
+    </ul>
+
+    <div class="get">
+      <div>
+        <h3>Put it on a microSD card</h3>
+        <ol>
+          <li>Install <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>.</li>
+          <li>Download the <a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-os.rpi-imager-manifest">Shuffy OS file</a> and double-click it.</li>
+          <li>Choose your card and write it. This deletes what was on the card.</li>
+        </ol>
+        <p>Is Raspberry Pi OS Lite (64-bit, Trixie) on the Pi already? Then this line installs Shuffy OS:</p>
+        <div class="line"><code id="line">curl -fsSL https://raw.githubusercontent.com/CJBrandi/shuffy/main/install.sh | sudo sh</code><button type="button" id="copy">Copy</button></div>
+      </div>
+      <div>
+        <h3>Try it on a computer</h3>
+        <p>The emulator is a whole shuffy in a window. It runs the same software as the real one.</p>
+        <ul class="links">
+          <li><a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-emulator-windows.zip">Windows</a></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-emulator-mac-apple.zip">Mac with an Apple chip</a></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-emulator-mac-intel.zip">Mac with an Intel chip</a></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-emulator-linux-x64.tar.gz">Linux</a></li>
+          <li><a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-emulator-linux-arm64.tar.gz">Linux on ARM</a></li>
+        </ul>
+        <p>The apps are not signed, so your computer asks before the first start. <a href="https://github.com/CJBrandi/shuffy/blob/main/emulator/README.md#start">How to allow them</a></p>
+      </div>
+    </div>
+  </section>
+
   <section class="build" id="build">
     <h2>Building it</h2>
-    <p class="intro">You need a normal soldering iron. Every joint is through-hole, except two big solder blobs. Set up the software first, while the Pi is still a loose board.</p>
+    <p class="intro">You need a normal soldering iron. Every joint is through-hole, except two big solder blobs. <a href="#os">Set up the software</a> first, while the Pi is still a loose board.</p>
     <ol>
       <li>
         <img src="assets/step1.webp" width="1200" height="816" loading="lazy" decoding="async" alt="The green board with resistors, capacitors, diodes and the amplifier chip">
@@ -113,7 +153,7 @@
     </div>
     <div class="files">
       <h3>Files</h3>
-      <ul>
+      <ul class="links">
         <li><a href="https://github.com/CJBrandi/shuffy/blob/main/outputs/SHOPPING.md">Shopping list</a></li>
         <li><a href="https://github.com/CJBrandi/shuffy/raw/main/outputs/shuffy_gerbers.zip">Circuit board files</a></li>
         <li><a href="https://github.com/CJBrandi/shuffy/tree/main/case">Case</a></li>

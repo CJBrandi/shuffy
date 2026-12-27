@@ -5,14 +5,16 @@
 There are two ways. Both end with the same system: Raspberry Pi OS Lite, without a desktop, and shuffy as the only program that is always running. It starts by itself whenever the shuffy is switched on.
 
 ## A finished SD card
-You need a card with 8 GB or more, and [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2 or newer.
+You need a microSD card with 8 GB or more, a card reader, and [Raspberry Pi Imager](https://www.raspberrypi.com/software/) 2 or newer, for Windows, Mac or Linux.
 
-1. Download `shuffy.json` from the [newest release](https://github.com/CJBrandi/shuffy/releases/latest).
-2. In Imager, open **App options**, and choose the file under **Content repository**. "Shuffy OS" is the system to choose now.
-3. Set the name, Wi-Fi, your user and SSH when Imager asks. **Leave the interfaces (SPI, I2C, serial) as they are**: they make the Pi restart once, and a restart switches a shuffy off. Shuffy sets what it needs itself.
+1. Download [shuffy-os.rpi-imager-manifest](https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-os.rpi-imager-manifest) and double-click it. Imager asks whether to open it: **Open**.
+2. Choose **shuffy**, then **Shuffy OS**, then your card. **Everything on that card will be deleted.**
+3. Set the name, Wi-Fi, your user and SSH when Imager asks. If it offers interfaces (SPI, I2C, serial), leave them as they are: they make the Pi restart once, and a restart switches a shuffy off. Shuffy sets what it needs itself.
 4. Write the card, put it in, and hold the knob until the screen lights up. The first start takes longer, because the system fills the card.
 
-Any other program that writes `.img.xz` files works too. Then there is no user and no SSH: set Wi-Fi in **Settings**, which asks for your country first. Music then comes from a phone, with **Drop** (below).
+If the double-click does nothing, open Imager, then **App options**, **Content repository**, and choose the file there.
+
+Any other program that writes `.img.xz` files works too, with the image from the [newest release](https://github.com/CJBrandi/shuffy/releases/latest). Then there is no user and no SSH: set Wi-Fi in **Settings**, which asks for your country first. Music then comes from a phone, with **Drop** (below).
 
 ## One command
 For a Pi that runs Raspberry Pi OS Lite, 64-bit, Trixie already, with internet and 1 GB of free space:

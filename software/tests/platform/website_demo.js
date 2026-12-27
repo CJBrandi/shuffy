@@ -2,7 +2,7 @@
 //     node website_demo.js player.js font.json '[["turn", 1], ["click"], ["hold", 700], ["wait", 1300]]'
 // Prints the screen after the start and after each step, one line of 1024 hex bytes each.
 const fs = require('fs'), vm = require('vm');
-const [, , player, fontFile, steps] = process.argv;
+const [, , player, fontFile, steps, chance = '.5'] = process.argv;     // chance: what Math.random() says, always
 const font = JSON.parse(fs.readFileSync(fontFile, 'utf8'));     // rows of "0" and "1"
 const W = 128, H = 64, bits = new Uint8Array(W * H);
 let now = 1000, timers = [], ids = 0;
@@ -25,6 +25,7 @@ const parts = { screen: element({ getContext: () => ctx }), knob: element({ quer
 const later = (fn, ms, every) => { timers.push({ id: ++ids, at: now + ms, fn, every }); return ids; };
 const world = {
   document: { currentScript: { src: 'http://x/assets/player.js' }, getElementById: id => parts[id] },
+  Math: Object.assign(Object.create(Math, Object.getOwnPropertyDescriptors(Math)), { random: () => Number(chance) }),
   Image: class { set src(_) { later(() => this.onload(), 0); } },
   IntersectionObserver: class { observe() {} },
   performance: { now: () => now },

@@ -10,13 +10,15 @@ from pathlib import Path
 import pytest
 from helpers import APPS, Person
 from PIL import Image
-from test_installer import Shop
+from test_catalog_flow import Copy
 
 from shuffy.core import menu as core_menu
 from shuffy.core.app_service import AppService
+from shuffy.installer import Installer
 from shuffy.manifest import load_manifest
 from shuffy.sim import pretend
 from shuffy.sim.pretend import Song
+from shuffy.store import Store
 
 HERE = Path(__file__).parent
 SITE = HERE.parents[2] / "website" / "assets"
@@ -45,15 +47,25 @@ def demo(tmp_path):
 
 @pytest.fixture
 def real(rig, tmp_path, monkeypatch, web):
-    """Everything as on the page: the songs, the networks and the headphones, and an app list with nothing in it."""
+    """Everything as on the page: the songs, the networks and the headphones, and the app list of this repository."""
     monkeypatch.setattr(pretend.PretendWifi, "NETWORKS", {"Home": (4, True, True), "Cafe": (3, False, True), "Library": (2, True, True)})
     monkeypatch.setattr(pretend.PretendWifi, "HIDDEN", {})
     monkeypatch.setattr(pretend.PretendWifi, "PASSWORD", "aaaaaaaa")
     monkeypatch.setattr(pretend.PretendBluetooth, "DEVICES", {"01": "Big Cans", "02": "Pocket Buds"})
     songs = [Song(f"{i}.mp3", title, artist, float(length)) for i, (title, artist, length) in enumerate(SONGS)]
     lists = {name: [f"{i}.mp3" for i in some] for name, some in PLAYLISTS.items()}
-    apps = core_menu.menu_order([load_manifest(APPS / a) for a in ("music", "apps", "settings", "breakout")])
-    return Person(rig, tmp_path, "music", *apps[1:], songs=songs, playlists=lists, more=[AppService(Shop(tmp_path, web).new())])
+    shutil.copytree(APPS / "drop", tmp_path / "drop")       # with the page's address and code. Without Wi-Fi: as it is there
+    with open(tmp_path / "drop" / "receive.py", "a") as f:
+        f.write(f"""
+local_address = lambda: "192.168.1.23" if __import__("os").path.exists({str(tmp_path / "joined")!r}) else None
+Receiver.start = lambda self: setattr(self, "port", 8080)
+secrets.randbelow = lambda n: 500000
+""")
+    apps = core_menu.menu_order([load_manifest(tmp_path / "drop" if a == "drop" else APPS / a)
+                                 for a in ("music", "apps", "settings", "breakout", "drop", "nearby")])
+    Copy(tmp_path, web)
+    installer = Installer(Store(tmp_path / "root"), tmp_path / "system", tmp_path / "data", catalog=f"{web.url}/index.json")
+    return Person(rig, tmp_path, "music", *apps[1:], songs=songs, playlists=lists, more=[AppService(installer)])
 
 
 def rows(frame: bytes) -> str:
@@ -76,7 +88,7 @@ def compare(real, demo, *steps):
         try:
             real.r.until(lambda: real.r.shown[-1] == page, 3)
         except AssertionError:
-            raise AssertionError(f"after {steps[:n + 1]}: the page shows\n{rows(page)}\nshuffy shows\n{rows(real.r.shown[-1])}") from None
+            raise AssertionError(f"after {steps[:n + 1]}: the page shows\n{rows(page)}\nshuffy shows\n{rows(real.r.shown[-1])}\n{real.r.runner.log()[-5:]}") from None
 
 
 BACK, MENU = ("hold", 700), ("hold", 3100)
@@ -91,7 +103,7 @@ def in_menu(real, demo, *steps):
 
 
 def test_menu(real, demo):
-    in_menu(real, demo, ("turn", 1), ("turn", 1), ("turn", 1), ("turn", 1), ("click",), ("turn", 1), ("turn", -9))
+    in_menu(real, demo, *[("turn", 1)] * 6, ("click",), ("turn", 1), ("turn", -9))
 
 
 def test_music_lists(real, demo):
@@ -147,7 +159,30 @@ def test_bluetooth(real, demo):
 
 
 def test_apps(real, demo):
-    in_menu(real, demo, ("turn", 1), ("click",), ("click",), ("click",), ("turn", 2), ("click",), BACK, ("turn", -1), ("click",), BUSY, ("click",), BACK)
+    in_menu(real, demo, ("turn", 1), ("click",), ("turn", 2), ("click",), BACK, ("turn", -1), ("click",), BUSY, ("click",), BACK)
+
+
+def test_get_apps(real, demo):
+    in_menu(real, demo, ("turn", 1), ("click",), ("click",), BUSY, ("click",), BUSY, ("turn", 1), ("click",), ("turn", 1), ("turn", 9), ("click",),
+            ("turn", -1), ("click",), BACK, BACK, ("turn", 1), ("click",), BUSY, ("turn", 1), ("click",), ("turn", 2), ("turn", 9), ("turn", -1), BACK,
+            ("turn", -1), ("click",), ("click",), ("turn", 1), ("turn", -1), ("click",), BACK, BACK)
+
+
+def test_drop(real, demo, tmp_path):
+    in_menu(real, demo, ("turn", 4), ("click",), ("turn", 1), ("click",), BACK)
+
+
+def test_drop_with_wifi(real, demo, tmp_path):
+    (tmp_path / "joined").touch()
+    in_menu(real, demo, *TO_WIFI, ("turn", 1), ("click",), BUSY, ("click",), MENU, ("turn", 2), ("click",), ("turn", 1))
+
+
+def test_nearby(real, demo):
+    in_menu(real, demo, ("turn", 5), ("click",), BUSY, ("turn", 1), ("click",), BACK, ("turn", 1), ("turn", -9), ("click",), BACK, BACK)
+
+
+def test_nearby_without_wifi(real, demo):
+    in_menu(real, demo, *TO_WIFI, ("turn", 9), ("click",), ("turn", 1), ("click",), MENU, ("turn", 3), ("click",), ("turn", 1), BACK)
 
 
 def test_breakout_before_the_start(real, demo):

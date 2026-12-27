@@ -5,13 +5,21 @@ A shuffy on your computer, for developing Shuffy OS. It runs the **real firmware
 It is a development tool. The small demo on the website is something else: neither uses the other. To try a single app while writing it, `shuffy sim` is quicker.
 
 ## Start
-**As an app (nothing else to install).** Build it once, with [uv](https://docs.astral.sh/uv/):
+**As an app (nothing else to install).** Download it from the [newest release](https://github.com/CJBrandi/shuffy/releases/latest) and unpack it:
+
+| | | |
+|---|---|---|
+| Windows | `shuffy-emulator-windows.zip` | Open `shuffy emulator.exe` in the folder. "Windows protected your PC" appears once: **More info**, **Run anyway** |
+| Mac | `shuffy-emulator-mac-apple.zip`, for older ones with an Intel chip `shuffy-emulator-mac-intel.zip` | Open it. macOS refuses the first time: **System Settings**, **Privacy & Security**, **Open Anyway** |
+| Linux | `shuffy-emulator-linux-x64.tar.gz`, or `-arm64` | Run `./shuffy-emulator` in the folder |
+
+The questions come because the apps are not signed by a paid developer account.
+
+To build the app for your kind of computer yourself, with [uv](https://docs.astral.sh/uv/), into `emulator/dist/`:
 
 ```
 uv run --no-project --python 3.13 emulator/build_app.py
 ```
-
-The app is then in `emulator/dist/`, for the kind of computer you built it on: `shuffy emulator.app` on a Mac, a folder with `shuffy emulator.exe` on Windows. It is not signed by a known developer, so a downloaded copy has to be allowed once in the system's settings.
 
 **From the repository:** `emulator/emu` (Windows: `emulator\emu`). Needs Python 3.11 or newer. The first start fetches about 30 MB of Python packages into `~/.shuffy-emulator`, and a start after `emulator/requirements.txt` has changed fetches what is new. `emu help` fetches nothing.
 
@@ -33,7 +41,7 @@ emu log 20
 emu shuffy install my-game --yes                    # the shuffy command, as if typed on the device over SSH
 ```
 
-- `emu` is `emulator/emu`, or `shuffy emulator.app/Contents/MacOS/emu`, or `emu.cmd` in the Windows folder.
+- `emu` is `emulator/emu`, or `shuffy emulator.app/Contents/MacOS/emu`, or `emu.cmd` in the Windows folder, or `emu` in the Linux one.
 - Put steps into one `do`. It stops at the first one that fails, says why, and ends with 1.
 - `wait "text"` instead of `sleep`. `[x]` in the text is what is highlighted.
 - It works with or without the window; with it, a person can watch.

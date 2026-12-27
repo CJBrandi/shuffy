@@ -13,9 +13,9 @@ Held sideways: screen left, knob right, USB-C power port on the top edge, headph
 4. **Put the software on the SD card first**, before soldering the Pi in: [docs/install.md](docs/install.md)
 5. **Solder it:** [outputs/BUILD.md](outputs/BUILD.md)
 
-**Shuffy OS:** Raspberry Pi OS without a desktop, with one service that shows the menu and runs apps. Music, Settings and a game are included, and [everybody can write more](docs/apps/README.md). The microSD card slides out on the right side. Eight spare holes (J3) bring out 3.3 V, ground, I2C and GPIO 5, 6, 12, 13. (I2C is off; turn it on with `raspi-config`.)
+**Shuffy OS:** Raspberry Pi OS without a desktop, with one service that shows the menu and runs apps. Music, Settings, a game, Drop (files from your phone) and Nearby (the Wi-Fi around you) are included, and [everybody can write more](docs/apps/README.md). The microSD card slides out on the right side. Eight spare holes (J3) bring out 3.3 V, ground, I2C and GPIO 5, 6, 12, 13. (I2C is off; turn it on with `raspi-config`.)
 
-**Try the software without the hardware:** [emulator/README.md](emulator/README.md) runs it on a pretend shuffy, on Mac and Windows.
+**Try the software without the hardware:** [emulator/README.md](emulator/README.md) runs it on a pretend shuffy. [Download it](https://github.com/CJBrandi/shuffy/releases/latest) for Windows, Mac or Linux.
 
 Realistic pictures from many sides: `outputs/pictures/render_*.png` (the board alone: `render_board*.png`). How they and the collision check are made: [assembly/README.md](assembly/README.md).
 

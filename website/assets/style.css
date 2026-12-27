@@ -36,7 +36,7 @@ h3 { font-size: 1.375rem; line-height: 1.2; letter-spacing: -.01em; }
 .mark { font-weight: 700; font-size: 26px; letter-spacing: -.03em; }
 .top a { text-decoration: none; padding: 11px 0; }
 .top a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
-.top nav { display: flex; gap: clamp(18px, 2.6vw, 40px); font-size: 17px; }
+.top nav { display: flex; gap: clamp(18px, 2.6vw, 40px); font-size: 17px; white-space: nowrap; }
 h1 { --size: min((100vw - 2 * var(--pad)) / 4.85, 32svh); grid-column: 1 / -1; font-size: var(--size); line-height: .64; padding-top: calc(var(--size) * .035); white-space: nowrap; }
 .say { align-self: end; padding: 0 0 64px; max-width: 23em; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.42; position: relative; z-index: 2; }
 .say p + p { margin-top: .8em; }
@@ -76,8 +76,28 @@ dd { color: var(--soft); }
 
 .apart.near .pile img { will-change: transform; }
 
+/* Shuffy OS: this part of the page is the screen, switched on */
+.os { background: var(--glass); color: var(--pixel); padding: var(--gap) var(--pad); }
+.apps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 56px clamp(24px, 4vw, 72px); margin-top: 64px; }
+.apps img { width: 384px; image-rendering: pixelated; }
+.apps h3 { margin-top: 18px; }
+.apps p { margin-top: 4px; max-width: 24em; }
+.get { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px clamp(40px, 7vw, 130px); margin-top: calc(var(--gap) * .7); }
+.get h3 { font-size: 1.75rem; }
+.get h3 + * { margin-top: 20px; }
+.get p { max-width: 32em; }
+.get ol { counter-reset: s; }
+.get ol li { counter-increment: s; position: relative; padding: 0 0 18px 48px; }
+.get ol li::before { content: counter(s); position: absolute; left: 0; top: -6px; font: 40px/1 var(--screen); }
+.get ol + p { margin-top: 26px; }
+.line { display: flex; margin-top: 14px; border: 2px solid var(--pixel); }
+.line code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 13px 16px; font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+.line button { border: 0; border-left: 2px solid var(--pixel); background: none; color: inherit; font: inherit; font-weight: 700; width: 5.2em; cursor: pointer; }
+.line button:hover { background: var(--pixel); color: var(--glass); }
+.links + p { margin-top: 20px; }
+
 /* build */
-.build { padding: var(--gap) var(--pad); border-top: 2px solid var(--ink); }
+.build { padding: var(--gap) var(--pad); }
 .intro { margin-top: 30px; max-width: 34em; font-size: clamp(18px, 1.45vw, 22px); line-height: 1.42; }
 .build ol { counter-reset: s; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(24px, 5vw, 90px); margin-top: 40px; }
 .build li { counter-increment: s; }
@@ -94,11 +114,13 @@ dd { color: var(--soft); }
 .price p { margin-top: 14px; max-width: 30em; }
 .price h2 + p { margin-top: calc(min(27vw, 25rem) * .16); }
 .files h3 { padding-bottom: 14px; }
-.files li { border-top: 2px solid var(--ink); }
-.files li:last-child { border-bottom: 2px solid var(--ink); }
-.files a { display: block; font-weight: 700; padding: 15px 0; text-decoration: none; transition: padding .35s var(--turn); }
-.files a:active { background: var(--ink); color: var(--knob); }
-@media (hover: hover) { .files a:hover { background: var(--ink); color: var(--knob); padding-inline: 16px; } }
+.links { --line: var(--ink); --back: var(--knob); }
+.os .links { --line: var(--pixel); --back: var(--glass); margin-top: 24px; }
+.links li { border-top: 2px solid var(--line); }
+.links li:last-child { border-bottom: 2px solid var(--line); }
+.links a { display: block; font-weight: 700; padding: 15px 0; text-decoration: none; transition: padding .35s var(--turn); }
+.links a:active { background: var(--line); color: var(--back); }
+@media (hover: hover) { .links a:hover { background: var(--line); color: var(--back); padding-inline: 16px; } }
 
 /* footer: the screen, switched on */
 footer { background: var(--glass); color: var(--pixel); padding: 44px var(--pad); display: grid; grid-template-columns: 1fr auto; gap: 40px; font-size: 16px; }
@@ -127,18 +149,20 @@ footer { background: var(--glass); color: var(--pixel); padding: 44px var(--pad)
   .pin dl div { position: static; transform: none; opacity: 1; padding: 13px 0; border-top: 2px solid var(--ink); display: grid; grid-template-columns: 8em 1fr; gap: 14px; }
   .pin dl div::before { content: none; }
 
-  .cost, footer { grid-template-columns: minmax(0, 1fr); }
+  .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .get, .cost, footer { grid-template-columns: minmax(0, 1fr); }
   footer { gap: 22px; }
   .cost h2 { font-size: 45vw; }
 }
 @media (max-width: 640px) {
   body { font-size: 17px; }
+  .apps { grid-template-columns: minmax(0, 1fr); gap: 40px; margin-top: 44px; }
   .build ol { grid-template-columns: minmax(0, 1fr); row-gap: 34px; margin-top: 16px; }
   .build li:nth-child(even) { margin: 0; }
   .build li div { padding-left: 62px; min-height: 66px; }
   .build li div::before { font-size: 77px; top: -14px; }
 }
-@media (max-width: 360px) { .top nav { gap: 12px; font-size: 15px; } .mark { font-size: 22px; } }
+@media (max-width: 420px) { .top nav { gap: 13px; font-size: 14px; } .mark { font-size: 21px; } }
 /* calm version: everything already open, nothing pinned */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -146,5 +170,5 @@ footer { background: var(--glass); color: var(--pixel); padding: 44px var(--pad)
   .pin { position: relative; }
   @media (min-width: 1001px) { .js .pin { height: var(--tall); } }
   .js .pile, .js .pin dl { transform: none; }
-  .js .dock, .js .dock.on, .files a { transition: none; }
+  .js .dock, .js .dock.on, .links a { transition: none; }
 }

@@ -1,6 +1,6 @@
 // Shuffy OS on the page, worked by the one knob. The screens are those of software/shuffy (menu, lists,
-// typing) and software/apps (Music, Settings, Apps, Breakout), pixel for pixel: change them together.
-// Songs, networks and headphones are made up. Nothing typed here is stored or sent.
+// typing) and software/apps, pixel for pixel: change them together.
+// Songs, networks and headphones are made up, and so is what Drop shows. Nothing typed here is stored or sent.
 (function () {
   const WIDTH = 128, HEIGHT = 64, COLUMNS = 21, DETENT = 15, PIXEL = '#d6e8f0';
   const GAP_MS = 300, BACK_MS = 600, MENU_MS = 3000, OFF_MS = 10000, ON_MS = 2000, FIND_MS = 1200;
@@ -95,9 +95,14 @@
   }
   function message(words, done) {
     const all = lines(words);
+    let top = 0;
     show({
-      draw() { all.slice(0, 5).forEach((l, i) => text(0, i * 10, l)); inverted(114, 53, 'OK'); },
-      turn() {}, click: done, back: done, say: () => all.join(' ') + ' Click for OK.'
+      draw() {
+        all.slice(top, top + 5).forEach((l, i) => text(0, i * 10, l));
+        if (top + 5 < all.length) text(110, 53, '...'); else inverted(114, 53, 'OK');
+      },
+      turn(n) { top = Math.max(0, Math.min(all.length - 5, top + n)); },
+      click: done, back: done, say: () => all.join(' ') + ' Click for OK.'
     });
   }
   function confirm(question, answered) {
@@ -174,12 +179,13 @@
     { name: 'Music', open: () => library(), icon: '0 18 3f8 fff8 fff8 fff8 fff8 fe18 c018 c018 c018 c018 c018 c0f8 c1f8 7c3f8 fc3f8 1fc1f0 1fc0e0 f8000 70000 0 0 0' },
     { name: 'Apps', open: () => apps(), icon: '0 0 1fc3f8 3fe7fc 3fe7fc 3fe7fc 3fe7fc 3fe7fc 3fe7fc 3fe7fc 1fc3f8 0 0 1fc060 3fe060 3fe060 3fe060 3fe7fc 3fe7fc 3fe060 3fe060 1fc060 0 0' },
     { name: 'Settings', open: () => settings(), icon: '0 7e00 7e00 67e60 f7ef0 1ffff8 1ffff8 ffff0 7c3e0 f81f0 7f00fe 7f00fe 7f00fe 7f00fe f81f0 7c3e0 ffff0 1ffff8 1ffff8 f7ef0 67e60 7e00 7e00 0' },
-    { name: 'Breakout', open: () => breakout(), letter: 'B' },
+    { name: 'Breakout', open: () => breakout(), icon: '0 0 0 3fbfbc 3fbfbc 3fbfbc 3fbfbc 0 3bfbf8 3bfbf8 3bfbf8 3bfbf8 0 0 700 700 700 0 0 0 3ff00 3ff00 0 0' },
+    { name: 'Drop', open: () => drop(), icon: '0 0 7e00 7e00 7e00 7e00 7e00 7e00 7e00 7e00 7ffe0 3ffc0 1ff80 ff00 187e18 183c18 181818 180018 180018 180018 180018 1ffff8 1ffff8 0' },
+    { name: 'Nearby', open: () => around(), icon: '0 0 3ffc0 ffff0 3fc3fc 7c003e f0000f e1ff87 87ffe1 fe7f0 1e0078 1c0038 8ff10 1ff80 3e7c0 18180 0 0 3c00 3c00 3c00 3c00 0 0' },
     { name: 'Power', icon: '0 3c00 3c00 3c00 3c00 13c80 33cc0 73ce0 f3cf0 e3c70 1e3c78 1c3c38 1c0038 1c0038 1c0038 1e0078 e0070 f00f0 7c3e0 3ffc0 1ff80 7e00 0 0' }
   ];
-  tiles.forEach(t => { if (t.icon) t.icon = t.icon.split(' ').map(r => parseInt(r, 16)); });
+  tiles.forEach(t => { t.icon = t.icon.split(' ').map(r => parseInt(r, 16)); });
   function icon(x, y, t) {
-    if (t.letter) return text(x + 6, y + 1, t.letter, 2);
     t.icon.forEach((bits, r) => { for (let c = 0; c < 24; c++) if (bits >> (23 - c) & 1) box(x + c, y + r, 1, 1); });
   }
   const menu = {
@@ -380,13 +386,71 @@
     }, settingsAt(0), row);
   }
 
-  // ---- Apps: software/apps/apps. The app list is still empty ----
+  // ---- Apps: software/apps/apps, with the app list of catalog/index.json ----
+  const offers = [
+    { name: 'Moonguard', summary: 'Swing your moon round the planet to stop falling rocks.' },
+    { name: 'Timer', summary: 'Kitchen timer. Rings only while it is open, not after you leave.', wants: 'It wants to:\n- play sounds' }
+  ];
   function apps(row = 0) {
     list('Apps', ['Get apps', 'Updates', 'Installed apps'], n => {
       const back = () => apps(n);
-      if (n === 1) busy('Looking for updates...', back, () => message('Everything is up to date.', back));
-      else message(n ? 'No apps installed yet.' : 'No apps yet.', back);
+      if (n === 0) busy('One moment...', back, getApps);
+      else if (n === 1) busy('Looking for updates...', back, () => message('Everything is up to date.', back));
+      else message('No apps installed yet.', back);
     }, toMenu, row);
+  }
+  function getApps(at = 0) { list('Get apps', offers.map(o => ' ' + o.name), n => busy('One moment...', () => getApps(n), () => offer(n)), () => apps(0), at); }
+  function offer(n, row = 0) {
+    const { name, summary, wants } = offers[n], again = k => () => offer(n, k);
+    const install = () => confirm('Install ' + name + '?', yes => yes ? message('This is a demo. A real shuffy would install it now.', again(0)) : offer(n));
+    list(name, ['Install 1.0.0', 'About'], k => {
+      if (k) message([name + ' 1.0.0', 'by CJBrandi', summary, '0.1 MB', wants || 'It wants nothing special.'].join('\n'), again(1));
+      else if (wants) message(wants, install);
+      else install();
+    }, () => getApps(n), row);
+  }
+
+  // ---- Drop: software/apps/drop ----
+  function drop() {
+    const code = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+    show({
+      draw() {
+        if (!network) { heading('Drop'); middle(17, 'No Wi-Fi'); middle(33, 'Join one in Settings'); return middle(53, 'hold: back'); }
+        text(0, 0, 'Open in a browser:'); text(0, 11, '192.168.1.23:8080'); box(0, 23, WIDTH, 1);
+        middle(27, code, 2); middle(53, 'same Wi-Fi as shuffy');
+      },
+      turn() {}, click() {}, back: toMenu,
+      say: () => 'Drop: ' + (network ? 'on a phone, open 192.168.1.23:8080 and enter ' + code : 'no Wi-Fi. Join one in Settings')
+    });
+  }
+
+  // ---- Nearby: software/apps/nearby. It searches again and again, and always finds the same here ----
+  function around() {
+    const from = performance.now(), found = () => performance.now() - from >= FIND_MS;
+    const PAUSE = 3000 + FIND_MS;
+    let at = 0, open = null, opened = 0;
+    show({
+      draw() {
+        if (!wifiOn) return ['Wi-Fi is off', '', 'Turn it on in', 'Settings'].forEach((l, i) => middle(10 + i * 11, l));
+        if (!found()) return middle(26, 'Searching...');
+        if (!open) {
+          heading('Nearby');
+          return networks.forEach((n, i) => {
+            const y = 13 + i * 10, r = row((n.name === network ? '*' : ' ') + n.name, '|'.repeat(n.bars));
+            if (i === at) { box(0, y, WIDTH, 11); cut(2, y, r); } else text(2, y, r);
+          });
+        }
+        text(0, 0, open.name); text(0, 24, 'Signal: ' + ['weak', 'fair', 'good', 'very good'][open.bars - 1]);
+        text(0, 35, open.name === network ? 'Connected' : open.locked ? 'Password' : 'Open');
+        const times = Math.min(32, 1 + Math.floor((performance.now() - opened) / PAUSE));
+        for (let i = 1; i <= times; i++) box(WIDTH - 4 * i, 63 - 4 * open.bars, 3, 4 * open.bars + 1);
+      },
+      every: () => !wifiOn ? 0 : found() ? open ? 1000 : 0 : 100,
+      turn(n) { if (!open && found()) at = clamp(at + n, 0, networks.length - 1); },
+      click() { if (!open && wifiOn && found()) { open = networks[at]; opened = performance.now(); } },
+      back() { if (open) open = null; else toMenu(); },
+      say: () => 'Nearby: ' + (!wifiOn ? 'Wi-Fi is off' : !found() ? 'searching' : (open || networks[at]).name + ', signal ' + (open || networks[at]).bars + ' of 4')
+    });
   }
 
   // ---- Breakout: software/apps/breakout ----

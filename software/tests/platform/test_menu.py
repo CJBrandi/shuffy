@@ -140,6 +140,6 @@ def test_splash():
 
 
 def test_builtin_icons_are_24_by_24():
-    assert set(icons.ICONS) == {"shuffy.music", "shuffy.apps", "shuffy.settings", POWER}
+    assert set(icons.ICONS) == {"shuffy.music", "shuffy.apps", "shuffy.settings", "shuffy.breakout", "shuffy.nearby", POWER}
     for rows in icons.ICONS.values():
         assert len(rows) == 24 and {len(r) for r in rows} == {24} and set("".join(rows)) == {"#", "."}
