@@ -7,7 +7,9 @@ firmware and its apps need a whole one. Result: emulator/dist/
 """
 
 import os
+import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -16,7 +18,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO, DIST = HERE.parent, HERE / "dist"
 WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
-VERSION = "0.1.0"
+VERSION = re.search(r'^version = "(.*)"', (REPO / "software/pyproject.toml").read_text(encoding="utf-8"), re.M)[1]     # of the Shuffy OS in it
 NOT_NEEDED = ["test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "pydoc_data", "config-*", "site-packages",
               "__pycache__", "_tkinter*", "turtle.py"]
 SKIP = shutil.ignore_patterns("__pycache__", ".*", "*.egg-info", "tests", "dist", "make_font.py")
@@ -157,19 +159,36 @@ def windows() -> Path:
     return folder
 
 
-def main():
-    if not (MAC or WINDOWS):
-        sys.exit("Apps are made for Mac and Windows. On Linux use ./emu")
-    shutil.rmtree(DIST, ignore_errors=True)
-    result = mac() if MAC else windows()
-    machine = subprocess.run(["uname", "-m"], capture_output=True, text=True).stdout.strip() if MAC else "x64"
-    package = DIST / f"shuffy-emulator-{'mac' if MAC else 'windows'}-{machine}.zip"
+def linux() -> Path:
+    folder = DIST / "shuffy-emulator"
+    python = content_into(folder)
+    icon(python, folder / "icon.png")
+    # Python must be told its place through a link too, so readlink
+    start = ('#!/bin/sh\nhere=$(dirname "$(readlink -f "$0")")\n'
+             'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$here/emulator" exec "$here/python/bin/python3" -P -m shuffy_emulator "$@"\n')
+    for name in ("shuffy-emulator", "emu"):
+        (folder / name).write_text(start)
+        (folder / name).chmod(0o755)
+    return folder
+
+
+def package(result: Path) -> Path:
+    """The name has no version, so that a link to the newest release stays the same."""
+    arm = platform.machine().lower() in ("arm64", "aarch64")
     if MAC:
-        run("ditto", "-c", "-k", "--keepParent", result, package)
-    else:
-        shutil.make_archive(str(package.with_suffix("")), "zip", DIST, result.name)
+        file = DIST / f"shuffy-emulator-mac-{'apple' if arm else 'intel'}.zip"
+        run("ditto", "-c", "-k", "--keepParent", result, file)
+        return file
+    name, kind = ("windows", "zip") if WINDOWS else (f"linux-{'arm64' if arm else 'x64'}", "gztar")
+    return Path(shutil.make_archive(str(DIST / f"shuffy-emulator-{name}"), kind, DIST, result.name))
+
+
+def main():
+    shutil.rmtree(DIST, ignore_errors=True)
+    result = mac() if MAC else windows() if WINDOWS else linux()
+    file = package(result)
     size = sum(f.stat().st_size for f in result.rglob("*") if f.is_file())
-    print(f"{result}: {size / 1e6:.0f} MB, zipped {package.stat().st_size / 1e6:.0f} MB")
+    print(f"{result}: {size / 1e6:.0f} MB, packed {file.stat().st_size / 1e6:.0f} MB")
 
 
 if __name__ == "__main__":

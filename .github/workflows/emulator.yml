@@ -1,8 +1,11 @@
 name: emulator
+# Tests the emulator and builds its apps. release.yml uses this too, and puts the apps into the release.
 on:
   push:
+    branches: ["**"]        # not for tags: release.yml calls it then
     paths: ["emulator/**", "software/**", ".github/workflows/emulator.yml"]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -10,11 +13,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     # A try on another branch that fails must not send an e-mail. The job itself still shows red there: look at the jobs, not the run
-    continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+    continue-on-error: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -29,17 +32,28 @@ jobs:
         shell: bash
         run: |
           cd emulator/dist
-          if [ "$RUNNER_OS" = Windows ]; then emu="./shuffy emulator/emu.cmd"; else emu="./shuffy emulator.app/Contents/MacOS/emu"; fi
+          case $RUNNER_OS in
+            Windows) emu="./shuffy emulator/emu.cmd" ;;
+            macOS) emu="./shuffy emulator.app/Contents/MacOS/emu" ;;
+            Linux) rm -r shuffy-emulator; tar -xzf shuffy-emulator-*.tar.gz; emu=./shuffy-emulator/emu ;;
+          esac
           "$emu" do on, turn 5, click, wait, status
           "$emu" stop
       - name: Use the window on Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./emulator/tests/try_window.ps1 "$PWD/emulator/dist/shuffy emulator"
+      - name: Use the window on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xvfb xdotool imagemagick >/dev/null
+          sh emulator/tests/try_window.sh "$PWD/emulator/dist/shuffy-emulator"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: shuffy-emulator-${{ matrix.os }}
           path: |
             emulator/dist/*.zip
+            emulator/dist/*.tar.gz
             emulator/dist/*.png
+          compression-level: 0

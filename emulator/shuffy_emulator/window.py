@@ -8,6 +8,7 @@ import base64
 import ctypes
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -99,7 +100,7 @@ class Slow(Commands):
 
 
 def choose_firmware() -> str | None:
-    """The system's own dialog, in a program of its own."""
+    """The system's own dialog, in a program of its own. OSError: this system has none."""
     if sys.platform == "darwin":
         script = ('set b to button returned of (display dialog "Load firmware from" buttons {"Cancel", "Zip file", "Folder"} '
                   'default button "Folder" cancel button "Cancel" with title "shuffy emulator")\n'
@@ -112,12 +113,11 @@ def choose_firmware() -> str | None:
                   "$d.Filter='Firmware|*.zip;shuffy.service';if($d.ShowDialog() -eq 'OK'){$d.FileName}")
         command = ["powershell", "-NoProfile", "-STA", "-Command", script]
     else:
-        command = ["zenity", "--file-selection", "--directory", "--title=A shuffy software folder"]
-    try:
-        out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                             **({"creationflags": subprocess.CREATE_NO_WINDOW} if paths.WINDOWS else {})).stdout.strip()
-    except OSError:
-        return None
+        title = "A shuffy software folder"
+        command = (["zenity", "--file-selection", "--directory", f"--title={title}"] if shutil.which("zenity") else
+                   ["kdialog", "--title", title, "--getexistingdirectory", str(Path.home())])
+    out = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                         **({"creationflags": subprocess.CREATE_NO_WINDOW} if paths.WINDOWS else {})).stdout.strip()
     if out.endswith("shuffy.service"):      # Windows has no dialog that takes a file or a folder
         return str(Path(out).parents[3])
     return out or None
@@ -324,7 +324,11 @@ class Window:
 
     def _choose(self):
         def ask():
-            if source := choose_firmware():
+            try:
+                source = choose_firmware()
+            except OSError:
+                return self._failed("Drop the folder or zip on this window instead")
+            if source:
                 self._tell({"notice": "Loading…"})
                 self.slow.send("load", source=source)
         threading.Thread(target=ask, daemon=True).start()
