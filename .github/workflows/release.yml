@@ -57,7 +57,7 @@ jobs:
           cd out
           rm -f *.png         # pictures of the tests
           for file in shuffy.tar.gz shuffy-*.img.xz shuffy-os.rpi-imager-manifest \
-              shuffy-emulator-{windows,mac-apple,mac-intel}.zip shuffy-emulator-linux-{x64,arm64}.tar.gz; do [ -s "$file" ] || { echo "$file is missing"; exit 1; }; done
+              shuffy-emulator-{windows,mac}.zip shuffy-emulator-linux-{x64,arm64}.tar.gz; do [ -s "$file" ] || { echo "$file is missing"; exit 1; }; done
           sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS .        # the one-line installer reads this
           cat SHA256SUMS
       - run: gh release create "$GITHUB_REF_NAME" out/* --draft --title "Shuffy OS ${GITHUB_REF_NAME#v}" --notes-file docs/release-notes.md

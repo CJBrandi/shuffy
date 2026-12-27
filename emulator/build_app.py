@@ -1,4 +1,5 @@
 """Builds the standalone app for the computer it runs on: nothing has to be installed to use it.
+On a Mac it is one app for both Apple and Intel chips.
 
     uv run --no-project --python 3.13 emulator/build_app.py
 
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -73,11 +75,14 @@ def run(*command, **options):
     subprocess.run([str(c) for c in command], check=True, **options)
 
 
-def python_into(target: Path) -> Path:
-    """Copy this Python, without what nobody needs here, and add the packages. Returns its program."""
+def check_python():
     base = Path(sys.base_prefix)
     if not (base / "BUILD").exists() and "uv" not in base.parts and "python-build" not in str(base):
         sys.exit("This Python cannot be moved. Use uv's: uv run --no-project --python 3.13 emulator/build_app.py")
+
+
+def python_into(target: Path, base=Path(sys.base_prefix), requirements=HERE / "requirements.txt", pip_options=()) -> Path:
+    """Copy a Python, without what nobody needs here, and add the packages. Returns its program."""
     if WINDOWS:
         ignore = shutil.ignore_patterns(*NOT_NEEDED, "tcl", "include", "libs", "tcl*.dll", "tk*.dll", "*.pdb", "Scripts")
         shutil.copytree(base, target, ignore=ignore)
@@ -92,15 +97,39 @@ def python_into(target: Path) -> Path:
                 shutil.copy2(library, target / "lib")
         python, packages = target / "bin" / "python3", target / "lib" / f"python{v}" / "site-packages"
     run(sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-compile", "--only-binary=:all:",
-        "--target", packages, "-r", HERE / "requirements.txt", "pip")       # pip: apps may bring Python packages
+        "--target", packages, *pip_options, "-r", requirements, "pip")       # pip: apps may bring Python packages
     for extra in ("pygame/examples", "pygame/tests", "pygame/docs", "bin"):
         shutil.rmtree(packages / extra, ignore_errors=True)
     return python
 
 
+def universal_python_into(target: Path) -> Path:
+    """The Intel one, with the Apple half added to each of its programs and libraries."""
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+
+        def one(chip, name, folder, requirements):
+            run(os.environ.get("UV", "uv"), "python", "install", "-q", "--no-bin", "--install-dir", work / chip,
+                f"cpython-{platform.python_version()}-macos-{name}-none")
+            base = next(p for p in (work / chip).glob("cpython-*") if not p.is_symlink())
+            return python_into(folder, base, requirements, ("--platform", f"macosx_11_0_{chip}", "--implementation", "cp",
+                                                            "--python-version", platform.python_version()))
+
+        python = one("x86_64", "x86_64", target, HERE / "requirements.txt")
+        # Intel first: some packages have stopped making Intel versions, and both halves must be the same version
+        packages = next(target.glob("lib/python*/site-packages"))
+        with open(work / "same.txt", "w") as same:
+            run(sys.executable, "-m", "pip", "freeze", "--all", "--disable-pip-version-check", "--path", packages, stdout=same)
+        one("arm64", "aarch64", work / "apple", work / "same.txt")
+        for file in target.rglob("*"):
+            if file.is_file() and file.open("rb").read(4) == b"\xcf\xfa\xed\xfe":       # a program or library for one chip
+                run("lipo", "-create", file, work / "apple" / file.relative_to(target), "-output", file)
+    return python
+
+
 def content_into(folder: Path) -> Path:
     """Python, emulator and today's firmware."""
-    python = python_into(folder / "python")
+    python = (universal_python_into if MAC else python_into)(folder / "python")
     shutil.copytree(HERE / "shuffy_emulator", folder / "emulator" / "shuffy_emulator", ignore=SKIP)
     shutil.copytree(REPO / "software", folder / "software", ignore=SKIP)
     shutil.copy2(REPO / "LICENSE", folder / "LICENSE.txt")
@@ -121,11 +150,16 @@ def mac() -> Path:
     python = content_into(resources)
     icon(python, resources / "icon.icns")
     code = LAUNCHER.replace("@V@", f"{sys.version_info.major}.{sys.version_info.minor}")
-    run("clang", "-O2", "-mmacosx-version-min=11.0", "-x", "c", "-", "-o", programs / "shuffy-emulator", input=code.encode())
-    (programs / "emu").write_text(
+    source = DIST / "launcher.c"
+    source.write_text(code)
+    run("clang", "-O2", "-arch", "arm64", "-arch", "x86_64", "-mmacosx-version-min=11.0", source, "-o", programs / "shuffy-emulator")
+    source.unlink()
+    # a script among the programs keeps its signature outside the file, where unzip loses it. A link does not need one
+    (resources / "emu").write_text(
         '#!/bin/sh\nhere=$(cd "$(dirname "$0")/../Resources" && pwd)\n'
         'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$here/emulator" exec "$here/python/bin/python3" -P -m shuffy_emulator "$@"\n')
-    (programs / "emu").chmod(0o755)
+    (resources / "emu").chmod(0o755)
+    (programs / "emu").symlink_to("../Resources/emu")
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": "shuffy emulator", "CFBundleIdentifier": "io.github.cjbrandi.shuffy-emulator", "CFBundlePackageType": "APPL",
         "CFBundleExecutable": "shuffy-emulator", "CFBundleIconFile": "icon", "CFBundleShortVersionString": VERSION,
@@ -165,16 +199,17 @@ def linux() -> Path:
 
 def package(result: Path) -> Path:
     """The name has no version, so that a link to the newest release stays the same."""
-    arm = platform.machine().lower() in ("arm64", "aarch64")
     if MAC:
-        file = DIST / f"shuffy-emulator-mac-{'apple' if arm else 'intel'}.zip"
-        run("ditto", "-c", "-k", "--keepParent", result, file)
+        file = DIST / "shuffy-emulator-mac.zip"
+        run("ditto", "-c", "-k", "--norsrc", "--keepParent", result, file)
         return file
+    arm = platform.machine().lower() in ("arm64", "aarch64")
     name, kind = ("windows", "zip") if WINDOWS else (f"linux-{'arm64' if arm else 'x64'}", "gztar")
     return Path(shutil.make_archive(str(DIST / f"shuffy-emulator-{name}"), kind, DIST, result.name))
 
 
 def main():
+    check_python()
     shutil.rmtree(DIST, ignore_errors=True)
     result = mac() if MAC else windows() if WINDOWS else linux()
     file = package(result)

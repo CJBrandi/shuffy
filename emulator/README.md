@@ -10,10 +10,10 @@ It is a development tool. The small demo on the website is something else: neith
 | | | |
 |---|---|---|
 | Windows | `shuffy-emulator-windows.zip` | Open `shuffy emulator.exe` in the folder. "Windows protected your PC" appears once: **More info**, **Run anyway** |
-| Mac | `shuffy-emulator-mac-apple.zip`, for older ones with an Intel chip `shuffy-emulator-mac-intel.zip` | Open it. macOS refuses the first time: **System Settings**, **Privacy & Security**, **Open Anyway** |
+| Mac | `shuffy-emulator-mac.zip`, for Apple and Intel chips | Open it. macOS asks once whether you want to open something from the internet: **Open** |
 | Linux | `shuffy-emulator-linux-x64.tar.gz`, or `-arm64` | Run `./shuffy-emulator` in the folder |
 
-The questions come because the apps are not signed by a paid developer account.
+The Mac app is signed and notarized by Apple. Windows asks because that app is not signed by a paid developer account.
 
 To build the app for your kind of computer yourself, with [uv](https://docs.astral.sh/uv/), into `emulator/dist/`:
 

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [windows-latest, macos-latest, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     # A try on another branch that fails must not send an e-mail. The job itself still shows red there: look at the jobs, not the run
@@ -58,3 +58,23 @@ jobs:
             emulator/dist/*.tar.gz
             emulator/dist/*.png
           compression-level: 0
+  intel-mac:        # the Mac app is made on an Apple chip, for both
+    needs: app
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    continue-on-error: ${{ github.ref_type != 'tag' && github.ref != 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-project --python 3.13 --with-requirements emulator/requirements.txt --with pytest python -m pytest -q emulator/tests
+      - name: Try the launcher of the repository
+        run: sh emulator/tests/try_launcher.sh ./emulator/emu
+      - uses: actions/download-artifact@v4
+        with:
+          name: shuffy-emulator-macos-latest
+      - name: Try the app
+        run: |
+          ditto -x -k shuffy-emulator-mac.zip .
+          emu="./shuffy emulator.app/Contents/MacOS/emu"
+          "$emu" do on, turn 5, click, wait, status
+          "$emu" stop

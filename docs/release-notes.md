@@ -15,11 +15,10 @@ The emulator needs nothing else installed.
 | | |
 |---|---|
 | Windows | shuffy-emulator-windows.zip |
-| Mac with an Apple chip | shuffy-emulator-mac-apple.zip |
-| Mac with an Intel chip | shuffy-emulator-mac-intel.zip |
+| Mac | shuffy-emulator-mac.zip |
 | Linux, PC | shuffy-emulator-linux-x64.tar.gz |
 | Linux, ARM | shuffy-emulator-linux-arm64.tar.gz |
 
-The apps are not signed, so Windows and macOS ask before the first start: [how to allow them](https://github.com/CJBrandi/shuffy/blob/main/emulator/README.md#start).
+The Mac app is notarized by Apple. The Windows app is not signed, so Windows asks before the first start: [how to allow it](https://github.com/CJBrandi/shuffy/blob/main/emulator/README.md#start).
 
 It has not run on a real shuffy yet. What is left to check: [docs/hardware-test.md](https://github.com/CJBrandi/shuffy/blob/main/docs/hardware-test.md)
