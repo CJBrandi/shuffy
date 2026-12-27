@@ -12,11 +12,10 @@ import threading
 import time
 
 from ..core.services import Call, Handle, Service, ServiceError, arg
-from .volume import DEVICES, NO_SOUND
+from .volume import DEVICES, NO_SOUND, QUIET_S
 
 RATES = (8000, 48000)
 APP_DEVICE = "shuffy_app"       # on the jack: the quarter of the limit that music leaves
-QUIET_S = 0.25      # what a killed program left in the mixer plays on for up to 171 ms (its buffer)
 HOLD_S = 2.0        # after music asked for the headphones, no sound takes them
 BUSY_S = 0.3        # by then aplay has ended if the headphones are taken
 

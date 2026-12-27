@@ -16,7 +16,7 @@ from collections.abc import Callable
 from ..core.services import Call, Service, ServiceError, arg
 from ..mpd import MPDClient, MPDError
 from .library import Library, Song
-from .volume import VolumeService
+from .volume import QUIET_S, VolumeService
 
 log = logging.getLogger("shuffy")
 
@@ -58,6 +58,7 @@ class MusicService(Service):
         self._news: MPDClient | None = None
         self._library = Library([], {})
         self._song: Song | None = None          # the last one that played, also after the end
+        self._quiet_at = 0.0                    # when nothing of the last song is in the mixer any more
         self._count = self._at = 0              # songs in the queue, and which one it is
         self._seen: tuple[dict, float] | None = None    # state and when it was looked at. None: MPD is not there
         self.calls = {"list": Call(self._list), "letters": Call(self._letters), "play": Call(self._play),
@@ -250,7 +251,18 @@ class MusicService(Service):
                 self._volume.end_other_sounds()     # they were not free yet: once more
         self._try(mpd, command)
 
+    def _silence(self, mpd: MPDClient, command: str):
+        """Pause or stop. What is in the mixer already still sounds for a moment."""
+        mpd.command(command)
+        self._quiet_at = self._clock() + QUIET_S
+
     def _try(self, mpd: MPDClient, command: str):
+        if self._volume.state()["output"] == "wired":
+            # else the end of one song and the beginning of the next add up in the mixer, above the limit
+            if mpd.status().get("state") == "play":
+                self._silence(mpd, "pause 1")
+            if (rest := self._quiet_at - self._clock()) > 0:
+                self._wait(rest)
         mpd.command("clearerror")
         mpd.command(command)
         for _ in range(10):
@@ -273,7 +285,7 @@ class MusicService(Service):
     def _toggle(self, args: dict):
         def toggle(mpd, status):
             if status["state"] == "play":
-                mpd.command("pause 1")
+                self._silence(mpd, "pause 1")
                 return
             self._prepare()
             if status["state"] == "stop":
@@ -287,7 +299,7 @@ class MusicService(Service):
             if status["state"] == "stop":
                 return
             if self._at + 1 >= self._count:
-                mpd.command("stop")
+                self._silence(mpd, "stop")
                 return
             self._prepare()
             self._go(mpd, self._at + 1)
@@ -311,7 +323,7 @@ class MusicService(Service):
         def move(mpd):
             playing = mpd.status().get("state") == "play"
             if playing:
-                mpd.command("pause 1")
+                self._silence(mpd, "pause 1")
             other = self._volume.state()["output"] == output == "bluetooth"     # from one pair to another
             self._volume.use(output, headphones)
             mpd.output(output, again=other)

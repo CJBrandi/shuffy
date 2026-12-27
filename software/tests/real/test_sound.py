@@ -259,6 +259,34 @@ def test_music_and_the_most_app_sounds_stay_below_the_limit(music, volume):
         service.app_gone()
 
 
+def test_quick_changes_stay_below_the_limit(music, volume):
+    """At 100 %: the end of one song must not add up with the beginning of the next, while an app sounds as well."""
+    until(lambda: do(music, "list", what="songs")["total"] == 7)
+    volume.prepare("wired")
+    do(volume, "change", steps=50)
+    names = [i["text"] for i in do(music, "list", what="songs")["items"]]
+    do(music, "play", what="songs", at=names.index("a"))
+    service = app_tone(volume, 60)
+    found = {}
+    try:
+        for name, calls in {"skip": ("next",), "back": ("previous",), "pause and on": ("toggle", "toggle")}.items():
+            peaks = []
+            for _ in range(6):
+                do(music, "play", what="songs", at=names.index("a"))
+                time.sleep(0.4)
+                recorder = threading.Thread(target=lambda: peaks.append(loudest(1.0)))
+                recorder.start()
+                time.sleep(0.2)
+                for call in calls:
+                    do(music, call)
+                recorder.join()
+            found[name] = max(peaks)
+        assert max(found.values()) <= -8.8, found
+        assert min(found.values()) > -10.5, found       # both were heard
+    finally:
+        service.app_gone()
+
+
 def test_a_song_saved_by_an_app_shows_up_in_music(music, tmp_path):
     from shuffy.files import Files
     until(lambda: do(music, "list", what="songs")["total"] == 7)

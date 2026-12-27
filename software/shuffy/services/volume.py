@@ -27,6 +27,7 @@ FLOOR_DB = -60.0        # step 1 is just above this
 LIMIT_DB = {"wired": -9.0, "bluetooth": -9.0}
 START = {"wired": config.VOLUME_START, "bluetooth": 20}
 NO_SOUND = "No sound: the volume cannot be set"
+QUIET_S = 0.25          # what is in the mixer of the jack sounds on for up to 171 ms (buffer_size) after its program has stopped
 
 
 def level(percent: int, output: str) -> int:
