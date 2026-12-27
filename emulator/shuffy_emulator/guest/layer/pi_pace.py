@@ -18,6 +18,7 @@ import time
 # pystone (14000 a second on a Pi 3 B+ with 1.4 GHz and an older Python). Shuffy is Python, so this is nearer to pystone.
 PI = 40_000
 BUSY_S, IDLE_S = 0.001, 0.03       # how often to look
+SWITCH_S = 0.001                    # how long a thread waits for Python's lock before it asks for it
 MEMORY_S = 0.25
 
 
@@ -124,6 +125,16 @@ def measure(seconds: float = 0.1) -> float:
     """How much a Pi computes in a second, in this computer's unit. The best of several tries: other programs are in the way.
     0 if this computer does not tell."""
     used, *_ = _meters()
+    if sys.platform == "linux":
+        # Here the unit is time, and a processor that mostly rests is slower than a busy one. A program that is held back
+        # mostly rests, so the tries do as well, and the usual one counts.
+        tries = []
+        for _ in range(11):
+            time.sleep(0.02)
+            start = used()
+            work(1000)
+            tries.append(used() - start)
+        return sorted(tries)[5] * PI / 1000
     best, until = 0.0, time.perf_counter() + seconds
     work(1000)
     while time.perf_counter() < until or (not best and time.perf_counter() < until + 2):
@@ -155,11 +166,18 @@ class Pace:
             self._used, self._cpu = max(used, self._used), cpu
             pi_s = fresh / self._second
             self._debt += max(0.0, pi_s - spent)
-            while self._debt > 0.001:
-                start = time.perf_counter()
-                self._hold(self._debt)
-                # a busy computer wakes us late: that must not make the next piece of work free
-                self._debt = max(self._debt - (time.perf_counter() - start), -0.002)
+            if self._debt > 0.001:
+                # Threads that wait for the lock wake up to ask for it again and again. On Linux that counts as work of the
+                # program, which would have to wait for it once more: up to 20 times as long as a Pi. So they ask once.
+                sys.setswitchinterval(1)
+                try:
+                    while self._debt > 0.001:
+                        start = time.perf_counter()
+                        self._hold(self._debt)
+                        # a busy computer wakes us late: that must not make the next piece of work free
+                        self._debt = max(self._debt - (time.perf_counter() - start), -0.002)
+                finally:
+                    sys.setswitchinterval(SWITCH_S)
             return pi_s
 
     def run(self):
@@ -181,7 +199,7 @@ class Pace:
 
 def slow_down(second: float, note: str = "") -> Pace:
     pace = Pace(second, note)
-    sys.setswitchinterval(0.001)
+    sys.setswitchinterval(SWITCH_S)
     threading.Thread(target=pace.run, name="pi-pace", daemon=True).start()
     return pace
 

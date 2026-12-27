@@ -45,8 +45,9 @@ jobs:
         run: ./emulator/tests/try_window.ps1 "$PWD/emulator/dist/shuffy emulator"
       - name: Use the window on Linux
         if: runner.os == 'Linux'
+        timeout-minutes: 5
         run: |
-          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xvfb xdotool imagemagick >/dev/null
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xvfb xdotool x11-utils imagemagick >/dev/null
           sh emulator/tests/try_window.sh "$PWD/emulator/dist/shuffy-emulator"
       - uses: actions/upload-artifact@v4
         if: always()

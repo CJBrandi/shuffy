@@ -60,6 +60,18 @@ def test_looking_is_no_work_and_makes_none_free(monkeypatch):
         assert clock.compute(0.0033) == pytest.approx(0.03, abs=0.004)
 
 
+def test_who_waits_for_the_lock_does_not_ask_all_the_time(monkeypatch):
+    """Else asking counts as work on Linux, and makes the next wait longer: 20 times as slow as a Pi was seen."""
+    clock, asks = Clock(monkeypatch), []
+    before = sys.getswitchinterval()
+    monkeypatch.setattr(clock.pace, "_hold", lambda s: (asks.append(sys.getswitchinterval()), clock.hold(s)))
+    try:
+        clock.compute(0.05)
+        assert asks == [1] and sys.getswitchinterval() == pytest.approx(pi_pace.SWITCH_S)
+    finally:
+        sys.setswitchinterval(before)
+
+
 def test_a_clock_with_steps_makes_no_work_free(monkeypatch):
     clock = Clock(monkeypatch)
     clock.step = 0.0156

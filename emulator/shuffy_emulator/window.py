@@ -16,6 +16,8 @@ import time
 from pathlib import Path
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+for _name in ("SDL_VIDEO_X11_WMCLASS", "SDL_VIDEO_WAYLAND_WMCLASS"):
+    os.environ.setdefault(_name, "shuffy-emulator")       # what a Linux desktop calls it in its lists
 import pygame  # noqa: E402
 
 from . import cli, client, paths  # noqa: E402
