@@ -92,10 +92,11 @@
       <div>
         <h3>Put it on a microSD card</h3>
         <ol>
-          <li>Install <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>.</li>
-          <li>Download the <a href="https://github.com/CJBrandi/shuffy/releases/latest/download/shuffy-os.rpi-imager-manifest">Shuffy OS file</a> and double-click it.</li>
-          <li>Choose your card and write it. This deletes what was on the card.</li>
+          <li>Install <a href="https://etcher.balena.io/">balenaEtcher</a>.</li>
+          <li>Download Shuffy OS from the <a href="https://github.com/CJBrandi/shuffy/releases/latest">newest release</a>: the file that ends in <span class="nb">.img.xz</span>.</li>
+          <li>Open it in Etcher, choose your card and flash it. This deletes what was on the card.</li>
         </ol>
+        <p>Then set up Wi-Fi on shuffy, in Settings. If you want SSH, use <a href="https://github.com/CJBrandi/shuffy/blob/main/docs/install.md#a-finished-sd-card">Raspberry Pi Imager</a> instead.</p>
         <p>Is Raspberry Pi OS Lite (64-bit, Trixie) on the Pi already? Then this line installs Shuffy OS:</p>
         <div class="line"><code id="line">curl -fsSL https://raw.githubusercontent.com/CJBrandi/shuffy/main/install.sh | sudo sh</code><button type="button" id="copy">Copy</button></div>
       </div>
@@ -148,7 +149,7 @@
   <section class="cost" id="cost">
     <div class="price">
       <h2><span class="sr">Cost: </span>$45</h2>
-      <p>About $45 in parts, plus a Raspberry Pi Zero 2 W, a battery and a microSD card. Prices are from December 2026, with US shipping, before sales tax.</p>
+      <p>About $45 in parts, plus a Raspberry Pi Zero 2 W, a battery and a microSD card.</p>
       <p>Circuit boards come in fives, so expect to pay about $70 up front.</p>
     </div>
     <div class="files">

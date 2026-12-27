@@ -89,7 +89,7 @@ dd { color: var(--soft); }
 .get ol { counter-reset: s; }
 .get ol li { counter-increment: s; position: relative; padding: 0 0 18px 48px; }
 .get ol li::before { content: counter(s); position: absolute; left: 0; top: -6px; font: 40px/1 var(--screen); }
-.get ol + p { margin-top: 26px; }
+.get ol ~ p { margin-top: 26px; }
 .line { display: flex; margin-top: 14px; border: 2px solid var(--pixel); }
 .line code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 13px 16px; font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; }
 .line button { border: 0; border-left: 2px solid var(--pixel); background: none; color: inherit; font: inherit; font-weight: 700; width: 5.2em; cursor: pointer; }
